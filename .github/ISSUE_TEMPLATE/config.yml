@@ -5,4 +5,4 @@ contact_links:
     about: Report it privately, not in an issue.
   - name: Question or idea
     url: https://github.com/DeM-Conve/project__hl#troubleshooting-and-faq
-    about: Check the README's troubleshooting and FAQ first.
+    about: Check the README's troubleshooting section and `hl doctor` first.

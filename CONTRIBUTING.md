@@ -11,7 +11,7 @@ Two rules shape every change:
   home paths, project-folder names, one homelab's app names, timezones, domains or emails. Use
   neutral examples (`my-app`, `blog`, `~/code`, `~/homelab`, `UTC`).
 - **No hard-coded values.** Every value hl uses is the user's setting or a named default defined
-  in one place, and listed in the README's hl.yml reference.
+  in one place, and listed in the [reference](docs/reference.md).
 
 The decisions behind hl are in [docs/requirements.md](docs/requirements.md) and the plan in
 [docs/product-plan.md](docs/product-plan.md); how it works inside is in
@@ -44,7 +44,24 @@ test -z "$(gofmt -l .)" && go vet ./... && go test ./...
 The CLI tests run every command against a fake `docker` and `git` (see "Tests of the CLI" in
 [docs/architecture.md](docs/architecture.md)); add a test there when you change a command.
 
-To try a change end to end, use a throwaway homelab and the apps in [examples/](examples/):
+**End-to-end test with real Docker:** `scripts/e2e.sh` builds hl, then runs two throwaway
+homelabs that both have an app called `static-site` (copied from [examples/](examples/)), each
+on its own proxy port: `init --yes`, `up --wait`, the REACH column of `hl status`, ten requests
+per homelab that must each get that homelab's own page, a broken base path and its fix,
+`environment:` checked inside the container with `hl compose ... exec`, `remove` + `sync`, a
+moved homelab, and `down`. It works in a new temp folder with its own `XDG_CONFIG_HOME` (your
+default homelab isn't touched), names its homelabs `hle2e-a`/`hle2e-b`, refuses to start if
+Docker objects with those names exist, and on exit removes only the ones it made. It needs
+Docker with compose v2.24+ and curl, and takes about a minute. Run it before a release and
+after changes to routing, the proxy or the generated files:
+
+```sh
+scripts/e2e.sh                                   # ports 18093 and 18094
+HL_E2E_PORT=28080 HL_E2E_NAME=mytest scripts/e2e.sh
+HL_E2E_BIN=./hl scripts/e2e.sh                   # test a binary you built
+```
+
+To try a change by hand, use a throwaway homelab and the apps in [examples/](examples/):
 
 ```sh
 export HL_HOME=/tmp/hl-try
@@ -63,8 +80,9 @@ names unless one has a `name:` - if you already run a homelab, put `name: try` a
 ## Changes
 
 - Add or update tests for behaviour you change.
-- When a command, flag or `hl.yml` setting changes, update README.md (it is the user reference)
-  and add a line under `Unreleased` in [CHANGELOG.md](CHANGELOG.md), written for users.
+- When a command, flag or `hl.yml` setting changes, update [docs/reference.md](docs/reference.md)
+  (the user reference; README.md too when the change shows there) and add a line under
+  `Unreleased` in [CHANGELOG.md](CHANGELOG.md), written for users.
 - Keep pull requests focused: one change, with its tests and docs.
 
 ## Commit messages
