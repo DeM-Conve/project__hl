@@ -466,7 +466,7 @@ proxy:
   # 127.0.0.1 = this machine only; 0.0.0.0 = reachable from your network.
   bind: 127.0.0.1
   port: 80
-  # path: apps at http://<domain>/<app>/ (the app must support a base path, see README)
+  # path: apps at http://<domain>/<app>/ (the app must support a base path; hl status checks)
   # host: apps at http://<app>.<domain> (works with any app)
   routing: path
   domain: localhost
@@ -479,7 +479,7 @@ proxy:
 #   TZ: UTC
 
 # Added with ` + "`hl add <folder>`" + `. Per app you can set: routing, prefix, host,
-# service, port, compose, env_files, env and environment (see README).
+# service, port, compose, env_files, env and environment (see docs/reference.md).
 apps: {}
 `
 

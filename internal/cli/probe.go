@@ -172,7 +172,7 @@ func (p *prober) one(ctx context.Context, name string, a *config.App, starting b
 	if prefix != "" {
 		if out := leaves(r, p.cfg.Host(name, a), prefix); out != "" {
 			return reach{text: "links leave " + prefix,
-				hint: fmt.Sprintf("it %s, outside %s, so the page breaks: set the app's base path to %s (its own setting, through apps.%s.env or environment; README: path routing), or `hl set %s routing=host`",
+				hint: fmt.Sprintf("it %s, outside %s, so the page breaks: set the app's base path to %s (its own setting, e.g. `hl set %s 'environment.BASE_PATH=${HL_PREFIX}'` with the app's variable name), or `hl set %s routing=host`",
 					out, prefix, prefix, name, name)}
 		}
 	}
