@@ -202,16 +202,25 @@ func TestStatusShowsHealth(t *testing.T) {
 		"d    partial 0/1  unhealthy: api exited  -",
 		"e    down", "http://localhost:8080/e/")
 
-	// Docker down: hl.yml is still shown, states unknown, with what to do.
-	f.on(rule{Match: []string{"ps --all"}, Stderr: "Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?\n", Exit: 1})
+	// Docker down (Docker 29's wording): hl.yml is still shown, states
+	// unknown, then the error with what to do (exit 1, for scripts).
+	f.on(rule{Match: []string{"ps --all"}, Stderr: "failed to connect to the docker API at unix:///var/run/docker.sock; check if the path is correct and if the daemon is running: dial unix /var/run/docker.sock: connect: no such file or directory\n", Exit: 1})
 	f.rules = f.rules[len(f.rules)-1:]
 	f.on(f.rules[0])
 	r = f.hl("ls")
-	if r.code != 0 {
-		t.Fatalf("status without docker should still work: %s", r)
+	if r.code != 1 {
+		t.Fatalf("status without docker should fail after the table: %s", r)
 	}
 	contains(t, "status without docker", r.errOut, "can't ask Docker", "start Docker")
 	contains(t, "status without docker", r.out, "proxy unknown", "a    ?")
+
+	// up stops at the error, without a table of question marks.
+	r = f.hl("up")
+	if r.code != 1 {
+		t.Fatalf("up without docker: %s", r)
+	}
+	contains(t, "up without docker", r.errOut, "start Docker")
+	lacks(t, "up without docker", r.out, "APP", "?")
 }
 
 func TestUpRestartRebuild(t *testing.T) {

@@ -203,7 +203,9 @@ func restartCmd() *cobra.Command {
 
 // statusAfter prints the status table after a command that started apps.
 func statusAfter(ctx context.Context, cfg *config.Config, err error) error {
-	if errors.Is(err, interrupt.ErrInterrupted) {
+	var down *unreachableError
+	if errors.Is(err, interrupt.ErrInterrupted) || errors.As(err, &down) {
+		// Without Docker the table would only be question marks.
 		return err
 	}
 	fmt.Fprintln(stdout)
