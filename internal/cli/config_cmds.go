@@ -60,6 +60,11 @@ func configCheckCmd() *cobra.Command {
 				say("%snote:%s it has no `version:` line (the format before versions) - hl adds `version: %d` the next time it changes the file",
 					yellow, reset, defaults.ConfigVersion)
 			}
+			if cfg, err := config.Load(home); err == nil {
+				for _, n := range cfg.Names() {
+					warnUnusedEnv(cmd.Context(), cfg, n, nil)
+				}
+			}
 			return nil
 		},
 	}
@@ -92,7 +97,21 @@ Run hl up <app> to apply the change.
 				}
 				changes = append(changes, config.Change{Key: k, Value: v})
 			}
-			return editApp(args[0], changes)
+			if err := editApp(args[0], changes); err != nil {
+				return err
+			}
+			envKeys := map[string]bool{}
+			for _, c := range changes {
+				if k, ok := strings.CutPrefix(c.Key, "env."); ok {
+					envKeys[k] = true
+				}
+			}
+			if len(envKeys) > 0 {
+				if cfg, err := load(); err == nil {
+					warnUnusedEnv(cmd.Context(), cfg, args[0], envKeys)
+				}
+			}
+			return nil
 		},
 	}
 }

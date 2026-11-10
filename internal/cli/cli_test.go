@@ -700,3 +700,27 @@ func TestEnvironmentInOverride(t *testing.T) {
 		t.Errorf("override mode: %v %v", st.Mode(), err)
 	}
 }
+
+// An app's env name that its compose files don't use has no effect: set,
+// config check and doctor say so (a warning), and point at environment.
+func TestUnusedEnvWarning(t *testing.T) {
+	f := newFake(t)
+	app := f.app("app", `{"services":{"web":{"image":"x:${TAG:-1}","environment":["PASSED"],"ports":[{"target":80}]}}}`)
+	f.lab("lab", "env: {TZ: UTC}\napps:\n  app:\n    path: '"+app+"'\n    env: {TAG: '2', PASSED: 'y'}\n")
+	r := f.must("set", "app", "env.ROOT_URL=${HL_URL}", "env.TAG=3")
+	contains(t, "set", r.errOut, "warning: apps.app.env.ROOT_URL: no compose file of app uses ${ROOT_URL}", "hl set app environment.ROOT_URL=<value>")
+	lacks(t, "set", r.errOut, "env.TAG", "env.PASSED", "TZ")
+	if len(f.find("config --format json --no-interpolate")) == 0 {
+		t.Error("the check should read the model before interpolation")
+	}
+
+	r = f.must("config", "check")
+	contains(t, "check", r.errOut, "apps.app.env.ROOT_URL")
+	r = f.must("doctor")
+	contains(t, "doctor", r.out, "! apps.app.env.ROOT_URL", "all good (1 warning(s))")
+
+	// Used by an environment value: fine.
+	f.must("set", "app", "environment.URL=${ROOT_URL}")
+	r = f.must("config", "check")
+	lacks(t, "check", r.errOut, "ROOT_URL")
+}
