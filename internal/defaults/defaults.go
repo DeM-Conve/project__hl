@@ -127,6 +127,8 @@ const (
 	StateDir = ".hl"
 	// OverrideFile is the generated override in <homelab>/.hl/<app>/.
 	OverrideFile = "override.yml"
+	// PortsFile, next to it, keeps the routed service's other published ports.
+	PortsFile = "ports.yml"
 	// UserConfigDir is hl's folder in the OS user config dir; HomeFile there
 	// records the default homelab (`hl init`).
 	UserConfigDir = "hl"

@@ -330,6 +330,11 @@ func (c *Config) OverrideFile(name string) string {
 	return filepath.Join(c.StateDir(name), defaults.OverrideFile)
 }
 
+// PortsFile is the app's generated file with the ports it keeps publishing.
+func (c *Config) PortsFile(name string) string {
+	return filepath.Join(c.StateDir(name), defaults.PortsFile)
+}
+
 // ProxyDir holds the proxy's generated compose file.
 func (c *Config) ProxyDir() string { return filepath.Join(c.StateRoot(), defaults.ProxyStateDir) }
 

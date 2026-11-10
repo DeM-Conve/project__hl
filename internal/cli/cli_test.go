@@ -724,3 +724,34 @@ func TestUnusedEnvWarning(t *testing.T) {
 	r = f.must("config", "check")
 	lacks(t, "check", r.errOut, "ROOT_URL")
 }
+
+// The routed service's other published ports stay published, on proxy.bind
+// unless the app names an address; only the routed one goes through the proxy.
+func TestKeepsOtherPorts(t *testing.T) {
+	f := newFake(t)
+	git := f.app("git", `{"services":{"web":{"ports":[{"target":3000,"published":"3000"},{"target":22,"published":"2222"}]}}}`)
+	lab := f.lab("lab", "apps: {}\n")
+	r := f.must("add", git, "--port", "3000")
+	contains(t, "add", r.out, "its other ports stay published: 127.0.0.1:2222->22")
+	f.reset()
+	f.must("up", "git")
+	ports := filepath.Join(lab, ".hl", "git", "ports.yml")
+	up := f.find("--project-name hl-git", "up --detach")
+	if len(up) != 1 || !strings.Contains(up[0].String(), "override.yml --file "+ports+" up") {
+		t.Fatalf("ports.yml must come after override.yml: %v", up)
+	}
+	contains(t, "ports.yml", f.read(ports), "target: 22", "published: '2222'", "host_ip: '127.0.0.1'")
+
+	// Nothing left to keep: the file goes away.
+	if err := os.WriteFile(filepath.Join(git, "model.json"), []byte(`{"services":{"web":{"ports":[{"target":3000}]}}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	f.reset()
+	f.must("up", "git")
+	if _, err := os.Stat(ports); !os.IsNotExist(err) {
+		t.Errorf("stale ports.yml: %v", err)
+	}
+	if up := f.find("ports.yml"); len(up) > 0 {
+		t.Errorf("passed a file that isn't there: %v", up)
+	}
+}

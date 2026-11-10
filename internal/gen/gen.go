@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"unicode"
 
@@ -36,6 +37,8 @@ type App struct {
 	DataDir string // volumes are bind-mounted below it
 	// Environment is set in Service's containers; compose interpolates the values.
 	Environment map[string]string
+	// Bind is proxy.bind: the host address of kept ports that don't name one.
+	Bind string
 }
 
 // Override is the compose file layered on top of the app's own.
@@ -51,7 +54,7 @@ func Override(a App, m *compose.Model) (string, []string, error) {
 		}
 		fmt.Fprintf(&b, "services:\n  %s:\n", a.Service)
 		if routed {
-			// Reached through the proxy only, so no host port of its own.
+			// Its port is reached through the proxy only; Ports publishes the others again.
 			b.WriteString("    ports: !reset []\n")
 			b.WriteString("    networks:\n")
 			nets := sortedKeys(svc.Networks)
@@ -97,6 +100,62 @@ func Override(a App, m *compose.Model) (string, []string, error) {
 		b.WriteString(vols.String())
 	}
 	return b.String(), dirs, nil
+}
+
+// KeptPorts are the routed service's published ports other than the one the
+// proxy forwards to: they stay published. One without a host address gets
+// a.Bind, so hl never publishes one wider than the proxy.
+func KeptPorts(a App, m *compose.Model) []compose.Port {
+	if a.Routing == config.RoutingNone {
+		return nil
+	}
+	var out []compose.Port
+	for _, p := range m.Services[a.Service].Ports {
+		if p.Target == a.Port {
+			continue
+		}
+		if p.HostIP == "" {
+			p.HostIP = a.Bind
+		}
+		out = append(out, p)
+	}
+	return out
+}
+
+// Ports is the second override file, layered after Override's (which resets
+// the routed service's ports): the KeptPorts. "" when there are none.
+func Ports(a App, m *compose.Model) string {
+	kept := KeptPorts(a, m)
+	if len(kept) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	b.WriteString(header)
+	fmt.Fprintf(&b, "services:\n  %s:\n    ports:\n", a.Service)
+	for _, p := range kept {
+		fmt.Fprintf(&b, "      - target: %d\n", p.Target)
+		if pub := Published(p); pub != "" {
+			fmt.Fprintf(&b, "        published: %s\n", quote(pub))
+		}
+		for _, kv := range [][2]string{{"host_ip", p.HostIP}, {"protocol", p.Protocol}, {"mode", p.Mode}, {"name", p.Name}, {"app_protocol", p.AppProtocol}} {
+			if kv[1] != "" {
+				fmt.Fprintf(&b, "        %s: %s\n", kv[0], quote(dollar(kv[1])))
+			}
+		}
+	}
+	return b.String()
+}
+
+// Published is the port's host port, "" for a random one.
+func Published(p compose.Port) string {
+	switch v := p.Published.(type) {
+	case nil:
+		return ""
+	case float64:
+		return strconv.Itoa(int(v))
+	default:
+		return fmt.Sprint(v)
+	}
 }
 
 func labels(id string, a App) [][2]string {

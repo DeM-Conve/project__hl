@@ -95,6 +95,7 @@ func prepared(ctx context.Context, cfg *config.Config, name string) (*compose.Pr
 		DataDir: cfg.DataDir(name),
 
 		Environment: a.Environment,
+		Bind:        cfg.Proxy.Bind,
 	}
 	if g.Routing != config.RoutingNone {
 		if g.Service == "" {
@@ -123,6 +124,16 @@ func prepared(ctx context.Context, cfg *config.Config, name string) (*compose.Pr
 		return nil, err
 	}
 	p.Files = append(p.Files, f)
+	// The routed service's other ports, after override.yml reset them all.
+	pf := cfg.PortsFile(name)
+	if ports := gen.Ports(g, m); ports != "" {
+		if err := writeGenerated(pf, ports); err != nil {
+			return nil, err
+		}
+		p.Files = append(p.Files, pf)
+	} else if err := os.Remove(pf); err != nil && !os.IsNotExist(err) {
+		return nil, err
+	}
 	return p, nil
 }
 

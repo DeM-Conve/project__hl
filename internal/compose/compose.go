@@ -192,8 +192,13 @@ type Service struct {
 }
 
 type Port struct {
-	Target    int `json:"target"`
-	Published any `json:"published"`
+	Target      int    `json:"target"`
+	Published   any    `json:"published"` // a string ("8080"), a number, or empty: a random host port
+	HostIP      string `json:"host_ip,omitempty"`
+	Protocol    string `json:"protocol,omitempty"`
+	Mode        string `json:"mode,omitempty"`
+	Name        string `json:"name,omitempty"`
+	AppProtocol string `json:"app_protocol,omitempty"`
 }
 
 type Volume struct {

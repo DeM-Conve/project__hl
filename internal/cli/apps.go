@@ -3,6 +3,7 @@ package cli
 import (
 	"errors"
 	"fmt"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -10,8 +11,10 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/DeM-Conve/project__hl/internal/compose"
 	"github.com/DeM-Conve/project__hl/internal/config"
 	"github.com/DeM-Conve/project__hl/internal/defaults"
+	"github.com/DeM-Conve/project__hl/internal/gen"
 )
 
 // Commands that manage the homelab folder and hl.yml.
@@ -88,6 +91,9 @@ kept in <homelab>/data/<app>/<volume>.`,
 			} else {
 				say("added %s%s%s (service %s, port %d)", bold, name, reset, a.Service, a.Port)
 				say("url: %s/", cfg.URL(name, &a))
+				if kept := gen.KeptPorts(gen.App{Routing: cfg.Routing(&a), Service: a.Service, Port: a.Port, Bind: cfg.Proxy.Bind}, m); len(kept) > 0 {
+					say("its other ports stay published: %s", portList(kept))
+				}
 			}
 			if cfg.Routing(&a) == config.RoutingPath {
 				say("%snote:%s path routing serves it under %s, with the prefix stripped. The app must build its\n"+
@@ -107,6 +113,22 @@ kept in <homelab>/data/<app>/<volume>.`,
 	f.IntVar(&a.Port, "port", 0, "that service's port in its container (default: the one it publishes)")
 	f.StringSliceVar(&a.Compose, "compose", nil, "compose files in the folder (default: the one docker compose picks)")
 	return c
+}
+
+// portList is ports as host:port->target/protocol, comma-separated.
+func portList(ports []compose.Port) string {
+	out := make([]string, len(ports))
+	for i, p := range ports {
+		pub := gen.Published(p)
+		if pub == "" {
+			pub = "(any)"
+		}
+		out[i] = fmt.Sprintf("%s->%d", net.JoinHostPort(p.HostIP, pub), p.Target)
+		if p.Protocol != "" && p.Protocol != "tcp" {
+			out[i] += "/" + p.Protocol
+		}
+	}
+	return strings.Join(out, ", ")
 }
 
 func sameCompose(a, b []string) bool { return strings.Join(a, ",") == strings.Join(b, ",") }
