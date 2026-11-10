@@ -55,7 +55,7 @@ func printTable(ctx context.Context, cfg *config.Config, inv *inventory) error {
 	case inv.running(cfg.ProxyProject()):
 		proxyState = green + "running" + reset
 	}
-	say("%sproxy%s %s  %s%s:%d%s  %shome %s%s", bold, reset, proxyState, dim, cfg.Proxy.Bind, cfg.Proxy.Port, reset, dim, cfg.Dir, reset)
+	say("%sproxy%s %s  %s%s:%d%s  %shome %s%s", bold, reset, proxyState, dim, cfg.Proxy.Bind, cfg.Proxy.Port, reset, dim, tilde(cfg.Dir), reset)
 	if u := cfg.DashboardURL(); u != "" {
 		say("%sdashboard %s%s", dim, u, reset)
 	}
@@ -87,7 +87,7 @@ func printTable(ctx context.Context, cfg *config.Config, inv *inventory) error {
 		if got, ok := reached[n]; ok {
 			r = got.text
 		}
-		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\n", n, state, health, r, u, cfg.AppDir(a))
+		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\n", n, state, health, r, u, tilde(cfg.AppDir(a)))
 	}
 	if err := w.Flush(); err != nil {
 		return err

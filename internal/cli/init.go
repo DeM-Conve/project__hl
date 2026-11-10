@@ -274,15 +274,24 @@ func storedPath(homelab, abs string) string {
 	if r, err := filepath.Rel(homelab, abs); err == nil && !strings.HasPrefix(r, "..") {
 		return r
 	}
-	if home, err := os.UserHomeDir(); err == nil {
-		if r, err := filepath.Rel(home, abs); err == nil && !strings.HasPrefix(r, "..") {
-			if r == "." {
-				return "~"
-			}
-			return "~/" + r
-		}
+	return tilde(abs)
+}
+
+// tilde is abs with the user's home folder written as ~ (~/code/blog), or abs as it is
+// when it isn't under it.
+func tilde(abs string) string {
+	home, err := os.UserHomeDir()
+	if err != nil || home == "" {
+		return abs
 	}
-	return abs
+	r, err := filepath.Rel(home, abs)
+	switch {
+	case err != nil || !filepath.IsAbs(abs) || r == ".." || strings.HasPrefix(r, ".."+string(filepath.Separator)):
+		return abs
+	case r == ".":
+		return "~"
+	}
+	return "~/" + filepath.ToSlash(r)
 }
 
 // initApps adds apps found in the projects folders: the ones picked on a

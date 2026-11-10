@@ -202,7 +202,9 @@ func TestStatusShowsHealth(t *testing.T) {
 		"b    up 1/1       starting: api",
 		"c    up 1/1       healthy",
 		"d    partial 0/1  unhealthy: api exited  -",
-		"e    down", "http://localhost:8080/e/")
+		"e    down", "http://localhost:8080/e/",
+		// Folders under $HOME are shortened to ~.
+		"home ~/lab", "~/my code/a\n")
 
 	// Docker down (Docker 29's wording): hl.yml is still shown, states
 	// unknown, then the error with what to do (exit 1, for scripts).
@@ -835,5 +837,21 @@ func TestComposePassthrough(t *testing.T) {
 	}
 	if r := f.hl("compose", "blog"); r.code != 2 {
 		t.Errorf("no compose command is a usage error: %s", r)
+	}
+}
+
+func TestTilde(t *testing.T) {
+	t.Setenv("HOME", "/home/you")
+	for in, want := range map[string]string{
+		"/home/you":        "~",
+		"/home/you/code/a": "~/code/a",
+		"/home/your/code":  "/home/your/code",
+		"/home/you/..x/b":  "~/..x/b",
+		"/srv/apps/a":      "/srv/apps/a",
+		"relative/not/abs": "relative/not/abs",
+	} {
+		if got := tilde(in); got != want {
+			t.Errorf("tilde(%s) = %s, want %s", in, got, want)
+		}
 	}
 }
