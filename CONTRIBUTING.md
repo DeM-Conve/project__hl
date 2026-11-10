@@ -52,7 +52,7 @@ per homelab that must each get that homelab's own page, a broken base path and i
 moved homelab, and `down`. It works in a new temp folder with its own `XDG_CONFIG_HOME` (your
 default homelab isn't touched), names its homelabs `hle2e-a`/`hle2e-b`, refuses to start if
 Docker objects with those names exist, and on exit removes only the ones it made. It needs
-Docker with compose v2.24+ and curl, and takes about a minute. Run it before a release and
+Docker with compose v2.24+ and curl, and takes under a minute. Run it before a release and
 after changes to routing, the proxy or the generated files:
 
 ```sh
