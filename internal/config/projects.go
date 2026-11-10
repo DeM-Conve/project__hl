@@ -179,6 +179,10 @@ func setScalar(m *yaml.Node, key, value, tag string) {
 
 // editDoc edits the top-level mapping of <dir>/hl.yml, keeping comments and order.
 func editDoc(dir string, edit func(root *yaml.Node) error) error {
+	return Locked(dir, func() error { return editDocLocked(dir, edit) })
+}
+
+func editDocLocked(dir string, edit func(root *yaml.Node) error) error {
 	path := filepath.Join(dir, FileName)
 	b, err := os.ReadFile(path)
 	if err != nil {

@@ -129,6 +129,9 @@ const (
 	DataDir = "data"
 	// StateDir holds the files hl generates: <homelab>/.hl/.
 	StateDir = ".hl"
+	// LockFile in <homelab>/.hl/ serialises hl.yml edits and starting the proxy
+	// between hl processes.
+	LockFile = "lock"
 	// OverrideFile is the generated override in <homelab>/.hl/<app>/.
 	OverrideFile = "override.yml"
 	// UserConfigDir is hl's folder in the OS user config dir; HomeFile there

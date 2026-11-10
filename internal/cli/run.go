@@ -651,11 +651,13 @@ func proxyCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if inv.running(p.Name) {
-				// Recreate it only if the generated file changed.
-				return p.Run(ctx, "up", "--detach")
-			}
-			return startProxy(ctx, cfg, p)
+			return config.Locked(cfg.Dir, func() error {
+				if inv.running(p.Name) {
+					// Recreate it only if the generated file changed.
+					return p.Run(ctx, "up", "--detach")
+				}
+				return startProxy(ctx, cfg, p)
+			})
 		}),
 		sub("down", "Stop the proxy", downProxy),
 		sub("logs", "Show the proxy's logs", func(ctx context.Context, cfg *config.Config, inv *inventory) error {

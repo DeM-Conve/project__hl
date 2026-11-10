@@ -149,30 +149,39 @@ func proxy(cfg *config.Config) (*compose.Project, error) {
 
 // ensureProxy starts the proxy first, so apps can join its network. A running
 // proxy started from an older config (hl.yml's proxy settings or proxy.config
-// changed) is recreated, so `hl up` applies the change.
+// changed) is recreated, so `hl up` applies the change. It holds the
+// homelab's lock, so two hl processes never start the proxy at once.
 func ensureProxy(ctx context.Context, cfg *config.Config, inv *inventory) error {
-	p, err := proxy(cfg)
-	if err != nil {
-		return err
-	}
-	if !inv.running(p.Name) {
-		return startProxy(ctx, cfg, p)
-	}
-	if !proxyStale(ctx, p, inv) {
-		return nil
-	}
-	say("proxy: config changed, recreating")
-	if !proxyListensOn(ctx, cfg) {
-		// proxy.bind or proxy.port changed: the new address must be free.
-		if err := checkPort(ctx, cfg); err != nil {
+	return config.Locked(cfg.Dir, func() error {
+		p, err := proxy(cfg)
+		if err != nil {
 			return err
 		}
-	}
-	step("proxy")
-	if err := p.Run(ctx, "up", "--detach"); err != nil {
-		return fmt.Errorf("recreating the proxy: %w", err)
-	}
-	return nil
+		if !inv.running(p.Name) {
+			// Another hl may have started it while this one waited for the lock.
+			if fresh, err := containers(ctx); err == nil {
+				inv = fresh
+			}
+		}
+		if !inv.running(p.Name) {
+			return startProxy(ctx, cfg, p)
+		}
+		if !proxyStale(ctx, p, inv) {
+			return nil
+		}
+		say("proxy: config changed, recreating")
+		if !proxyListensOn(ctx, cfg) {
+			// proxy.bind or proxy.port changed: the new address must be free.
+			if err := checkPort(ctx, cfg); err != nil {
+				return err
+			}
+		}
+		step("proxy")
+		if err := p.Run(ctx, "up", "--detach"); err != nil {
+			return fmt.Errorf("recreating the proxy: %w", err)
+		}
+		return nil
+	})
 }
 
 // proxyStale reports whether the running proxy predates its current config:

@@ -35,6 +35,10 @@ func AppKeys() []string {
 // The result is checked first: if it has any problem, hl.yml is left as it was and the error
 // lists them.
 func EditApp(dir, name string, changes []Change) error {
+	return Locked(dir, func() error { return editApp(dir, name, changes) })
+}
+
+func editApp(dir, name string, changes []Change) error {
 	path := filepath.Join(dir, FileName)
 	out, err := edited(path, func(root *yaml.Node) error {
 		apps := lookup(root, "apps")

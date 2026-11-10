@@ -43,8 +43,24 @@ func edited(path string, edit func(root *yaml.Node) error) ([]byte, error) {
 	return out.Bytes(), nil
 }
 
+// Locked runs fn holding the homelab's lock (<dir>/.hl/lock), so two hl
+// processes never interleave a read-modify-write of hl.yml (or start the
+// proxy twice). Commands that only read don't take it.
+func Locked(dir string, fn func() error) error {
+	unlock, err := fsutil.Lock(filepath.Join(dir, defaults.StateDir, defaults.LockFile))
+	if err != nil {
+		return fmt.Errorf("locking the homelab: %w", err)
+	}
+	defer unlock()
+	return fn()
+}
+
 // editFile applies edit to <dir>/hl.yml and writes it back.
 func editFile(dir string, edit func(root *yaml.Node) error) error {
+	return Locked(dir, func() error { return editFileLocked(dir, edit) })
+}
+
+func editFileLocked(dir string, edit func(root *yaml.Node) error) error {
 	path := filepath.Join(dir, FileName)
 	out, err := edited(path, edit)
 	if err != nil {
@@ -60,7 +76,7 @@ func Replace(dir string, b []byte) error {
 	if err := problemsErr(path, Check(b)); err != nil {
 		return err
 	}
-	return writeKeepMode(path, b)
+	return Locked(dir, func() error { return writeKeepMode(path, b) })
 }
 
 // writeKeepMode replaces path's content, keeping its permissions.

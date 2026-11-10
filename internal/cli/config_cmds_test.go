@@ -3,8 +3,10 @@ package cli
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"sort"
 	"strconv"
@@ -448,5 +450,42 @@ func TestAddAndCheckRefuseReservedNames(t *testing.T) {
 	}
 	if out, err := run(t, "", "add", appDir, "--name", "check"); err == nil || !strings.Contains(err.Error(), "reserved") {
 		t.Errorf("add --name check: %v\n%s", err, out)
+	}
+}
+
+// Parallel `hl set`s on one homelab each keep their change: hl.yml's
+// read-modify-write is under the homelab's lock.
+func TestParallelSetKeepsEveryChange(t *testing.T) {
+	f := newFake(t)
+	a := f.app("a", webModel2)
+	lab := f.lab("lab", "apps:\n  a: {path: '"+a+"'}\n")
+	exe, _ := os.Executable()
+	hl := filepath.Join(f.bin, "hl")
+	if err := os.Symlink(exe, hl); err != nil {
+		t.Fatal(err)
+	}
+	const n = 12
+	errs := make(chan error, n)
+	for i := 0; i < n; i++ {
+		go func(i int) {
+			cmd := exec.Command(hl, "set", "a", fmt.Sprintf("env.K%d=v%d", i, i))
+			out, err := cmd.CombinedOutput()
+			if err != nil {
+				err = fmt.Errorf("%v: %s", err, out)
+			}
+			errs <- err
+		}(i)
+	}
+	for i := 0; i < n; i++ {
+		if err := <-errs; err != nil {
+			t.Error(err)
+		}
+	}
+	cfg, err := config.Load(lab)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := len(cfg.Apps["a"].Env); got != n {
+		t.Errorf("%d of %d keys kept: %v", got, n, cfg.Apps["a"].Env)
 	}
 }
