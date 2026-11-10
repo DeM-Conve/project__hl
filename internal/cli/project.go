@@ -61,7 +61,6 @@ func project(cfg *config.Config, name string, a *config.App) (*compose.Project, 
 		Files:    files,
 		EnvFiles: envFiles,
 		Env:      cfg.AppEnv(name, a),
-		Stdin:    stdin,
 		Stdout:   stdout,
 		Stderr:   stderr,
 	}, nil
@@ -144,7 +143,7 @@ func proxy(cfg *config.Config) (*compose.Project, error) {
 	if err != nil {
 		return nil, err
 	}
-	p.Stdin, p.Stdout, p.Stderr = stdin, stdout, stderr
+	p.Stdout, p.Stderr = stdout, stderr
 	return p, nil
 }
 
@@ -238,6 +237,6 @@ func downByName(ctx context.Context, project string) error {
 		return err
 	}
 	defer func() { _ = os.RemoveAll(dir) }()
-	p := &compose.Project{Name: project, Dir: dir, Stdin: stdin, Stdout: stdout, Stderr: stderr}
+	p := &compose.Project{Name: project, Dir: dir, Stdout: stdout, Stderr: stderr}
 	return p.Run(ctx, "down")
 }

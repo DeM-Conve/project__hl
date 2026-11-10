@@ -48,6 +48,7 @@ const (
 	ComposeServiceLabel     = "com.docker.compose.service"
 	ComposeWorkingDirLabel  = "com.docker.compose.project.working_dir"
 	ComposeConfigHashLabel  = "com.docker.compose.config-hash"
+	ComposeVolumeLabel      = "com.docker.compose.volume" // on volumes: the app's own name for it
 )
 
 // The proxy (folded in from the proxy-file work). Settings in hl.yml

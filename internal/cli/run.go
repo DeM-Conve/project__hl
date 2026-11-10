@@ -100,6 +100,11 @@ func runApp(ctx context.Context, cfg *config.Config, inv *inventory, name string
 		return err
 	}
 	step(name)
+	if len(args) > 0 && args[0] == "up" {
+		if err := staleVolumes(ctx, cfg, inv, name, p); err != nil {
+			return err
+		}
+	}
 	if w != nil {
 		args = w.args(args...)
 	}
@@ -596,6 +601,7 @@ func shellCmd() *cobra.Command {
 					return &usageError{err: errNoService, cmd: "hl shell"}
 				}
 			}
+			p.Stdin = stdin // the one interactive compose command
 			err = p.Run(ctx, "exec", svc, "sh", "-c", defaults.Shell)
 			var ce *compose.Error
 			if errors.As(err, &ce) && ce.Code > 0 {
