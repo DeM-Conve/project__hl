@@ -97,3 +97,14 @@ func TestDashboardOffByDefault(t *testing.T) {
 		t.Errorf("dashboard should be on:\n%s", out)
 	}
 }
+
+// A homelab path with `$` (lab$USER) is mounted as it is, not interpolated by compose.
+func TestProxyEscapesDollarInPaths(t *testing.T) {
+	out := Proxy(config.Proxy{Bind: "127.0.0.1", Port: 80, Network: "hl-proxy", Image: "traefik:v3.6", Project: "hl-proxy"},
+		ProxyFiles{Static: "/home/u/lab$USER/.hl/proxy/traefik.yml", Dynamic: "/home/u/lab$USER/proxy/dynamic.yml"})
+	for _, want := range []string{"'/home/u/lab$$USER/.hl/proxy/traefik.yml:/etc/traefik/traefik.yml:ro'", "'/home/u/lab$$USER/proxy:/etc/traefik/dynamic:ro'"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q:\n%s", want, out)
+		}
+	}
+}

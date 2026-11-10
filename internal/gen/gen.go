@@ -122,9 +122,10 @@ func Proxy(p config.Proxy, f ProxyFiles) string {
 	fmt.Fprintf(&b, "    ports:\n      - %s\n", quote(fmt.Sprintf("%s:%d", net.JoinHostPort(p.Bind, fmt.Sprint(p.Port)), defaults.ProxyContainerPort)))
 	b.WriteString("    volumes:\n")
 	fmt.Fprintf(&b, "      - %s:%s:ro\n", defaults.DockerSocket, defaults.DockerSocket)
-	fmt.Fprintf(&b, "      - %s\n", quote(f.Static+":"+defaults.TraefikStaticPath+":ro"))
+	// Host paths are the homelab's: `$` in them is literal, not compose interpolation.
+	fmt.Fprintf(&b, "      - %s\n", quote(dollar(f.Static)+":"+defaults.TraefikStaticPath+":ro"))
 	if f.Dynamic != "" {
-		fmt.Fprintf(&b, "      - %s\n", quote(filepath.Dir(f.Dynamic)+":"+defaults.TraefikDynamicDir+":ro"))
+		fmt.Fprintf(&b, "      - %s\n", quote(dollar(filepath.Dir(f.Dynamic))+":"+defaults.TraefikDynamicDir+":ro"))
 	}
 	if f.Ping {
 		b.WriteString("    healthcheck:\n      test: ['CMD', 'traefik', 'healthcheck', '--ping']\n")
