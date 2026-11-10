@@ -29,7 +29,7 @@ in hl may assume the maintainer's setup.
   (`my-app`, `blog`, `~/code`, `~/homelab`, `Europe/Berlin`/`UTC`).
 - [x] **No hard-coding at all, not only personal values.** Every value hl uses is either the
   user's setting or a named default defined in exactly one place (one `defaults` file in Go,
-  listed in the README's hl.yml reference) - never a literal scattered in code or generated
+  listed in the hl.yml reference, docs/reference.md) - never a literal scattered in code or generated
   files. That covers: proxy port, bind address, routing mode, domain, Traefik image and version,
   entrypoint names, Docker network name and subnet, compose project prefix (`hl-`), generated
   folder and file names (`.hl/`, `data/`, `override.yml`, `traefik.yml`), label prefixes,
@@ -88,6 +88,10 @@ in hl may assume the maintainer's setup.
   -> pick from a list (flags still win; non-terminal -> clear error naming the flag to pass).
 - [x] **`hl set <app> key=value` / `hl unset`** (routing, prefix, host, port, service, env.X) -
   edits hl.yml keeping its comments, validates first.
+- [x] **`environment:` per app** sets container variables through the override, so apps whose
+  compose file doesn't read a base-path variable can still be configured; unused per-app `env`
+  names get a warning (2026-11).
+- [x] **`hl compose <app> ...`** runs any docker compose command the way hl does (2026-11).
 - [x] **`hl config check`** (or `hl doctor`): validates hl.yml with line numbers and a fix for
   each problem; unknown keys are errors with a "did you mean".
 - [x] **`hl edit`**: opens hl.yml in `$EDITOR`, validates on save, re-opens on error.
@@ -100,7 +104,7 @@ in hl may assume the maintainer's setup.
 
 - [x] **One readable Traefik config file**: `.hl/proxy/traefik.yml` (static config: entrypoints,
   docker provider, dashboard, logs) generated from hl.yml, instead of command-line flags hidden in
-  the proxy's compose file. `hl config proxy` prints it.
+  the proxy's compose file. `hl proxy config` prints it.
 - [x] **Bring your own Traefik file**: `proxy.config: traefik.yml` (relative to the homelab)
   replaces the generated static config entirely - hl only checks it has the entrypoint and docker
   provider hl needs and says what's missing. One file, your choice, default generated.
@@ -121,6 +125,13 @@ in hl may assume the maintainer's setup.
 - [x] **`hl up --wait`**: waits for healthchecks and reports which app is unhealthy and its last
   log lines.
 - [x] **`hl status` shows health** (healthy/unhealthy/starting), not only up/down counts.
+- [x] **`hl status` shows whether each URL works** (REACH: one request per app through the proxy,
+  including links that leave a path prefix); `hl doctor` and `up --wait` use it too (2026-11).
+- [x] **Two homelabs on one Docker don't route each other's apps** (provider constraint per proxy
+  network); a nested homelab isn't taken for its parent (2026-11).
+- [x] **A homelab can be moved**: `hl up` re-points its Docker volumes at the new `data/` (2026-11).
+- [x] Proxy setting changes apply with `hl up`; `hl.yml` edits are locked against concurrent hl
+  commands (2026-11).
 - [x] `hl restart` starts the proxy first like `up`.
 - [x] `hl logs` with no app: every app's logs, prefixed by app name.
 - [x] Ctrl-C during long docker commands stops cleanly.
@@ -144,8 +155,9 @@ in hl may assume the maintainer's setup.
 ## 8. Quality (P0)
 
 - [x] Automated tests for every command with a fake `docker` (`internal/cli/fake_test.go`).
-- [ ] Optional end-to-end script (`make e2e` / `scripts/e2e.sh`) that runs a real tiny homelab
-  with Docker: init -> add two sample apps -> up -> curl both URLs -> sync -> down.
+- [x] Optional end-to-end script (`scripts/e2e.sh`) that runs a real tiny homelab with Docker:
+  two homelabs with the same app name, init -> up --wait -> REACH -> curl -> base-path fix ->
+  `environment` -> remove + sync -> moved homelab -> down (2026-11).
 - [x] Sample apps in `examples/` (a static site, an app needing a base path) used by docs and e2e.
 - [x] gofmt, vet, staticcheck and golangci-lint clean. No CI, by the maintainer's choice - all checks
   run locally before every release (`scripts/check.sh`).
@@ -165,8 +177,8 @@ in hl may assume the maintainer's setup.
 
 ## 10. Docs and community (P0)
 
-- [x] README as a product page: pitch, comparison with similar tools, 60-second quickstart, full
-  command and hl.yml reference, matching the merged code (no `<!-- slot ... -->` markers left;
+- [x] README as a product page: pitch, comparison with similar tools, 60-second quickstart,
+  with the full command and hl.yml reference in docs/reference.md (split 2026-11), matching the merged code (no `<!-- slot ... -->` markers left;
   `hl backup`/`hl restore` and Homebrew are marked as planned).
 - [x] Guides (`docs/guides/`): "add an app that needs a base path", "move an existing compose app into hl",
   "reach it from your phone (bind 0.0.0.0)", "back up the homelab", "put hl behind HTTPS".

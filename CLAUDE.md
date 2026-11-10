@@ -10,7 +10,8 @@ github.com/DeM-Conve/project__hl, MIT, module `github.com/DeM-Conve/project__hl`
 
 | File | Read it when |
 |---|---|
-| [README.md](README.md) | You need the user-facing behaviour: install, commands and flags, `hl.yml` fields, routing, env order. It is the reference for those; keep it in sync with the code. |
+| [README.md](README.md) | The product page: what hl is for, quickstart, comparison, install, security. Keep it short and true to the code. |
+| [docs/reference.md](docs/reference.md) | You need the user-facing behaviour: every command and flag, `hl.yml` fields, routing, env order, REACH, exit codes. It is the reference; keep it in sync with the code. |
 | [docs/requirements.md](docs/requirements.md) | Before adding a feature or changing behaviour: hard rules and the decisions behind them. |
 | [docs/architecture.md](docs/architecture.md) | Before changing code: what each package does, how a command runs, what the generated files contain, env layering, per-command details. |
 | [docs/product-plan.md](docs/product-plan.md) | The v1 product task list (priorities, status) - pick work from here and tick it when done. |
@@ -27,7 +28,8 @@ github.com/DeM-Conve/project__hl, MIT, module `github.com/DeM-Conve/project__hl`
   (the maintainer's is a separate private repo; don't edit it from here).
 - **Never touch the app's folder**; change behaviour through the generated override instead.
 - **Don't parse compose files**; read `docker compose config --format json` (`internal/compose`).
-- When a command, flag or `hl.yml` field changes, update README.md, CHANGELOG.md (`Unreleased`)
+- When a command, flag or `hl.yml` field changes, update docs/reference.md (and README.md if it
+  shows there), CHANGELOG.md (`Unreleased`)
   and, if it changes how things work inside, docs/architecture.md. When a pending item or open
   question is settled, update docs/status.md (and docs/requirements.md for a new decision).
 - Unclear requirement: add it to the open questions in docs/status.md, don't invent an answer.
@@ -55,7 +57,9 @@ go build -o hl ./cmd/hl
 ```
 
 There is no CI; run these before every commit. CLI tests use a fake `docker` (see
-docs/architecture.md, "Tests of the CLI"); add a test there for any command change. Go 1.21 (`go.mod`). Trying it for real needs Docker
+docs/architecture.md, "Tests of the CLI"); add a test there for any command change.
+`scripts/e2e.sh` runs two homelabs on real Docker (see CONTRIBUTING.md); run it after routing,
+proxy or generated-file changes. Go 1.21 (`go.mod`). Trying it for real needs Docker
 with compose v2.24+.
 
 ## Git
