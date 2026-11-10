@@ -146,6 +146,20 @@ func doctor(ctx context.Context) error {
 						"give this homelab a `name:` in hl.yml")
 				}
 			}
+			// Running apps behind a running proxy: does the URL answer?
+			reached := newProber(ctx, cfg, inv).all(ctx, inv, cfg.Names())
+			for _, n := range cfg.Names() {
+				r, ok := reached[n]
+				switch {
+				case !ok:
+				case r.ok:
+					c.ok(fmt.Sprintf("app %s answers at %s/ (%s)", n, cfg.URL(n, cfg.Apps[n]), r.text))
+				case strings.HasPrefix(r.text, "links leave"):
+					c.warn(fmt.Sprintf("app %s at %s/: %s", n, cfg.URL(n, cfg.Apps[n]), r.text), r.hint)
+				default:
+					c.fail(fmt.Sprintf("app %s at %s/: %s", n, cfg.URL(n, cfg.Apps[n]), r.text), r.hint)
+				}
+			}
 		}
 	}
 

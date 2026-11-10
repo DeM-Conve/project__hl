@@ -116,7 +116,9 @@ func TestAddFlags(t *testing.T) {
 	contains(t, "add", r.errOut, "my-tool: several services publish ports (ui, web) - pass --service, e.g. --service web")
 	// The folder name becomes a valid app name.
 	r = f.must("add", dir, "--service", "web")
-	contains(t, "add", r.out, "added my-tool (service web, port 80)", "path routing serves it under /my-tool")
+	contains(t, "add", r.out, "added my-tool (service web, port 80)")
+	// No generic base-path warning: hl status checks the real app (REACH).
+	lacks(t, "add", r.out, "note:")
 
 	r = f.must("add", dir, "--name", "db", "--routing", "none", "--compose", "compose.prod.yml")
 	contains(t, "add none", r.out, "not behind the proxy")

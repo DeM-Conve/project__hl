@@ -89,11 +89,6 @@ kept in <homelab>/data/<app>/<volume>.`,
 				say("added %s%s%s (service %s, port %d)", bold, name, reset, a.Service, a.Port)
 				say("url: %s/", cfg.URL(name, &a))
 			}
-			if cfg.Routing(&a) == config.RoutingPath {
-				say("%snote:%s path routing serves it under %s, with the prefix stripped. The app must build its\n"+
-					"links for that prefix: map ${HL_PREFIX} to its base-path setting in hl.yml (apps.%s.env),\n"+
-					"or use --routing host.", yellow, reset, cfg.Prefix(name, &a), name)
-			}
 			say("start it: hl up %s", name)
 			return nil
 		},

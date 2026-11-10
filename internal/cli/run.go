@@ -34,6 +34,22 @@ func (w *waitFlags) add(c *cobra.Command) {
 	c.Flags().DurationVar(&w.timeout, "wait-timeout", defaults.WaitTimeout, "how long --wait waits for each app")
 }
 
+// reach, with --wait, waits until the proxy routes the started apps:
+// Traefik adds a route only once a container is up and healthy, so a
+// healthy app can still answer "404" for a moment.
+func (w *waitFlags) reach(ctx context.Context, cfg *config.Config, names []string, err error) {
+	var down *unreachableError
+	if !w.wait || len(names) == 0 || errors.Is(err, interrupt.ErrInterrupted) || errors.As(err, &down) {
+		return
+	}
+	got := waitReach(ctx, cfg, names, w.timeout)
+	for _, n := range names {
+		if r, ok := got[n]; ok && (r.text == reachNoRoute || r.text == reachStarting) {
+			warn("%s: the proxy still has no route for it after %s", n, w.timeout)
+		}
+	}
+}
+
 func (w *waitFlags) args(args ...string) []string {
 	if w.wait {
 		args = append(args, "--wait", "--wait-timeout", strconv.Itoa(int(w.timeout.Seconds())))
@@ -181,6 +197,7 @@ func upCmd() *cobra.Command {
 	c := appsCmd("up", "Start apps (all by default), the proxy first; builds images that don't exist yet",
 		func(ctx context.Context, cfg *config.Config, names []string) error {
 			err := eachApp(ctx, cfg, names, true, &w, "up", "--detach")
+			w.reach(ctx, cfg, names, err)
 			return statusAfter(ctx, cfg, err)
 		})
 	c.Aliases = []string{"start"}
@@ -193,6 +210,7 @@ func rebuildCmd() *cobra.Command {
 	c := appsCmd("rebuild", "Rebuild apps' images from their folders' current code, then restart them",
 		func(ctx context.Context, cfg *config.Config, names []string) error {
 			err := eachApp(ctx, cfg, names, true, &w, "up", "--detach", "--build")
+			w.reach(ctx, cfg, names, err)
 			return statusAfter(ctx, cfg, err)
 		})
 	w.add(c)
@@ -354,6 +372,7 @@ func updateCmd() *cobra.Command {
 				}
 				updated = append(updated, n)
 			}
+			w.reach(ctx, cfg, updated, f.err())
 			fmt.Fprintln(stdout)
 			if len(updated) > 0 {
 				say("updated: %s", strings.Join(updated, ", "))

@@ -19,6 +19,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/DeM-Conve/project__hl/internal/config"
 )
 
 func TestMain(m *testing.M) {
@@ -180,15 +182,18 @@ func newFake(t *testing.T) *fake {
 	t.Setenv(fakeDirEnv, f.dir)
 	// A race-detector build sleeps a second at exit; the fake runs dozens of times.
 	t.Setenv("GORACE", "atexit_sleep_ms=0")
-	oldGoos, oldPort, oldNets, oldTerm := goos, portInUse, hostSubnets, stdinTerminal
+	oldGoos, oldPort, oldNets, oldTerm, oldProbe := goos, portInUse, hostSubnets, stdinTerminal, probeAddr
 	t.Cleanup(func() {
-		goos, portInUse, hostSubnets, stdinTerminal = oldGoos, oldPort, oldNets, oldTerm
+		goos, portInUse, hostSubnets, stdinTerminal, probeAddr = oldGoos, oldPort, oldNets, oldTerm, oldProbe
 		homeFlag = ""
 		stdin, stdout, stderr = os.Stdin, os.Stdout, os.Stderr
 	})
 	portInUse = func(string, int) bool { return false }
 	hostSubnets = func() []*net.IPNet { return nil }
 	stdinTerminal = func(io.Reader) bool { return false }
+	// Probes never reach a real port of this machine; tests that want
+	// answers point it at their own server (proxyServer).
+	probeAddr = func(*config.Config) string { return "127.0.0.1:1" }
 	return f
 }
 

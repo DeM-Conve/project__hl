@@ -64,8 +64,9 @@ func printTable(ctx context.Context, cfg *config.Config, inv *inventory) error {
 		say("no apps yet - add one with `hl add <folder>`")
 		return nil
 	}
+	reached := newProber(ctx, cfg, inv).all(ctx, inv, cfg.Names())
 	w := table()
-	fmt.Fprintf(w, "APP\tSTATE\tHEALTH\tURL\tFOLDER\n")
+	fmt.Fprintf(w, "APP\tSTATE\tHEALTH\tREACH\tURL\tFOLDER\n")
 	for _, n := range cfg.Names() {
 		a := cfg.Apps[n]
 		u := cfg.URL(n, a)
@@ -82,9 +83,21 @@ func printTable(ctx context.Context, cfg *config.Config, inv *inventory) error {
 				state, health = summarize(inv.of(cfg.ProjectName(n)))
 			}
 		}
-		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", n, state, health, u, cfg.AppDir(a))
+		r := "-"
+		if got, ok := reached[n]; ok {
+			r = got.text
+		}
+		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\n", n, state, health, r, u, cfg.AppDir(a))
 	}
-	return w.Flush()
+	if err := w.Flush(); err != nil {
+		return err
+	}
+	for _, n := range cfg.Names() {
+		if r, ok := reached[n]; ok && !r.ok && r.hint != "" {
+			say("%s%s:%s %s", yellow, n, reset, r.hint)
+		}
+	}
+	return nil
 }
 
 // health is a container's healthcheck state from its docker ps status:

@@ -179,6 +179,21 @@ const (
 	StderrTail = 8 << 10
 )
 
+// Reachability probes (`hl status` REACH, `hl doctor`, `up --wait`): one
+// HTTP GET per routed app through the proxy.
+const (
+	// ProbeTimeout bounds each probe; all apps are probed at once.
+	ProbeTimeout = 1500 * time.Millisecond
+	// ProbeBodyLimit is how much of a page is read to look for links outside a path prefix.
+	ProbeBodyLimit = 64 << 10
+	// ProbeNoRouteHost and ProbeNoRoutePath make a request no router matches,
+	// to learn what Traefik's own "404 page not found" looks like.
+	ProbeNoRouteHost = "hl-noroute.invalid"
+	ProbeNoRoutePath = "/"
+	// ProbeInterval is how often `up --wait` probes again while a route is missing.
+	ProbeInterval = 500 * time.Millisecond
+)
+
 // `hl init` and `hl sync` (folded in from internal/scan). The compose file
 // names searched are ComposeFiles, shared with `hl add`.
 const (
