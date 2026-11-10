@@ -301,10 +301,12 @@ func builtinDefaults() [][2]string {
 		{"docker.project_prefix", defaults.Prefix + "<app>, " + defaults.Prefix + "<name>-<app> with name:"},
 		{"docker.compose_min", fmt.Sprintf("v%d.%d", defaults.ComposeMinMajor, defaults.ComposeMinMinor)},
 		{"files.data", defaults.DataDir + "/<app>/<volume>"},
-		{"files.generated", filepath.Join(defaults.StateDir, "<app>", defaults.OverrideFile)},
+		{"files.generated", filepath.Join(defaults.StateDir, "<app>", defaults.OverrideFile) + ", " + defaults.PortsFile},
+		{"files.lock", filepath.Join(defaults.StateDir, defaults.LockFile)},
 		{"logs.tail", itoa(defaults.LogTail) + " (hl logs --tail)"},
 		{"up.wait_timeout", defaults.WaitTimeout.String() + " (--wait-timeout)"},
 		{"up.wait_fail_log_lines", itoa(defaults.FailLogTail)},
+		{"status.probe_timeout", defaults.ProbeTimeout.String() + " (one request per app through the proxy)"},
 		{"add.preferred_services", strings.Join(defaults.ExposedServices, ", ")},
 		{"open.browser", defaults.OpenerLinux + " (Linux), " + defaults.OpenerMac + " (macOS)"},
 	}
