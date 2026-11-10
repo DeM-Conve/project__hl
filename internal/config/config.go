@@ -103,6 +103,12 @@ type App struct {
 	// Settings passed to the app's compose file. Values may use ${HL_URL},
 	// ${HL_PREFIX}, ${HL_HOST}, ${HL_DATA} and ${HL_APP}.
 	Env map[string]string `yaml:"env,omitempty"`
+	// Environment variables set in the container of the app's service (the one
+	// behind the proxy, or `service` with routing none), through hl's override.
+	// Compose interpolates the values, so ${HL_URL} and the other HL_* values
+	// work; $$ is a literal $. They are written to .hl/<app>/override.yml: not
+	// for secrets.
+	Environment map[string]string `yaml:"environment,omitempty"`
 }
 
 // ValidName reports whether name can be used as an app name.
@@ -324,6 +330,11 @@ func (c *Config) OverrideFile(name string) string {
 	return filepath.Join(c.StateDir(name), defaults.OverrideFile)
 }
 
+// PortsFile is the app's generated file with the ports it keeps publishing.
+func (c *Config) PortsFile(name string) string {
+	return filepath.Join(c.StateDir(name), defaults.PortsFile)
+}
+
 // ProxyDir holds the proxy's generated compose file.
 func (c *Config) ProxyDir() string { return filepath.Join(c.StateRoot(), defaults.ProxyStateDir) }
 
@@ -453,7 +464,7 @@ proxy:
 #   TZ: UTC
 
 # Added with ` + "`hl add <folder>`" + `. Per app you can set: routing, prefix, host,
-# service, port, compose, env_files and env (see README).
+# service, port, compose, env_files, env and environment (see README).
 apps: {}
 `
 
@@ -611,6 +622,14 @@ func (c *Config) Validate() error {
 			if !envKeyRE.MatchString(k) {
 				ps.add(key+".env."+k, "%q is not a valid variable name", k)
 			}
+		}
+		for k := range a.Environment {
+			if !envKeyRE.MatchString(k) {
+				ps.add(key+".environment."+k, "%q is not a valid variable name", k)
+			}
+		}
+		if len(a.Environment) > 0 && routing == RoutingNone && a.Service == "" {
+			ps.add(key+".environment", "with routing none, hl needs to know which service gets it - set apps.%s.service", name)
 		}
 		switch routing {
 		case RoutingPath:

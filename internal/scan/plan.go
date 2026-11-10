@@ -1,12 +1,14 @@
 package scan
 
 import (
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
 
 	"github.com/DeM-Conve/project__hl/internal/compose"
 	"github.com/DeM-Conve/project__hl/internal/config"
+	"github.com/DeM-Conve/project__hl/internal/gen"
 )
 
 // Kind is what sync does with one app.
@@ -73,19 +75,19 @@ func PlanAdds(cfg *config.Config, d *Diff, model ModelFunc) []Action {
 		switch {
 		case f.Name == "":
 			act.Kind, act.Name = Skip, f.Path
-			act.Reason = fmt.Sprintf("no usable app name - hl add %s --name <name>", quote(f.Dir))
+			act.Reason = fmt.Sprintf("no usable app name - hl add %s --name <name>", ShellQuote(f.Dir))
 		case reserved(f.Name):
 			act.Kind = Skip
-			act.Reason = fmt.Sprintf("%s is a name hl keeps for itself - hl add %s --name <other>", f.Name, quote(f.Dir))
+			act.Reason = fmt.Sprintf("%s is a name hl keeps for itself - hl add %s --name <other>", f.Name, ShellQuote(f.Dir))
 		case taken[f.Name]:
 			act.Kind = Skip
-			act.Reason = fmt.Sprintf("an app named %s already exists - hl add %s --name <other>", f.Name, quote(f.Dir))
+			act.Reason = fmt.Sprintf("an app named %s already exists - hl add %s --name <other>", f.Name, ShellQuote(f.Dir))
 		default:
 			app := &config.App{Path: f.Path}
 			svc, port, err := detect(cfg, f.Name, app, model)
 			if err != nil {
 				act.Kind = Skip
-				act.Reason = fmt.Sprintf("%v; add it with hl add %s", err, quote(f.Dir))
+				act.Reason = skipReason(err, f.Dir)
 			}
 			act.Service, act.Port = svc, port
 		}
@@ -97,20 +99,50 @@ func PlanAdds(cfg *config.Config, d *Diff, model ModelFunc) []Action {
 	return out
 }
 
+// errNotRoutable wraps gen.Routable's error: the folder can only be added with routing none.
+type errNotRoutable struct{ error }
+
+// errCompose is a compose file docker compose can't read.
+type errCompose struct{ error }
+
 func detect(cfg *config.Config, name string, a *config.App, model ModelFunc) (string, int, error) {
 	if cfg.Routing(a) == config.RoutingNone {
 		return "", 0, nil
 	}
 	m, err := model(name, a)
 	if err != nil {
-		return "", 0, err
+		return "", 0, errCompose{err}
 	}
 	svc, err := m.Exposed()
 	if err != nil {
 		return "", 0, err
 	}
+	if err := gen.Routable(m, svc); err != nil {
+		return "", 0, errNotRoutable{err}
+	}
 	port, err := m.TargetPort(svc)
 	return svc, port, err
+}
+
+// skipReason says why a new folder isn't added, with the command that adds it
+// (ready to paste) when there is one.
+func skipReason(err error, dir string) string {
+	add := "hl add " + ShellQuote(dir)
+	var amb *compose.AmbiguousError
+	var nr errNotRoutable
+	var ce errCompose
+	switch {
+	case errors.Is(err, compose.ErrNoPort):
+		return fmt.Sprintf("%v; to run it without the proxy: %s --routing none", compose.ErrNoPort, add)
+	case errors.As(err, &nr):
+		return fmt.Sprintf("%v; to run it without the proxy: %s --routing none", nr.error, add)
+	case errors.As(err, &amb):
+		return fmt.Sprintf("several services publish ports (%s); pick one: %s --service %s",
+			strings.Join(amb.Services, ", "), add, amb.Services[0])
+	case errors.As(err, &ce):
+		return fmt.Sprintf("can't read its compose file: %v", ce.error)
+	}
+	return fmt.Sprintf("%v; add it with %s", err, add)
 }
 
 // planUpdate checks a kept app's pinned service and port against its compose
@@ -152,8 +184,8 @@ func planUpdate(cfg *config.Config, name string, model ModelFunc) *Action {
 	return &Action{Kind: Update, Name: name, Path: a.Path, Service: a.Service, Port: port, Old: old}
 }
 
-// quote makes a folder safe to paste into a shell.
-func quote(s string) string {
+// ShellQuote makes a folder safe to paste into a shell.
+func ShellQuote(s string) string {
 	if strings.ContainsAny(s, " \t'\"$\\`!*?[](){};&|<>#~") {
 		return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 	}

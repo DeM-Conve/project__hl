@@ -168,6 +168,11 @@ func doctor(ctx context.Context) error {
 		_, err := prepared(ctx, cfg, n)
 		c.check(err, "app "+n)
 	}
+	for _, n := range cfg.Names() {
+		for _, k := range unusedEnv(ctx, cfg, n) {
+			c.warn(unusedEnvText(n, k))
+		}
+	}
 	return c.result()
 }
 

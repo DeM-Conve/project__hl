@@ -134,6 +134,8 @@ const (
 	LockFile = "lock"
 	// OverrideFile is the generated override in <homelab>/.hl/<app>/.
 	OverrideFile = "override.yml"
+	// PortsFile, next to it, keeps the routed service's other published ports.
+	PortsFile = "ports.yml"
 	// UserConfigDir is hl's folder in the OS user config dir; HomeFile there
 	// records the default homelab (`hl init`).
 	UserConfigDir = "hl"
@@ -143,6 +145,9 @@ const (
 	// DataDirMode and FileMode are the permissions of folders and files hl creates.
 	DataDirMode = 0o755
 	FileMode    = 0o644
+	// PrivateFileMode is the mode of an app's override, which may hold its
+	// environment values.
+	PrivateFileMode = 0o600
 )
 
 // ComposeFiles are the names `docker compose` looks for, in its order.

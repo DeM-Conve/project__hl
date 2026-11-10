@@ -112,6 +112,32 @@ func SetProjects(dir string, projects []string) error {
 	})
 }
 
+// AddIgnore appends a folder-name pattern to `ignore` in <dir>/hl.yml, keeping
+// comments; a new `ignore` goes after `projects`.
+func AddIgnore(dir, pattern string) error {
+	return editDoc(dir, func(root *yaml.Node) error {
+		item := &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: pattern}
+		if seq := mapValue(root, "ignore"); seq != nil {
+			if seq.Kind != yaml.SequenceNode { // `ignore:` with nothing under it
+				*seq = yaml.Node{Kind: yaml.SequenceNode, Style: yaml.FlowStyle, LineComment: seq.LineComment}
+			}
+			seq.Content = append(seq.Content, item)
+			return nil
+		}
+		at := len(root.Content)
+		for i := 0; i < len(root.Content); i += 2 {
+			if root.Content[i].Value == "projects" {
+				at = i + 2
+			}
+		}
+		key := &yaml.Node{Kind: yaml.ScalarNode, Value: "ignore"}
+		seq := &yaml.Node{Kind: yaml.SequenceNode, Style: yaml.FlowStyle, Content: []*yaml.Node{item}}
+		rest := append([]*yaml.Node{key, seq}, root.Content[at:]...)
+		root.Content = append(root.Content[:at:at], rest...)
+		return nil
+	})
+}
+
 // PinApp sets an app's service and port in <dir>/hl.yml, keeping comments.
 func PinApp(dir, name, service string, port int) error {
 	return editApps(dir, func(apps *yaml.Node) error {

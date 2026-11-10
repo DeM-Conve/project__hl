@@ -95,6 +95,9 @@ func prepared(ctx context.Context, cfg *config.Config, name string) (*compose.Pr
 		Port:    a.Port,
 		Network: cfg.Proxy.Network,
 		DataDir: cfg.DataDir(name),
+
+		Environment: a.Environment,
+		Bind:        cfg.Proxy.Bind,
 	}
 	if g.Routing != config.RoutingNone {
 		if g.Service == "" {
@@ -107,6 +110,10 @@ func prepared(ctx context.Context, cfg *config.Config, name string) (*compose.Pr
 				return nil, withHint(fmt.Errorf("%s: %w", name, err), "set apps.%s.port in %s", name, cfg.File())
 			}
 		}
+		if err := gen.Routable(m, g.Service); err != nil {
+			return nil, withHint(fmt.Errorf("%s: %w", name, err),
+				"run it without the proxy, on its own ports: hl set %s routing=none", name)
+		}
 	}
 	override, dirs, err := gen.Override(g, m)
 	if err != nil {
@@ -118,22 +125,48 @@ func prepared(ctx context.Context, cfg *config.Config, name string) (*compose.Pr
 		}
 	}
 	f := cfg.OverrideFile(name)
-	if err := writeGenerated(f, override); err != nil {
+	// It may hold apps.<app>.environment values: only for this user.
+	if err := writePrivate(f, override); err != nil {
 		return nil, err
 	}
 	p.Files = append(p.Files, f)
+	// The routed service's other ports, after override.yml reset them all.
+	pf := cfg.PortsFile(name)
+	if ports := gen.Ports(g, m); ports != "" {
+		if err := writeGenerated(pf, ports); err != nil {
+			return nil, err
+		}
+		p.Files = append(p.Files, pf)
+	} else if err := os.Remove(pf); err != nil && !os.IsNotExist(err) {
+		return nil, err
+	}
 	return p, nil
 }
 
 // writeGenerated writes a generated file atomically, and only when it changed.
 func writeGenerated(path, content string) error {
+	return writeChanged(path, content, defaults.FileMode)
+}
+
+// writePrivate is writeGenerated for a file only this user may read, also
+// when an earlier hl wrote it readable for others.
+func writePrivate(path, content string) error {
+	if st, err := os.Stat(path); err == nil && st.Mode().Perm() != defaults.PrivateFileMode {
+		if err := os.Chmod(path, defaults.PrivateFileMode); err != nil {
+			return err
+		}
+	}
+	return writeChanged(path, content, defaults.PrivateFileMode)
+}
+
+func writeChanged(path, content string, perm os.FileMode) error {
 	if old, err := os.ReadFile(path); err == nil && bytes.Equal(old, []byte(content)) {
 		return nil
 	}
 	if err := os.MkdirAll(filepath.Dir(path), defaults.DataDirMode); err != nil {
 		return err
 	}
-	return fsutil.WriteFile(path, []byte(content), defaults.FileMode)
+	return fsutil.WriteFile(path, []byte(content), perm)
 }
 
 // proxy is the Traefik project, its files regenerated from hl.yml

@@ -69,6 +69,62 @@ func TestOverrideHostAndNone(t *testing.T) {
 	}
 }
 
+func TestOverrideEnvironment(t *testing.T) {
+	env := map[string]string{"ROOT_URL": "${HL_URL}", "LITERAL": "$$HOME", "TWO_LINES": "a\nb", "QUOTE": "it's"}
+	out, _, err := Override(App{Name: "graf", Routing: config.RoutingPath, Prefix: "/graf", Service: "frontend", Port: 80,
+		Network: "hl-proxy", DataDir: "/d", Environment: env}, model)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Compose interpolates them: ${HL_URL} is not escaped, a user's $$ stays $$.
+	for _, want := range []string{"    environment:\n      'LITERAL': '$$HOME'\n", "'QUOTE': 'it''s'", "'ROOT_URL': '${HL_URL}'", `'TWO_LINES': "a\nb"`} {
+		if !strings.Contains(out, want) {
+			t.Errorf("override is missing %q:\n%s", want, out)
+		}
+	}
+	// Routing none: only the environment, on the given service.
+	out, _, err = Override(App{Name: "db", Routing: config.RoutingNone, Service: "db", DataDir: "/d", Environment: env}, model)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, "services:\n  db:\n    environment:\n") || strings.Contains(out, "traefik") || strings.Contains(out, "networks:") {
+		t.Errorf("routing none with environment:\n%s", out)
+	}
+}
+
+func TestPortsKeepsTheOthers(t *testing.T) {
+	m := &compose.Model{Services: map[string]compose.Service{"web": {Ports: []compose.Port{
+		{Target: 80, Published: "8080"},
+		{Target: 80, Published: "8443", HostIP: "::"},
+		{Target: 22, Published: "2222", Protocol: "tcp"},
+		{Target: 53, Published: float64(53), HostIP: "0.0.0.0", Protocol: "udp"},
+		{Target: 9000},
+	}}}}
+	a := App{Name: "git", Routing: config.RoutingHost, Service: "web", Port: 80, Bind: "127.0.0.1"}
+	out := Ports(a, m)
+	for _, want := range []string{
+		"services:\n  web:\n    ports:\n",
+		"      - target: 22\n        published: '2222'\n        host_ip: '127.0.0.1'\n        protocol: 'tcp'\n",
+		"      - target: 53\n        published: '53'\n        host_ip: '0.0.0.0'\n        protocol: 'udp'\n",
+		"      - target: 9000\n        host_ip: '127.0.0.1'\n",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("ports file is missing %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "target: 80") {
+		t.Errorf("the routed port goes through the proxy only:\n%s", out)
+	}
+	m.Services["web"] = compose.Service{Ports: []compose.Port{{Target: 80}}}
+	if out := Ports(a, m); out != "" {
+		t.Errorf("nothing to keep: %q", out)
+	}
+	a.Routing = config.RoutingNone
+	if KeptPorts(a, model) != nil {
+		t.Error("routing none keeps the app's ports as they are; nothing to add")
+	}
+}
+
 func TestProxy(t *testing.T) {
 	out := Proxy(config.Proxy{Bind: "0.0.0.0", Port: 8080, Domain: "lab.example", Network: "hl-proxy", Subnet: "10.123.0.0/16", Image: "traefik:v3.6", Project: "hl-proxy", Dashboard: true},
 		ProxyFiles{Static: "/lab/.hl/proxy/traefik.yml", Hash: "abc", Ping: true})

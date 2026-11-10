@@ -4,12 +4,15 @@
 package gen
 
 import (
+	"encoding/json"
 	"fmt"
 	"net"
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/DeM-Conve/project__hl/internal/compose"
 	"github.com/DeM-Conve/project__hl/internal/config"
@@ -32,6 +35,10 @@ type App struct {
 	Port    int
 	Network string // the proxy's Docker network
 	DataDir string // volumes are bind-mounted below it
+	// Environment is set in Service's containers; compose interpolates the values.
+	Environment map[string]string
+	// Bind is proxy.bind: the host address of kept ports that don't name one.
+	Bind string
 }
 
 // Override is the compose file layered on top of the app's own.
@@ -39,29 +46,40 @@ func Override(a App, m *compose.Model) (string, []string, error) {
 	var b strings.Builder
 	b.WriteString(header)
 
-	if a.Routing != config.RoutingNone {
+	routed := a.Routing != config.RoutingNone
+	if routed || len(a.Environment) > 0 {
 		svc, ok := m.Services[a.Service]
 		if !ok {
 			return "", nil, fmt.Errorf("%s: no service %q in its compose files", a.Name, a.Service)
 		}
-		id := config.ID(a.Name)
 		fmt.Fprintf(&b, "services:\n  %s:\n", a.Service)
-		// Reached through the proxy only, so no host port of its own.
-		b.WriteString("    ports: !reset []\n")
-		b.WriteString("    networks:\n")
-		nets := sortedKeys(svc.Networks)
-		if len(nets) == 0 {
-			nets = []string{"default"}
+		if routed {
+			// Its port is reached through the proxy only; Ports publishes the others again.
+			b.WriteString("    ports: !reset []\n")
+			b.WriteString("    networks:\n")
+			nets := sortedKeys(svc.Networks)
+			if len(nets) == 0 {
+				nets = []string{"default"}
+			}
+			// Listed again so adding the proxy network keeps the ones it already has.
+			for _, n := range nets {
+				fmt.Fprintf(&b, "      %s: {}\n", n)
+			}
+			fmt.Fprintf(&b, "      %s: {}\n", proxyNet)
+			b.WriteString("    labels:\n")
+			for _, l := range labels(config.ID(a.Name), a) {
+				fmt.Fprintf(&b, "      %s: %s\n", l[0], quote(l[1]))
+			}
 		}
-		// Listed again so adding the proxy network keeps the ones it already has.
-		for _, n := range nets {
-			fmt.Fprintf(&b, "      %s: {}\n", n)
+		if len(a.Environment) > 0 {
+			// Not escaped: compose interpolates them like the app's own files ($$ is a literal $).
+			b.WriteString("    environment:\n")
+			for _, k := range sortedKeys(a.Environment) {
+				fmt.Fprintf(&b, "      %s: %s\n", quote(k), scalar(a.Environment[k]))
+			}
 		}
-		fmt.Fprintf(&b, "      %s: {}\n", proxyNet)
-		b.WriteString("    labels:\n")
-		for _, l := range labels(id, a) {
-			fmt.Fprintf(&b, "      %s: %s\n", l[0], quote(l[1]))
-		}
+	}
+	if routed {
 		fmt.Fprintf(&b, "networks:\n  %s:\n    name: %s\n    external: true\n", proxyNet, quote(a.Network))
 	}
 
@@ -75,13 +93,80 @@ func Override(a App, m *compose.Model) (string, []string, error) {
 		}
 		dir := filepath.Join(a.DataDir, name)
 		dirs = append(dirs, dir)
-		fmt.Fprintf(&vols, "  %s:\n    driver: local\n    driver_opts:\n      type: none\n      o: bind\n      device: %s\n", name, quote(dir))
+		// A $ in the homelab's path is a $, not a variable.
+		fmt.Fprintf(&vols, "  %s:\n    driver: local\n    driver_opts:\n      type: none\n      o: bind\n      device: %s\n", name, quote(dollar(dir)))
 	}
 	if vols.Len() > 0 {
 		b.WriteString("volumes:\n")
 		b.WriteString(vols.String())
 	}
 	return b.String(), dirs, nil
+}
+
+// Routable is nil when the service can be put behind the proxy. One with a
+// network_mode (host, service:..., container:..., none) can't join the
+// proxy's network: compose refuses network_mode together with networks.
+func Routable(m *compose.Model, service string) error {
+	if mode := m.Services[service].NetworkMode; mode != "" {
+		return fmt.Errorf("service %s uses network_mode: %s, so it can't join the proxy's network", service, mode)
+	}
+	return nil
+}
+
+// KeptPorts are the routed service's published ports other than the one the
+// proxy forwards to: they stay published. One without a host address gets
+// a.Bind, so hl never publishes one wider than the proxy.
+func KeptPorts(a App, m *compose.Model) []compose.Port {
+	if a.Routing == config.RoutingNone {
+		return nil
+	}
+	var out []compose.Port
+	for _, p := range m.Services[a.Service].Ports {
+		if p.Target == a.Port {
+			continue
+		}
+		if p.HostIP == "" {
+			p.HostIP = a.Bind
+		}
+		out = append(out, p)
+	}
+	return out
+}
+
+// Ports is the second override file, layered after Override's (which resets
+// the routed service's ports): the KeptPorts. "" when there are none.
+func Ports(a App, m *compose.Model) string {
+	kept := KeptPorts(a, m)
+	if len(kept) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	b.WriteString(header)
+	fmt.Fprintf(&b, "services:\n  %s:\n    ports:\n", a.Service)
+	for _, p := range kept {
+		fmt.Fprintf(&b, "      - target: %d\n", p.Target)
+		if pub := Published(p); pub != "" {
+			fmt.Fprintf(&b, "        published: %s\n", quote(pub))
+		}
+		for _, kv := range [][2]string{{"host_ip", p.HostIP}, {"protocol", p.Protocol}, {"mode", p.Mode}, {"name", p.Name}, {"app_protocol", p.AppProtocol}} {
+			if kv[1] != "" {
+				fmt.Fprintf(&b, "        %s: %s\n", kv[0], quote(dollar(kv[1])))
+			}
+		}
+	}
+	return b.String()
+}
+
+// Published is the port's host port, "" for a random one.
+func Published(p compose.Port) string {
+	switch v := p.Published.(type) {
+	case nil:
+		return ""
+	case float64:
+		return strconv.Itoa(int(v))
+	default:
+		return fmt.Sprint(v)
+	}
 }
 
 func labels(id string, a App) [][2]string {
@@ -150,6 +235,19 @@ func Proxy(p config.Proxy, f ProxyFiles) string {
 
 // quote is a YAML single-quoted scalar.
 func quote(s string) string { return "'" + strings.ReplaceAll(s, "'", "''") + "'" }
+
+// scalar is s as a YAML string: single-quoted, or double-quoted (JSON) when
+// it has a line break or another control character.
+func scalar(s string) string {
+	if strings.IndexFunc(s, unicode.IsControl) < 0 {
+		return quote(s)
+	}
+	var b strings.Builder
+	enc := json.NewEncoder(&b)
+	enc.SetEscapeHTML(false)
+	_ = enc.Encode(s)
+	return strings.TrimSuffix(b.String(), "\n")
+}
 
 // dollar escapes $ from compose's interpolation.
 func dollar(s string) string { return strings.ReplaceAll(s, "$", "$$") }

@@ -65,18 +65,22 @@ func joinProblems(ps []Problem) string {
 
 func TestCheckSyntaxAndShape(t *testing.T) {
 	for body, has := range map[string]string{
-		"proxy:\n  bind: [\n":         "not valid YAML",
-		"- a\n- b\n":                  "at the top",
-		"apps:\n  my-app: [x]\n":      "expected settings",
-		"version: 2\n":                "update hl",
-		"env: [TZ=UTC]\n":             "expected a list of key: value",
-		"proxy:\n  port: [80]\n":      "single value",
-		"apps:\n  my-app: {}\n":       "path is required",
-		"apps:\n  my-app:\n":          "path is required",
-		"apps:\n  my-app: {pth: x}\n": `did you mean "path"?`,
-		"proxy: {log_level: debg}":    `did you mean "DEBUG"?`,
-		"proxy: {project: My_Proxy}":  "lowercase",
-		"proxy: {access_log: on}":     "not true or false",
+		"proxy:\n  bind: [\n":                           "not valid YAML",
+		"- a\n- b\n":                                    "at the top",
+		"apps:\n  my-app: [x]\n":                        "expected settings",
+		"version: 2\n":                                  "update hl",
+		"env: [TZ=UTC]\n":                               "expected a list of key: value",
+		"proxy:\n  port: [80]\n":                        "single value",
+		"apps:\n  my-app: {}\n":                         "path is required",
+		"apps:\n  my-app:\n":                            "path is required",
+		"apps:\n  my-app: {pth: x}\n":                   `did you mean "path"?`,
+		"proxy: {log_level: debg}":                      `did you mean "DEBUG"?`,
+		"proxy: {project: My_Proxy}":                    "lowercase",
+		"proxy: {access_log: on}":                       "not true or false",
+		"apps:\n  a: {path: x, environment: {1X: y}}\n": "not a valid variable name",
+		"apps:\n  a: {path: x, routing: none, environment: {X: y}}\n": "set apps.a.service",
+		"apps:\n  a: {path: x, enviroment: {X: y}}\n":                 `did you mean "environment"?`,
+		"apps:\n  a: {path: x, environment: [X=y]}\n":                 "expected a list of key: value",
 	} {
 		ps := Check([]byte(body))
 		if len(ps) == 0 || !strings.Contains(joinProblems(ps), has) {
@@ -101,6 +105,10 @@ apps:
     env_files: [my-app.env]
     env: {BASE: "${HL_PREFIX}"}
   db: {path: db, routing: none}
+  grafana:
+    path: grafana
+    environment: {GF_SERVER_ROOT_URL: "${HL_URL}", GF_SERVER_SERVE_FROM_SUB_PATH: true}
+  worker: {path: worker, routing: none, service: worker, environment: {TZ: UTC}}
 `,
 	} {
 		if ps := Check([]byte(body)); len(ps) > 0 {

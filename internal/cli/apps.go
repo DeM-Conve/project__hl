@@ -3,6 +3,7 @@ package cli
 import (
 	"errors"
 	"fmt"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -10,8 +11,11 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/DeM-Conve/project__hl/internal/compose"
 	"github.com/DeM-Conve/project__hl/internal/config"
 	"github.com/DeM-Conve/project__hl/internal/defaults"
+	"github.com/DeM-Conve/project__hl/internal/gen"
+	"github.com/DeM-Conve/project__hl/internal/scan"
 )
 
 // Commands that manage the homelab folder and hl.yml.
@@ -76,6 +80,10 @@ kept in <homelab>/data/<app>/<volume>.`,
 				if err := pickServicePort(m, &a, stdin); err != nil {
 					return fmt.Errorf("%s: %w", name, err)
 				}
+				if err := gen.Routable(m, a.Service); err != nil {
+					return withHint(fmt.Errorf("%s: %w", name, err),
+						"add it without the proxy (it keeps its own ports): hl add %s --routing none", scan.ShellQuote(dir))
+				}
 			}
 			if err := upgradeConfig(cfg.Dir); err != nil {
 				return err
@@ -88,6 +96,9 @@ kept in <homelab>/data/<app>/<volume>.`,
 			} else {
 				say("added %s%s%s (service %s, port %d)", bold, name, reset, a.Service, a.Port)
 				say("url: %s/", cfg.URL(name, &a))
+				if kept := gen.KeptPorts(gen.App{Routing: cfg.Routing(&a), Service: a.Service, Port: a.Port, Bind: cfg.Proxy.Bind}, m); len(kept) > 0 {
+					say("its other ports stay published: %s", portList(kept))
+				}
 			}
 			say("start it: hl up %s", name)
 			return nil
@@ -102,6 +113,22 @@ kept in <homelab>/data/<app>/<volume>.`,
 	f.IntVar(&a.Port, "port", 0, "that service's port in its container (default: the one it publishes)")
 	f.StringSliceVar(&a.Compose, "compose", nil, "compose files in the folder (default: the one docker compose picks)")
 	return c
+}
+
+// portList is ports as host:port->target/protocol, comma-separated.
+func portList(ports []compose.Port) string {
+	out := make([]string, len(ports))
+	for i, p := range ports {
+		pub := gen.Published(p)
+		if pub == "" {
+			pub = "(any)"
+		}
+		out[i] = fmt.Sprintf("%s->%d", net.JoinHostPort(p.HostIP, pub), p.Target)
+		if p.Protocol != "" && p.Protocol != "tcp" {
+			out[i] += "/" + p.Protocol
+		}
+	}
+	return strings.Join(out, ", ")
 }
 
 func sameCompose(a, b []string) bool { return strings.Join(a, ",") == strings.Join(b, ",") }
@@ -119,7 +146,8 @@ func removeCmd() *cobra.Command {
 				return err
 			}
 			name := args[0]
-			if _, err := cfg.App(name); err != nil {
+			a, err := cfg.App(name)
+			if err != nil {
 				return withHint(err, "`hl status` lists the apps")
 			}
 			inv, err := containers(ctx)
@@ -152,6 +180,15 @@ func removeCmd() *cobra.Command {
 				say("removed %s; its data is still in %s", name, cfg.DataDir(name))
 			} else {
 				say("removed %s", name)
+			}
+			// Otherwise the next hl sync adds it again.
+			if dir := cfg.AppDir(a); exists(dir) && scan.InProjects(cfg, dir) && !scan.Ignored(cfg, filepath.Base(dir)) {
+				pattern := scan.IgnorePattern(filepath.Base(dir))
+				if err := config.AddIgnore(cfg.Dir, pattern); err != nil {
+					warn("hl sync may add it again: couldn't add %s to ignore: in %s: %v", pattern, config.FileName, err)
+				} else {
+					say("hl sync won't add it again: added %s to ignore: in %s (take it out to let sync add it)", pattern, config.FileName)
+				}
 			}
 			return nil
 		},

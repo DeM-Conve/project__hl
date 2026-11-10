@@ -60,6 +60,11 @@ func configCheckCmd() *cobra.Command {
 				say("%snote:%s it has no `version:` line (the format before versions) - hl adds `version: %d` the next time it changes the file",
 					yellow, reset, defaults.ConfigVersion)
 			}
+			if cfg, err := config.Load(home); err == nil {
+				for _, n := range cfg.Names() {
+					warnUnusedEnv(cmd.Context(), cfg, n, nil)
+				}
+			}
 			return nil
 		},
 	}
@@ -70,7 +75,9 @@ func setCmd() *cobra.Command {
 		Use:   "set <app> key=value...",
 		Short: "Change an app's settings in hl.yml (keeps its comments; checks the result first)",
 		Long: `Change an app's settings in hl.yml. Keys: ` + strings.Join(config.AppKeys(), ", ") + `
-env takes a name: env.TZ=UTC. Lists are comma-separated: compose=compose.yml,compose.prod.yml.
+env and environment take a name: env.TZ=UTC. env is for the app's compose files (${TZ});
+environment sets a variable in the app's container even if its compose file doesn't pass it:
+environment.ROOT_URL='${HL_URL}'. Lists are comma-separated: compose=compose.yml,compose.prod.yml.
 hl.yml keeps its comments and order, and is only written if the result is valid.
 Run hl up <app> to apply the change.
 
@@ -90,7 +97,21 @@ Run hl up <app> to apply the change.
 				}
 				changes = append(changes, config.Change{Key: k, Value: v})
 			}
-			return editApp(args[0], changes)
+			if err := editApp(args[0], changes); err != nil {
+				return err
+			}
+			envKeys := map[string]bool{}
+			for _, c := range changes {
+				if k, ok := strings.CutPrefix(c.Key, "env."); ok {
+					envKeys[k] = true
+				}
+			}
+			if len(envKeys) > 0 {
+				if cfg, err := load(); err == nil {
+					warnUnusedEnv(cmd.Context(), cfg, args[0], envKeys)
+				}
+			}
+			return nil
 		},
 	}
 }
@@ -101,7 +122,7 @@ func unsetCmd() *cobra.Command {
 		Short: "Remove settings of an app from hl.yml, back to their defaults",
 		Long: `Remove settings of an app from hl.yml, so their defaults apply again
 (e.g. routing falls back to proxy.routing). Keys: ` + strings.Join(config.AppKeys(), ", ") + `
-env.NAME removes one env setting, env removes them all.
+env.NAME removes one env setting, env removes them all (environment likewise).
 
   hl unset my-app prefix env.TZ`,
 		Args:              cobra.MinimumNArgs(2),

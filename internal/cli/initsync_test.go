@@ -317,3 +317,37 @@ func TestSyncWithoutProjects(t *testing.T) {
 		t.Errorf("got %v", err)
 	}
 }
+
+// Sync and remove: status nudges only for folders sync can add, skips give a
+// command that pastes as it is, and a removed app isn't added back by sync.
+func TestSyncNudgeSkipsAndRemove(t *testing.T) {
+	f := newFake(t)
+	f.app("blog", apiModel)
+	worker := f.app("worker", `{"services":{"worker":{}}}`)
+	two := f.app("two", `{"services":{"b":{"ports":[{"target":2}]},"a":{"ports":[{"target":1}]}}}`)
+	f.app("new", apiModel)
+	lab := f.lab("lab", "projects: ['~/my code']\napps:\n  blog: {path: '~/my code/blog'}\n")
+
+	r := f.must("status")
+	contains(t, "status", r.out, "1 new app in ~/my code - run hl sync")
+
+	r = f.must("sync", "--dry-run")
+	contains(t, "sync", r.out,
+		"no service publishes a port; to run it without the proxy: hl add '"+worker+"' --routing none",
+		"several services publish ports (a, b); pick one: hl add '"+two+"' --service a")
+
+	r = f.must("remove", "blog")
+	contains(t, "remove", r.out, "hl sync won't add it again: added blog to ignore: in hl.yml")
+	contains(t, "hl.yml", f.read(filepath.Join(lab, "hl.yml")), "projects: ['~/my code']\nignore: [blog]\n")
+	r = f.must("sync", "--dry-run")
+	lacks(t, "sync after remove", r.out, "blog")
+
+	// An app outside the projects folders: nothing to ignore.
+	other := filepath.Join(f.home, "elsewhere")
+	if err := os.MkdirAll(other, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	f.lab("lab2", "projects: ['~/my code']\napps:\n  x: {path: '"+other+"', routing: none}\n")
+	r = f.must("remove", "x")
+	lacks(t, "remove outside projects", r.out, "ignore")
+}

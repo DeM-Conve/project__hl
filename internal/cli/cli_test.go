@@ -691,3 +691,146 @@ func TestSettingsReachEveryPlace(t *testing.T) {
 	r = f.must("config", "defaults")
 	contains(t, "config defaults", r.out, "logs.tail", "up.wait_timeout", "docker.project_prefix")
 }
+
+// apps.<app>.environment reaches the routed service through the override,
+// which only the user can read.
+func TestEnvironmentInOverride(t *testing.T) {
+	f := newFake(t)
+	blog := f.app("blog", webModel2)
+	lab := f.lab("lab", "apps:\n  blog:\n    path: '"+blog+"'\n    environment: {ROOT_URL: '${HL_URL}'}\n")
+	override := filepath.Join(lab, ".hl", "blog", "override.yml")
+	if err := os.MkdirAll(filepath.Dir(override), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(override, []byte("old"), 0o644); err != nil { // as an earlier hl wrote it
+		t.Fatal(err)
+	}
+	f.must("up", "blog")
+	contains(t, "override", f.read(override), "  web:\n", "    environment:\n      'ROOT_URL': '${HL_URL}'\n")
+	if st, err := os.Stat(override); err != nil || st.Mode().Perm() != 0o600 {
+		t.Errorf("override mode: %v %v", st.Mode(), err)
+	}
+}
+
+// An app's env name that its compose files don't use has no effect: set,
+// config check and doctor say so (a warning), and point at environment.
+func TestUnusedEnvWarning(t *testing.T) {
+	f := newFake(t)
+	app := f.app("app", `{"services":{"web":{"image":"x:${TAG:-1}","environment":["PASSED"],"ports":[{"target":80}]}}}`)
+	f.lab("lab", "env: {TZ: UTC}\napps:\n  app:\n    path: '"+app+"'\n    env: {TAG: '2', PASSED: 'y'}\n")
+	r := f.must("set", "app", "env.ROOT_URL=${HL_URL}", "env.TAG=3")
+	contains(t, "set", r.errOut, "warning: apps.app.env.ROOT_URL: no compose file of app uses ${ROOT_URL}", "hl set app environment.ROOT_URL=<value>")
+	lacks(t, "set", r.errOut, "env.TAG", "env.PASSED", "TZ")
+	if len(f.find("config --format json --no-interpolate")) == 0 {
+		t.Error("the check should read the model before interpolation")
+	}
+
+	r = f.must("config", "check")
+	contains(t, "check", r.errOut, "apps.app.env.ROOT_URL")
+	r = f.must("doctor")
+	contains(t, "doctor", r.out, "! apps.app.env.ROOT_URL", "all good (1 warning(s))")
+
+	// Used by an environment value: fine.
+	f.must("set", "app", "environment.URL=${ROOT_URL}")
+	r = f.must("config", "check")
+	lacks(t, "check", r.errOut, "ROOT_URL")
+}
+
+// The routed service's other published ports stay published, on proxy.bind
+// unless the app names an address; only the routed one goes through the proxy.
+func TestKeepsOtherPorts(t *testing.T) {
+	f := newFake(t)
+	git := f.app("git", `{"services":{"web":{"ports":[{"target":3000,"published":"3000"},{"target":22,"published":"2222"}]}}}`)
+	lab := f.lab("lab", "apps: {}\n")
+	r := f.must("add", git, "--port", "3000")
+	contains(t, "add", r.out, "its other ports stay published: 127.0.0.1:2222->22")
+	f.reset()
+	f.must("up", "git")
+	ports := filepath.Join(lab, ".hl", "git", "ports.yml")
+	up := f.find("--project-name hl-git", "up --detach")
+	if len(up) != 1 || !strings.Contains(up[0].String(), "override.yml --file "+ports+" up") {
+		t.Fatalf("ports.yml must come after override.yml: %v", up)
+	}
+	contains(t, "ports.yml", f.read(ports), "target: 22", "published: '2222'", "host_ip: '127.0.0.1'")
+
+	// Nothing left to keep: the file goes away.
+	if err := os.WriteFile(filepath.Join(git, "model.json"), []byte(`{"services":{"web":{"ports":[{"target":3000}]}}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	f.reset()
+	f.must("up", "git")
+	if _, err := os.Stat(ports); !os.IsNotExist(err) {
+		t.Errorf("stale ports.yml: %v", err)
+	}
+	if up := f.find("ports.yml"); len(up) > 0 {
+		t.Errorf("passed a file that isn't there: %v", up)
+	}
+}
+
+// A service with network_mode can't join the proxy network: add and every
+// command that prepares it refuse, pointing at routing none.
+func TestNetworkModeRefused(t *testing.T) {
+	f := newFake(t)
+	model := `{"services":{"dns":{"network_mode":"host","ports":[{"target":53}]}}}`
+	dns, old := f.app("dns", model), f.app("old", model)
+	f.lab("lab", "apps:\n  old: {path: '"+old+"', service: dns, port: 53}\n")
+	r := f.hl("add", dns, "--name", "dns")
+	if r.code != 1 {
+		t.Fatalf("add: %s", r)
+	}
+	contains(t, "add", r.errOut, "service dns uses network_mode: host", "hint: add it without the proxy (it keeps its own ports): hl add '"+dns+"' --routing none")
+	r = f.hl("up", "old")
+	contains(t, "up", r.errOut, "old: service dns uses network_mode: host", "hl set old routing=none")
+	if ups := f.find("--project-name hl-old", "up"); len(ups) > 0 {
+		t.Errorf("started anyway: %v", ups)
+	}
+	f.must("add", dns, "--name", "dns", "--routing", "none")
+}
+
+// A $ in the homelab's path is not a compose variable.
+func TestDollarInHomelabPath(t *testing.T) {
+	f := newFake(t)
+	blog := f.app("blog", webModel2)
+	lab := f.lab("lab$USER", "apps:\n  blog: {path: '"+blog+"'}\n")
+	f.must("up", "blog")
+	data := filepath.Join(lab, "data", "blog", "pgdata")
+	contains(t, "override", f.read(filepath.Join(lab, ".hl", "blog", "override.yml")), "device: '"+strings.ReplaceAll(data, "$", "$$")+"'")
+	if _, err := os.Stat(data); err != nil {
+		t.Errorf("data folder: %v", err)
+	}
+}
+
+// hl compose runs docker compose with hl's project name, files and env, and
+// passes the arguments (flags too) and the exit status through.
+func TestComposePassthrough(t *testing.T) {
+	f := newFake(t)
+	blog := f.app("blog", webModel2)
+	lab := f.lab("lab", "apps:\n  blog: {path: '"+blog+"'}\n")
+	f.must("compose", "blog", "logs", "-f", "--tail", "5", "web")
+	f.must("compose", "blog", "--", "ps", "-a")
+	calls := f.find("--project-name hl-blog")
+	var got []string
+	for _, c := range calls {
+		got = append(got, c.String())
+	}
+	override := filepath.Join(lab, ".hl", "blog", "override.yml")
+	all := strings.Join(got, "\n")
+	contains(t, "calls", all, "--file "+override+" logs -f --tail 5 web", "--file "+override+" ps -a")
+	lacks(t, "calls", all, " -- ps")
+	if c := f.find("logs -f"); len(c) != 1 || c[0].Env["HL_URL"] != "http://localhost/blog" {
+		t.Errorf("env: %v", c)
+	}
+
+	f.on(rule{Match: []string{"exec web false"}, Stderr: "boom\n", Exit: 3})
+	r := f.hl("compose", "blog", "exec", "web", "false")
+	if r.code != 3 || strings.Contains(r.errOut, "error:") {
+		t.Errorf("want compose's own exit status and no hl error line: %s", r)
+	}
+	r = f.hl("compose", "blgo", "ps")
+	if r.code != 1 || !strings.Contains(r.errOut, `did you mean "blog"?`) {
+		t.Errorf("unknown app: %s", r)
+	}
+	if r := f.hl("compose", "blog"); r.code != 2 {
+		t.Errorf("no compose command is a usage error: %s", r)
+	}
+}
