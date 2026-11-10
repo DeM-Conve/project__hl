@@ -25,6 +25,8 @@ func TestLeaves(t *testing.T) {
 		{&response{code: 301, location: "/app"}, ""},
 		{&response{code: 302, location: "login"}, ""},
 		{&response{code: 302, location: "https://accounts.example.com/auth"}, ""},
+		{&response{code: 302, location: "http://localhost/login"}, "redirects to /login"},
+		{&response{code: 302, location: "http://localhost:8080/app/x"}, ""},
 		{html(`<a href="/app/x">x</a><script src='/app/s.js'></script>`), ""},
 		{html(`<link href="//cdn.example.com/x.css"><img src="https://x/y.png">`), ""},
 		{html(`<link rel="stylesheet" href="/static/app.css">`), "links to /static/app.css"},
@@ -33,7 +35,7 @@ func TestLeaves(t *testing.T) {
 		{&response{code: 200, ctype: "application/json", body: []byte(`{"href":"/x"}`)}, ""},
 		{&response{code: 404, ctype: "text/html", body: []byte(`<a href="/x">`)}, ""},
 	} {
-		if got := leaves(c.r, "/app"); got != c.want {
+		if got := leaves(c.r, "localhost", "/app"); got != c.want {
 			t.Errorf("%d %s %q: leaves = %q, want %q", c.r.code, c.r.location, c.r.body, got, c.want)
 		}
 	}

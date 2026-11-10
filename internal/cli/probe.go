@@ -170,10 +170,10 @@ func (p *prober) one(ctx context.Context, name string, a *config.App, starting b
 		return reach{text: "bad gateway", hint: fmt.Sprintf("the app doesn't answer on %s - check apps.%s.port and service, or `hl logs %s`", port, name, name)}
 	}
 	if prefix != "" {
-		if out := leaves(r, prefix); out != "" {
+		if out := leaves(r, p.cfg.Host(name, a), prefix); out != "" {
 			return reach{text: "links leave " + prefix,
-				hint: fmt.Sprintf("it %s, outside %s, so the page breaks: give the app its base path %s (README: path routing), or `hl set %s routing=host`",
-					out, prefix, prefix, name)}
+				hint: fmt.Sprintf("it %s, outside %s, so the page breaks: set the app's base path to %s (its own setting, through apps.%s.env or environment; README: path routing), or `hl set %s routing=host`",
+					out, prefix, prefix, name, name)}
 		}
 	}
 	return reach{text: "ok " + strconv.Itoa(r.code), ok: true}
@@ -182,15 +182,17 @@ func (p *prober) one(ctx context.Context, name string, a *config.App, starting b
 // linkRE finds root-relative URLs in HTML attributes (href="/x", src='/x', action=/x).
 var linkRE = regexp.MustCompile(`(?i)\b(?:href|src|action)\s*=\s*["']?(/[^"'\s>]*)`)
 
-// leaves describes how a response of an app under prefix points outside it
-// ("redirects to /login", "links to /static/app.js"), "" when it doesn't.
-func leaves(r *response, prefix string) string {
+// leaves describes how a response of an app under prefix, requested with
+// Host host, points outside it ("redirects to /login", "links to
+// /static/app.js"), "" when it doesn't. A URL on another host is left alone.
+func leaves(r *response, host, prefix string) string {
 	under := func(path string) bool {
 		return path == prefix || strings.HasPrefix(path, prefix+"/")
 	}
 	if r.code >= 300 && r.code < 400 && r.location != "" {
 		u, err := url.Parse(r.location)
-		if err == nil && u.Host == "" && strings.HasPrefix(u.Path, "/") && !under(u.Path) {
+		same := u != nil && (u.Host == "" || strings.EqualFold(u.Hostname(), host))
+		if err == nil && same && strings.HasPrefix(u.Path, "/") && !under(u.Path) {
 			return "redirects to " + u.Path
 		}
 		return ""
