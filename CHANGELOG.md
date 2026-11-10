@@ -71,7 +71,7 @@ release differs from earlier builds of `main`.
 - `hl.yml`, the default-homelab note and every generated file are written atomically (an existing
   file keeps its mode, a symlink stays a symlink).
 - The proxy runs with one readable Traefik static config file, `.hl/proxy/traefik.yml`, generated
-  from `hl.yml`; `hl config proxy` (or `hl proxy config`) prints it. `proxy.config` uses your own
+  from `hl.yml`; `hl proxy config` prints it. `proxy.config` uses your own
   file instead, and hl says what it is missing for hl's apps.
 - `proxy.dynamic` for a Traefik dynamic config file (extra routes and middlewares), kept in a
   subfolder of the homelab.
@@ -104,6 +104,22 @@ release differs from earlier builds of `main`.
   `~/.local/bin` (or `/usr/local/bin` as root).
 - Example apps in `examples/` and guides in `docs/guides/`: base paths, moving an existing compose
   app into hl, reaching apps from your network, backups, putting hl behind HTTPS.
+- A REACH column in `hl status`: one request per running routed app through the proxy says
+  whether its URL works (`ok 200`, `no route`, `starting`, `bad gateway`, `timeout`), and for path
+  routing whether its links or redirects leave its prefix (`links leave /<app>`), with what to do
+  on a line under the table. `hl doctor` checks the same, and `--wait` on `up`, `rebuild` and
+  `update` also waits until the proxy routes each app.
+- `environment:` per app (`hl set <app> environment.NAME=value`): container variables set on the
+  routed service through hl's override, even when the app's compose file doesn't pass them; the
+  values may use `${HL_URL}`, `${HL_PREFIX}` and the other `HL_*` values. Written to the override
+  (now mode 0600), so not for secrets.
+- A warning when a per-app `env` name isn't used by any of the app's compose files (it would have
+  no effect), in `hl set`, `hl config check` and `hl doctor`, pointing at `environment`.
+- `hl compose <app> [--] <args...>` runs any docker compose command on an app with exactly the
+  project name, files and environment hl uses (`exec`, `run`, `cp`, `pull`, ...), and exits with
+  compose's status.
+- `scripts/e2e.sh`: an end-to-end test on real Docker (two homelabs with the same app name,
+  REACH, a base-path fix, `environment`, remove + sync, a moved homelab).
 
 ### Changed
 
@@ -113,10 +129,45 @@ release differs from earlier builds of `main`.
   fix what it lists.
 - The Traefik dashboard is off unless `proxy.dashboard: true` is set.
 - `hl restart` starts the proxy first, like `hl up`, `hl rebuild` and `hl update`.
+- `hl up` (and `restart`, `rebuild`, `update`) applies proxy setting changes: a running proxy
+  whose config changed is recreated ("proxy: config changed, recreating"); before, only
+  `hl proxy up` did.
+- The routed service keeps its other published ports (an SSH port next to the web port, say);
+  only the port hl routes is taken off the host. A kept port without its own address is bound to
+  `proxy.bind`. Before, every host port of that service was dropped.
+- `hl remove` of an app whose folder is in a projects folder adds the folder's name to `ignore:`,
+  so `hl sync` doesn't add it back.
+- `hl status` counts only folders `hl sync` can add in its "run hl sync" note, and shows folders
+  under your home as `~/...`; sync's skipped folders come with a command that pastes as it is
+  (e.g. `hl add '<folder>' --routing none`).
+- `hl add` no longer prints a base-path note for every path-routed app (REACH reports the apps
+  that actually break); it lists the ports that stay published.
+- `hl config proxy` is gone; use `hl proxy config` (it printed the same). `proxy` stays a reserved
+  app name.
+- `hl status` exits 1 when Docker can't be reached (after printing what `hl.yml` says).
+- Commands that change `hl.yml`, and starting the proxy, take a lock (`.hl/lock`), so two hl
+  commands at once don't lose an edit.
 
 ### Fixed
 
 - Colours are used only on a real terminal: output sent to `/dev/null` had them.
+- Two homelabs on one Docker routed each other's apps (404s, or the wrong app) when they shared
+  app names: each proxy now routes only containers on its own network (a Traefik Docker provider
+  constraint on `traefik.docker.network`). Upgrading recreates the proxy once; apps aren't
+  recreated. A `proxy.config` without such a constraint gets a warning.
+- A homelab inside another homelab's folder (`~/lab` and `~/lab/x/lab`) was taken for it, so one
+  could stop the other's apps.
+- A moved homelab (stop, move, start) failed or hung on volumes that still pointed at the old
+  folder; `hl up` now re-points them (data untouched). docker compose never waits for input in
+  hl's commands (except `hl shell` and `hl compose`).
+- Docker 29's "failed to connect to the docker API" gets the start-Docker hint; `hl up` stops at
+  that error instead of printing a table of `?`.
+- A service with `network_mode` (host, `service:`, ...) is refused for routing with a hint
+  (`--routing none`) instead of failing inside compose.
+- A `$` in the homelab's path no longer breaks data folders and the proxy's mounts.
+- With `proxy.bind` on one address that `localhost` doesn't reach (`127.0.0.2`, a LAN IP), the
+  URLs in `hl status`, `hl open` and `HL_URL` said `localhost`; they now use that address (path
+  routing, default `proxy.domain`).
 
 [Unreleased]: https://github.com/DeM-Conve/project__hl/commits/main
 <!-- After v0.1.0 is tagged:
