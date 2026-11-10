@@ -54,6 +54,37 @@ apps:
 	}
 }
 
+// A proxy bound to one address that localhost doesn't reach gets that address in its path URLs
+// (and HL_HOST, so HL_URL and status agree); localhost-reachable binds and own domains don't.
+func TestURLFollowsBind(t *testing.T) {
+	cases := []struct{ proxy, url, host string }{
+		{"{}", "http://localhost/a", "localhost"},
+		{"{bind: 0.0.0.0}", "http://localhost/a", "localhost"},
+		{"{bind: '::1'}", "http://localhost/a", "localhost"},
+		{"{bind: 127.0.0.2}", "http://127.0.0.2/a", "127.0.0.2"},
+		{"{bind: 192.168.1.10, port: 8080}", "http://192.168.1.10:8080/a", "192.168.1.10"},
+		{"{bind: 'fd00::5'}", "http://[fd00::5]/a", "fd00::5"},
+		{"{bind: 'fd00::5', port: 8080}", "http://[fd00::5]:8080/a", "fd00::5"},
+		{"{bind: 192.168.1.10, domain: lab.example.test}", "http://lab.example.test/a", "lab.example.test"},
+	}
+	for _, tc := range cases {
+		c, err := Load(write(t, "proxy: "+tc.proxy+"\napps:\n  a: {path: a}\n  h: {path: h, routing: host}\n"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := c.URL("a", c.Apps["a"]); got != tc.url {
+			t.Errorf("%s: URL = %q, want %q", tc.proxy, got, tc.url)
+		}
+		env := strings.Join(c.AppEnv("a", c.Apps["a"]), " ")
+		if !strings.Contains(env, "HL_URL="+tc.url+" ") || !strings.Contains(env, "HL_HOST="+tc.host+" ") {
+			t.Errorf("%s: env %s", tc.proxy, env)
+		}
+		if got := c.URL("h", c.Apps["h"]); !strings.HasPrefix(got, "http://h.") {
+			t.Errorf("%s: host routing URL = %q", tc.proxy, got)
+		}
+	}
+}
+
 func TestValidate(t *testing.T) {
 	for _, body := range []string{
 		"proxy: {routing: subdomain}",
