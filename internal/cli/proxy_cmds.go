@@ -90,7 +90,7 @@ func proxyClash(cfg *config.Config) error {
 	if err == nil {
 		for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
 			name, dir, ok := strings.Cut(line, "|")
-			if ok && dir != "" && !samePath(dir, cfg.ProxyDir()) {
+			if ok && dir != "" && !inHomelab(cfg, dir) {
 				return fmt.Errorf("the proxy project %q is run by another homelab (%s) - to run this one beside it, "+
 					"set a different proxy.project, proxy.network and proxy.port in %s (if that homelab is gone: docker rm -f %s)",
 					p.Project, filepath.Dir(filepath.Dir(dir)), filepath.Join(cfg.Dir, config.FileName), name)
@@ -110,16 +110,6 @@ func proxyClash(cfg *config.Config) error {
 	default:
 		return fmt.Errorf("the Docker network %q belongs to compose project %q (another homelab?) - set a different proxy.network in hl.yml", p.Network, owner)
 	}
-}
-
-func samePath(a, b string) bool {
-	if ra, err := filepath.EvalSymlinks(a); err == nil {
-		a = ra
-	}
-	if rb, err := filepath.EvalSymlinks(b); err == nil {
-		b = rb
-	}
-	return filepath.Clean(a) == filepath.Clean(b)
 }
 
 // printProxyConfig prints the Traefik static config the proxy runs with.

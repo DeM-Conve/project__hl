@@ -103,3 +103,32 @@ func TestSubnets(t *testing.T) {
 		t.Errorf("no subnet: %v", err)
 	}
 }
+
+// A homelab nested inside another's folder ($A/nest$A/lab) is never taken
+// for it: ownership is a path prefix of each config file, not a substring.
+func TestOwnerNestedHomelab(t *testing.T) {
+	a := filepath.Join(t.TempDir(), "lab")
+	b := filepath.Join(a, "nest"+a)
+	for _, d := range []string{a, b} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cfgA := &config.Config{Dir: a}
+	files := func(lab string) string {
+		return filepath.Join("/code", "blog", "compose.yml") + "," + filepath.Join(lab, ".hl", "blog", "override.yml")
+	}
+	inv := &inventory{byProject: map[string][]container{
+		"hl-blog":  {{project: "hl-blog", configFiles: files(b)}},
+		"hl-other": {{project: "hl-other", configFiles: files(a)}},
+	}}
+	if got := inv.owner(cfgA, "hl-blog"); got != b {
+		t.Errorf("the nested homelab's project: owner %q, want %q", got, b)
+	}
+	if got := inv.owner(cfgA, "hl-other"); got != "" {
+		t.Errorf("A's own project: owner %q, want none", got)
+	}
+	if !inHomelab(cfgA, filepath.Join(a, ".hl", "proxy")) || inHomelab(cfgA, filepath.Join(b, ".hl", "proxy")) || inHomelab(cfgA, a+".hl/x") {
+		t.Error("inHomelab: only paths under A's own .hl/ are A's")
+	}
+}

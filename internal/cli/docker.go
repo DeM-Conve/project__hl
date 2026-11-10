@@ -113,25 +113,37 @@ func (inv *inventory) running(project string) bool {
 // owner is the homelab folder whose generated files a project was started
 // from, "" when it is this homelab's (or unknown).
 func (inv *inventory) owner(cfg *config.Config, project string) string {
-	mine := []string{cfg.StateRoot() + string(filepath.Separator)}
-	if real, err := filepath.EvalSymlinks(cfg.Dir); err == nil {
-		mine = append(mine, filepath.Join(real, defaults.StateDir)+string(filepath.Separator))
-	}
 	for _, c := range inv.of(project) {
 		if c.configFiles == "" {
 			continue
 		}
 		ours := false
-		for _, m := range mine {
-			if strings.Contains(c.configFiles, m) {
-				ours = true
-			}
+		for _, f := range strings.Split(c.configFiles, ",") {
+			ours = ours || inHomelab(cfg, f)
 		}
 		if !ours {
 			return homelabOf(c.configFiles)
 		}
 	}
 	return ""
+}
+
+// inHomelab reports whether path (a compose file or working folder Docker
+// recorded) is inside this homelab's generated folder (.hl/), also when the
+// homelab is reached through a symlink. A path prefix, not a substring, so a
+// homelab nested in another's folder is never taken for it.
+func inHomelab(cfg *config.Config, path string) bool {
+	roots := []string{cfg.StateRoot()}
+	if real, err := filepath.EvalSymlinks(cfg.Dir); err == nil {
+		roots = append(roots, filepath.Join(real, defaults.StateDir))
+	}
+	path = filepath.Clean(strings.TrimSpace(path))
+	for _, r := range roots {
+		if strings.HasPrefix(path, filepath.Clean(r)+string(filepath.Separator)) {
+			return true
+		}
+	}
+	return false
 }
 
 // homelabOf finds the homelab folder in a config_files label.
