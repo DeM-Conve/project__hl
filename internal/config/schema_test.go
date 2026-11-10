@@ -47,16 +47,22 @@ func asJSON(t *testing.T, body string) any {
 	return out
 }
 
-// readmeYAML is every ```yaml block in the README.
+// readmeYAML is every ```yaml block in the README and the reference.
 func readmeYAML(t *testing.T) []string {
 	t.Helper()
-	b, err := os.ReadFile("../../README.md")
-	if err != nil {
-		t.Fatal(err)
-	}
 	var blocks []string
-	for _, m := range regexp.MustCompile("(?s)```yaml\n(.*?)```").FindAllStringSubmatch(string(b), -1) {
-		blocks = append(blocks, m[1])
+	for _, f := range []string{"../../README.md", "../../docs/reference.md"} {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		n := len(blocks)
+		for _, m := range regexp.MustCompile("(?s)```yaml\n(.*?)```").FindAllStringSubmatch(string(b), -1) {
+			blocks = append(blocks, m[1])
+		}
+		if len(blocks) == n {
+			t.Fatalf("no yaml blocks in %s", f)
+		}
 	}
 	return blocks
 }
@@ -64,9 +70,6 @@ func readmeYAML(t *testing.T) []string {
 func TestSchemaAcceptsREADMEAndTemplate(t *testing.T) {
 	s := compileSchema(t)
 	blocks := readmeYAML(t)
-	if len(blocks) == 0 {
-		t.Fatal("no yaml blocks in README.md")
-	}
 	for _, body := range append(blocks, Template, commented) {
 		if err := s.Validate(asJSON(t, body)); err != nil {
 			t.Errorf("schema rejects:\n%s\n%v", body, err)
