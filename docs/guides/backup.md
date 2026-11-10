@@ -60,9 +60,8 @@ To restore the whole homelab on a new machine: install hl, extract the archive t
 as before, `hl init <that folder>` (it keeps the existing `hl.yml` and makes it the default), put
 the app folders where `hl.yml` expects them, then `hl up`.
 
-If you restore to a different path, compose may report that a volume "already exists" with
-other options: the Docker volumes still point at the old folder. Remove them with
-`docker volume rm hl-<app>_<volume>` (`hl-<name>-<app>_<volume>` in a homelab with a `name`);
-they are only pointers, the data is in `data/`.
+If you restore to a different path on the same Docker, `hl up` notices that the apps' Docker
+volumes still point at the old folder, removes those volume objects (they are only pointers; the
+data is in `data/`) and creates them again on the new folder, with a note for each.
 
 Planned: `hl backup` and `hl restore` commands that automate the steps above (not built yet).

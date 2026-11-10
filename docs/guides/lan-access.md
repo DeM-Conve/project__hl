@@ -17,10 +17,10 @@ proxy:
   bind: 0.0.0.0          # every interface; or this machine's LAN address only, e.g. 192.168.1.20
 ```
 
-Restart the proxy so it picks up the new address:
+Apply it: `hl up` sees that the proxy's address changed, checks the new one is free and
+recreates the proxy (the apps keep running).
 
 ```sh
-hl proxy down
 hl up
 ```
 
@@ -39,10 +39,12 @@ Path routing (the default) matches on the path only, so any address that reaches
 http://192.168.1.20/my-app/
 ```
 
-Use your machine's address. If the app builds absolute URLs from its own URL setting
-(`${HL_URL}`, which is `http://localhost/...`), links may still point at `localhost`, which on
-the phone means the phone. Set `proxy.domain` to the machine's address or a name your network
-resolves (for example a name in your router's DNS), so `HL_URL` uses it:
+Use your machine's address. With `bind` set to that one address (`bind: 192.168.1.20`), hl's
+URLs and `${HL_URL}` already use it (`localhost` can't reach a proxy bound only there). With
+`bind: 0.0.0.0` they say `localhost`, so an app that builds absolute URLs from `${HL_URL}` may
+link to `localhost`, which on the phone means the phone. Set `proxy.domain` to the machine's
+address or a name your network resolves (for example a name in your router's DNS), so `HL_URL`
+uses it:
 
 ```yaml
 proxy:
@@ -71,4 +73,4 @@ has no login and shows every route and service.
 
 ## Going back
 
-Set `bind: 127.0.0.1` (or remove the line), then `hl proxy down && hl up`.
+Set `bind: 127.0.0.1` (or remove the line), then `hl up`.
