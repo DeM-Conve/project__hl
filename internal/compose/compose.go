@@ -227,6 +227,17 @@ func (p *Project) Model(ctx context.Context) (*Model, error) {
 
 func indent(s string) string { return "  " + strings.ReplaceAll(s, "\n", "\n  ") }
 
+// ErrNoPort is Exposed's error for a project where no service publishes a port.
+var ErrNoPort = errors.New("no service publishes a port")
+
+// AmbiguousError is Exposed's error when several services publish ports and
+// none has a conventional web name.
+type AmbiguousError struct{ Services []string } // sorted
+
+func (e *AmbiguousError) Error() string {
+	return fmt.Sprintf("several services publish ports (%s) - pass --service", strings.Join(e.Services, ", "))
+}
+
 // Exposed picks the service the proxy should forward to: the only one that
 // publishes a port, or among several a conventional web name.
 func (m *Model) Exposed() (string, error) {
@@ -240,7 +251,7 @@ func (m *Model) Exposed() (string, error) {
 	case 1:
 		return published[0], nil
 	case 0:
-		return "", fmt.Errorf("no service publishes a port - pass --service and --port")
+		return "", fmt.Errorf("%w - pass --routing none to run it without the proxy, or --service and --port", ErrNoPort)
 	}
 	for _, want := range defaults.ExposedServices {
 		for _, name := range published {
@@ -250,7 +261,7 @@ func (m *Model) Exposed() (string, error) {
 		}
 	}
 	sort.Strings(published)
-	return "", fmt.Errorf("several services publish ports (%s) - pass --service", strings.Join(published, ", "))
+	return "", &AmbiguousError{Services: published}
 }
 
 // TargetPort is the container port a service publishes first.

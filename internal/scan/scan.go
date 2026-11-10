@@ -55,6 +55,29 @@ func Ignored(cfg *config.Config, name string) bool {
 	return false
 }
 
+// InProjects reports whether dir is inside one of the projects folders that exist.
+func InProjects(cfg *config.Config, dir string) bool {
+	var roots []string
+	for _, r := range cfg.ProjectDirs() {
+		if st, err := os.Stat(r); err == nil && st.IsDir() {
+			roots = append(roots, r)
+		}
+	}
+	return inside(roots, dir)
+}
+
+// IgnorePattern is an `ignore:` pattern that matches exactly the folder name.
+func IgnorePattern(name string) string {
+	var b strings.Builder
+	for _, r := range name {
+		if strings.ContainsRune(`*?[]\`, r) {
+			b.WriteByte('\\')
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
+}
+
 // Compare lists the project folders and compares them with hl.yml's apps.
 func Compare(cfg *config.Config) (*Diff, error) {
 	d := &Diff{}

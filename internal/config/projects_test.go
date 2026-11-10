@@ -78,3 +78,14 @@ func TestValidateProjects(t *testing.T) {
 		}
 	}
 }
+
+func TestAddIgnoreKeepsComments(t *testing.T) {
+	dir := write(t, "# top\nprojects: [~/code]  # mine\nignore: [old]\napps: {}\n")
+	if err := AddIgnore(dir, "blog"); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := os.ReadFile(filepath.Join(dir, FileName))
+	if got := string(b); !strings.Contains(got, "ignore: [old, blog]") || !strings.Contains(got, "# mine") {
+		t.Errorf("hl.yml:\n%s", got)
+	}
+}

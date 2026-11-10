@@ -151,7 +151,8 @@ func removeCmd() *cobra.Command {
 				return err
 			}
 			name := args[0]
-			if _, err := cfg.App(name); err != nil {
+			a, err := cfg.App(name)
+			if err != nil {
 				return withHint(err, "`hl status` lists the apps")
 			}
 			inv, err := containers(ctx)
@@ -184,6 +185,15 @@ func removeCmd() *cobra.Command {
 				say("removed %s; its data is still in %s", name, cfg.DataDir(name))
 			} else {
 				say("removed %s", name)
+			}
+			// Otherwise the next hl sync adds it again.
+			if dir := cfg.AppDir(a); exists(dir) && scan.InProjects(cfg, dir) && !scan.Ignored(cfg, filepath.Base(dir)) {
+				pattern := scan.IgnorePattern(filepath.Base(dir))
+				if err := config.AddIgnore(cfg.Dir, pattern); err != nil {
+					warn("hl sync may add it again: couldn't add %s to ignore: in %s: %v", pattern, config.FileName, err)
+				} else {
+					say("hl sync won't add it again: added %s to ignore: in %s (take it out to let sync add it)", pattern, config.FileName)
+				}
 			}
 			return nil
 		},

@@ -211,3 +211,15 @@ apps:
 		t.Errorf("order: adds first, skips last:\n%s", all)
 	}
 }
+
+func TestIgnorePatternMatchesOnlyThatName(t *testing.T) {
+	for _, name := range []string{"plain", "a[1]*?", `back\slash`} {
+		p := IgnorePattern(name)
+		if ok, err := filepath.Match(p, name); !ok || err != nil {
+			t.Errorf("%q doesn't match %q: %v", p, name, err)
+		}
+	}
+	if ok, _ := filepath.Match(IgnorePattern("a*"), "abc"); ok {
+		t.Error("a* must only match the folder a*")
+	}
+}

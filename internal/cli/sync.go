@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"strings"
+	"sync"
 	"text/tabwriter"
 
 	"github.com/spf13/cobra"
@@ -150,15 +151,16 @@ func applyPlan(out io.Writer, cfg *config.Config, plan []scan.Action) error {
 	if len(added) > 0 {
 		if cfg.Proxy.Routing == config.RoutingPath {
 			fmt.Fprintf(out, "%snote:%s path routing serves each app under /<app>/; an app must support that base path\n"+
-				"(map ${HL_PREFIX} to its setting in apps.<app>.env), or set routing: host for it.\n", yellow, reset)
+				"(set it with apps.<app>.environment, e.g. ROOT_URL: ${HL_URL}), or set routing: host for it.\n", yellow, reset)
 		}
 		fmt.Fprintf(out, "start them: hl up %s\n", strings.Join(added, " "))
 	}
 	return nil
 }
 
-// syncHint tells `hl status` readers when hl sync has something to do. It
-// only looks at the file system, so it is cheap and needs no Docker.
+// syncHint tells `hl status` readers when hl sync has something to do: apps
+// it would add or remove. Folders sync would skip (it can't add them by
+// itself) don't count. Only new folders cost a compose call, run in parallel.
 func syncHint(out io.Writer, cfg *config.Config) {
 	if len(cfg.Projects) == 0 {
 		return
@@ -167,14 +169,54 @@ func syncHint(out io.Writer, cfg *config.Config) {
 	if err != nil || d.Changes() == 0 {
 		return
 	}
+	adds := 0
+	for _, a := range scan.PlanAdds(cfg, d, parallelModels(cfg, d.New)) {
+		if a.Kind == scan.Add {
+			adds++
+		}
+	}
 	var parts []string
-	if n := len(d.New); n > 0 {
-		parts = append(parts, plural(n, "new app", "new apps")+" in "+strings.Join(cfg.Projects, ", "))
+	if adds > 0 {
+		parts = append(parts, plural(adds, "new app", "new apps")+" in "+strings.Join(cfg.Projects, ", "))
 	}
 	if n := len(d.Gone); n > 0 {
 		parts = append(parts, plural(n, "app's folder is", "apps' folders are")+" gone")
 	}
+	if len(parts) == 0 {
+		return
+	}
 	fmt.Fprintf(out, "\n%s%s - run hl sync%s\n", yellow, strings.Join(parts, ", "), reset)
+}
+
+// parallelModels resolves the compose models of the new folders at once, and
+// returns them as a scan.ModelFunc.
+func parallelModels(cfg *config.Config, folders []scan.Folder) scan.ModelFunc {
+	type result struct {
+		m   *compose.Model
+		err error
+	}
+	get := modelFunc(cfg)
+	results := make([]result, len(folders))
+	var wg sync.WaitGroup
+	for i, f := range folders {
+		wg.Add(1)
+		go func(i int, f scan.Folder) {
+			defer wg.Done()
+			m, err := get(f.Name, &config.App{Path: f.Path})
+			results[i] = result{m, err}
+		}(i, f)
+	}
+	wg.Wait()
+	byPath := map[string]result{}
+	for i, f := range folders {
+		byPath[f.Path] = results[i]
+	}
+	return func(name string, a *config.App) (*compose.Model, error) {
+		if r, ok := byPath[a.Path]; ok {
+			return r.m, r.err
+		}
+		return get(name, a)
+	}
 }
 
 func plural(n int, one, many string) string {
