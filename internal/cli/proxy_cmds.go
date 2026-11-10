@@ -16,9 +16,6 @@ import (
 	"github.com/DeM-Conve/project__hl/internal/gen"
 )
 
-// proxyArg is `hl config proxy`: the proxy's Traefik config instead of an app's.
-const proxyArg = "proxy"
-
 // Labels compose puts on the containers and networks it creates.
 const (
 	composeProjectLabel    = defaults.ComposeProjectLabel
@@ -137,7 +134,7 @@ func printProxyConfig() error {
 func proxyConfigCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "config",
-		Short: "Print the proxy's Traefik static config (same as hl config proxy)",
+		Short: "Print the Traefik static config the proxy runs with",
 		Args:  cobra.NoArgs,
 		RunE:  func(cmd *cobra.Command, args []string) error { return printProxyConfig() },
 	}

@@ -234,13 +234,13 @@ func openCmd() *cobra.Command {
 
 func configCmd() *cobra.Command {
 	c := &cobra.Command{
-		Use:               "config <app>|proxy",
-		Short:             "Show an app's compose config as hl runs it (its own files + hl's override), or the proxy's Traefik config",
+		Use:               "config <app>",
+		Short:             "Show an app's compose config as hl runs it (its own files + hl's override)",
 		Args:              cobra.ExactArgs(1),
 		ValidArgsFunction: completeApp,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if args[0] == proxyArg {
-				return printProxyConfig()
+			if args[0] == defaults.ReservedAppName {
+				return withHint(fmt.Errorf("%s is not an app", args[0]), "the proxy's Traefik config: hl proxy config")
 			}
 			cfg, err := load()
 			if err != nil {

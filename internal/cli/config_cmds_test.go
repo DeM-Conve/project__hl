@@ -420,10 +420,11 @@ func TestConfigDefaults(t *testing.T) {
 }
 
 // Every name `hl config` takes as its first argument besides an app is reserved, read from the
-// registered command, and the schema lists the same names.
+// registered command, and the schema lists the same names. `proxy` stays reserved on its own
+// account (its compose project would be the proxy's).
 func TestConfigSubcommandNamesAreReserved(t *testing.T) {
 	var want []string
-	want = append(want, proxyArg)
+	want = append(want, defaults.ReservedAppName)
 	for _, sub := range configCmd().Commands() {
 		want = append(want, sub.Name())
 		want = append(want, sub.Aliases...)

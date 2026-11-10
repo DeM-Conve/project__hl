@@ -495,7 +495,10 @@ func TestProxyCommands(t *testing.T) {
 	}
 	f.must("proxy", "status")
 	f.must("proxy", "config")
-	f.must("config", "proxy")
+	r = f.hl("config", "proxy")
+	if r.code != 1 || !strings.Contains(r.errOut, "hl proxy config") {
+		t.Errorf("config proxy should point at hl proxy config: %s", r)
+	}
 	r = f.must("proxy")
 	contains(t, "proxy help", r.out, "Available Commands")
 	if r := f.hl("proxy", "sideways"); r.code != 2 {
