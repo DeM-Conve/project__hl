@@ -93,13 +93,24 @@ func Override(a App, m *compose.Model) (string, []string, error) {
 		}
 		dir := filepath.Join(a.DataDir, name)
 		dirs = append(dirs, dir)
-		fmt.Fprintf(&vols, "  %s:\n    driver: local\n    driver_opts:\n      type: none\n      o: bind\n      device: %s\n", name, quote(dir))
+		// A $ in the homelab's path is a $, not a variable.
+		fmt.Fprintf(&vols, "  %s:\n    driver: local\n    driver_opts:\n      type: none\n      o: bind\n      device: %s\n", name, quote(dollar(dir)))
 	}
 	if vols.Len() > 0 {
 		b.WriteString("volumes:\n")
 		b.WriteString(vols.String())
 	}
 	return b.String(), dirs, nil
+}
+
+// Routable is nil when the service can be put behind the proxy. One with a
+// network_mode (host, service:..., container:..., none) can't join the
+// proxy's network: compose refuses network_mode together with networks.
+func Routable(m *compose.Model, service string) error {
+	if mode := m.Services[service].NetworkMode; mode != "" {
+		return fmt.Errorf("service %s uses network_mode: %s, so it can't join the proxy's network", service, mode)
+	}
+	return nil
 }
 
 // KeptPorts are the routed service's published ports other than the one the

@@ -15,6 +15,7 @@ import (
 	"github.com/DeM-Conve/project__hl/internal/config"
 	"github.com/DeM-Conve/project__hl/internal/defaults"
 	"github.com/DeM-Conve/project__hl/internal/gen"
+	"github.com/DeM-Conve/project__hl/internal/scan"
 )
 
 // Commands that manage the homelab folder and hl.yml.
@@ -78,6 +79,10 @@ kept in <homelab>/data/<app>/<volume>.`,
 				}
 				if err := pickServicePort(m, &a, stdin); err != nil {
 					return fmt.Errorf("%s: %w", name, err)
+				}
+				if err := gen.Routable(m, a.Service); err != nil {
+					return withHint(fmt.Errorf("%s: %w", name, err),
+						"add it without the proxy (it keeps its own ports): hl add %s --routing none", scan.ShellQuote(dir))
 				}
 			}
 			if err := upgradeConfig(cfg.Dir); err != nil {

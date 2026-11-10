@@ -73,19 +73,19 @@ func PlanAdds(cfg *config.Config, d *Diff, model ModelFunc) []Action {
 		switch {
 		case f.Name == "":
 			act.Kind, act.Name = Skip, f.Path
-			act.Reason = fmt.Sprintf("no usable app name - hl add %s --name <name>", quote(f.Dir))
+			act.Reason = fmt.Sprintf("no usable app name - hl add %s --name <name>", ShellQuote(f.Dir))
 		case reserved(f.Name):
 			act.Kind = Skip
-			act.Reason = fmt.Sprintf("%s is a name hl keeps for itself - hl add %s --name <other>", f.Name, quote(f.Dir))
+			act.Reason = fmt.Sprintf("%s is a name hl keeps for itself - hl add %s --name <other>", f.Name, ShellQuote(f.Dir))
 		case taken[f.Name]:
 			act.Kind = Skip
-			act.Reason = fmt.Sprintf("an app named %s already exists - hl add %s --name <other>", f.Name, quote(f.Dir))
+			act.Reason = fmt.Sprintf("an app named %s already exists - hl add %s --name <other>", f.Name, ShellQuote(f.Dir))
 		default:
 			app := &config.App{Path: f.Path}
 			svc, port, err := detect(cfg, f.Name, app, model)
 			if err != nil {
 				act.Kind = Skip
-				act.Reason = fmt.Sprintf("%v; add it with hl add %s", err, quote(f.Dir))
+				act.Reason = fmt.Sprintf("%v; add it with hl add %s", err, ShellQuote(f.Dir))
 			}
 			act.Service, act.Port = svc, port
 		}
@@ -152,8 +152,8 @@ func planUpdate(cfg *config.Config, name string, model ModelFunc) *Action {
 	return &Action{Kind: Update, Name: name, Path: a.Path, Service: a.Service, Port: port, Old: old}
 }
 
-// quote makes a folder safe to paste into a shell.
-func quote(s string) string {
+// ShellQuote makes a folder safe to paste into a shell.
+func ShellQuote(s string) string {
 	if strings.ContainsAny(s, " \t'\"$\\`!*?[](){};&|<>#~") {
 		return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 	}

@@ -187,8 +187,9 @@ type Model struct {
 }
 
 type Service struct {
-	Ports    []Port                     `json:"ports"`
-	Networks map[string]json.RawMessage `json:"networks"`
+	Ports       []Port                     `json:"ports"`
+	Networks    map[string]json.RawMessage `json:"networks"`
+	NetworkMode string                     `json:"network_mode"` // host, none, service:<name>, container:<name>, ...
 }
 
 type Port struct {

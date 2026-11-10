@@ -108,6 +108,10 @@ func prepared(ctx context.Context, cfg *config.Config, name string) (*compose.Pr
 				return nil, withHint(fmt.Errorf("%s: %w", name, err), "set apps.%s.port in %s", name, cfg.File())
 			}
 		}
+		if err := gen.Routable(m, g.Service); err != nil {
+			return nil, withHint(fmt.Errorf("%s: %w", name, err),
+				"run it without the proxy, on its own ports: hl set %s routing=none", name)
+		}
 	}
 	override, dirs, err := gen.Override(g, m)
 	if err != nil {

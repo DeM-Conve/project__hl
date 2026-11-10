@@ -755,3 +755,36 @@ func TestKeepsOtherPorts(t *testing.T) {
 		t.Errorf("passed a file that isn't there: %v", up)
 	}
 }
+
+// A service with network_mode can't join the proxy network: add and every
+// command that prepares it refuse, pointing at routing none.
+func TestNetworkModeRefused(t *testing.T) {
+	f := newFake(t)
+	model := `{"services":{"dns":{"network_mode":"host","ports":[{"target":53}]}}}`
+	dns, old := f.app("dns", model), f.app("old", model)
+	f.lab("lab", "apps:\n  old: {path: '"+old+"', service: dns, port: 53}\n")
+	r := f.hl("add", dns, "--name", "dns")
+	if r.code != 1 {
+		t.Fatalf("add: %s", r)
+	}
+	contains(t, "add", r.errOut, "service dns uses network_mode: host", "hint: add it without the proxy (it keeps its own ports): hl add '"+dns+"' --routing none")
+	r = f.hl("up", "old")
+	contains(t, "up", r.errOut, "old: service dns uses network_mode: host", "hl set old routing=none")
+	if ups := f.find("--project-name hl-old", "up"); len(ups) > 0 {
+		t.Errorf("started anyway: %v", ups)
+	}
+	f.must("add", dns, "--name", "dns", "--routing", "none")
+}
+
+// A $ in the homelab's path is not a compose variable.
+func TestDollarInHomelabPath(t *testing.T) {
+	f := newFake(t)
+	blog := f.app("blog", webModel2)
+	lab := f.lab("lab$USER", "apps:\n  blog: {path: '"+blog+"'}\n")
+	f.must("up", "blog")
+	data := filepath.Join(lab, "data", "blog", "pgdata")
+	contains(t, "override", f.read(filepath.Join(lab, ".hl", "blog", "override.yml")), "device: '"+strings.ReplaceAll(data, "$", "$$")+"'")
+	if _, err := os.Stat(data); err != nil {
+		t.Errorf("data folder: %v", err)
+	}
+}
