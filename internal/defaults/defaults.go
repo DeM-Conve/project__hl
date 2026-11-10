@@ -38,6 +38,9 @@ const (
 	OverrideProxyNetworkKey = "hl-proxy"
 	// TraefikLabel prefixes the Traefik labels hl writes.
 	TraefikLabel = "traefik"
+	// TraefikNetworkLabel names the network Traefik reaches a container on; the
+	// proxy's Docker provider only routes containers whose label is proxy.network.
+	TraefikNetworkLabel = "traefik.docker.network"
 	// Labels docker compose sets on every container; hl reads them to find
 	// its projects and which homelab owns them.
 	ComposeProjectLabel     = "com.docker.compose.project"

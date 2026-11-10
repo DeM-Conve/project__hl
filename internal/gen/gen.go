@@ -87,7 +87,7 @@ func Override(a App, m *compose.Model) (string, []string, error) {
 func labels(id string, a App) [][2]string {
 	l := [][2]string{
 		{"traefik.enable", "true"},
-		{"traefik.docker.network", a.Network},
+		{defaults.TraefikNetworkLabel, a.Network},
 		{"traefik.http.routers." + id + ".entrypoints", defaults.EntryPointWeb},
 		{"traefik.http.services." + id + ".loadbalancer.server.port", fmt.Sprint(a.Port)},
 	}
@@ -135,6 +135,8 @@ func Proxy(p config.Proxy, f ProxyFiles) string {
 	fmt.Fprintf(&b, "      %s: %s\n", defaults.StaticConfigLabel, quote(f.Hash))
 	if Dashboard(p) {
 		b.WriteString("      traefik.enable: 'true'\n")
+		// The provider's constraint (see Constraint) only sees containers with this label.
+		fmt.Fprintf(&b, "      %s: %s\n", defaults.TraefikNetworkLabel, quote(p.Network))
 		fmt.Fprintf(&b, "      traefik.http.routers.%s.rule: %s\n", defaults.DashboardRouter, quote("Host(`"+defaults.DashboardHostPrefix+p.Domain+"`)"))
 		fmt.Fprintf(&b, "      traefik.http.routers.%s.service: api@internal\n", defaults.DashboardRouter)
 	}

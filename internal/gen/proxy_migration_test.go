@@ -109,8 +109,10 @@ func TestGeneratedProxyEquivalentToLegacy(t *testing.T) {
 				t.Errorf("label %s: %v -> %v", k, v, nl[k])
 			}
 		}
-		if len(nl) != len(ol)+1 || nl[defaults.StaticConfigLabel] == nil {
-			t.Errorf("labels: only %s may be added: %v", defaults.StaticConfigLabel, nl)
+		// Added: the static config's hash, and the network label the provider's
+		// constraint needs to keep seeing the dashboard router.
+		if len(nl) != len(ol)+2 || nl[defaults.StaticConfigLabel] == nil || nl[defaults.TraefikNetworkLabel] != p.Network {
+			t.Errorf("labels: only %s and %s may be added: %v", defaults.StaticConfigLabel, defaults.TraefikNetworkLabel, nl)
 		}
 		vols := ns["volumes"].([]any)
 		if !reflect.DeepEqual(vols[0], os["volumes"].([]any)[0]) || len(vols) != 2 {
@@ -131,9 +133,11 @@ func TestGeneratedProxyEquivalentToLegacy(t *testing.T) {
 			}
 		}
 		// Anything else may only be a section that holds an old flag, or ping
-		// (healthcheck) and log (Traefik's default level, made explicit).
+		// (healthcheck), log (Traefik's default level, made explicit) and the
+		// constraint that keeps other homelabs' apps out (every app hl routes
+		// already has the label it matches, so none drops out).
 		allowed := map[string]bool{"entrypoints.traefik": true, "entrypoints.traefik.address": true,
-			"ping": true, "ping.entrypoint": true, "log": true, "log.level": true}
+			"ping": true, "ping.entrypoint": true, "log": true, "log.level": true, "providers.docker.constraints": true}
 		for k := range file {
 			if _, ok := flags[k]; ok || allowed[k] {
 				continue

@@ -57,6 +57,9 @@ func Traefik(p config.Proxy, dynamic string) string {
 	b.WriteString("\nproviders:\n  docker:             # apps, by the labels hl gives them\n")
 	b.WriteString("    exposedByDefault: false\n")
 	fmt.Fprintf(&b, "    network: %s\n", quote(p.Network))
+	b.WriteString("    # only containers on this homelab's network: another homelab's apps on the same\n")
+	b.WriteString("    # Docker (even with the same names) are left to their own proxy\n")
+	fmt.Fprintf(&b, "    constraints: %s\n", quote(Constraint(p.Network)))
 	if dynamic != "" {
 		b.WriteString("  file:               # proxy.dynamic: routes that aren't hl apps\n")
 		fmt.Fprintf(&b, "    filename: %s\n    watch: true\n", quote(DynamicTarget(dynamic)))
@@ -77,6 +80,14 @@ func Traefik(p config.Proxy, dynamic string) string {
 		fmt.Fprintf(&b, "\naccessLog:            # proxy.access_log; see hl proxy logs\n  format: %s\n", quote(defaults.AccessLogFormat))
 	}
 	return b.String()
+}
+
+// Constraint is the Docker provider's constraint that limits a proxy to the
+// containers labelled for its own network (every routed app's override sets
+// traefik.docker.network), so two homelabs on one Docker never route each
+// other's apps.
+func Constraint(network string) string {
+	return "Label(`" + defaults.TraefikNetworkLabel + "`,`" + network + "`)"
 }
 
 // CheckTraefik looks at a static config the user supplies (proxy.config) for
@@ -107,6 +118,10 @@ func CheckTraefik(data []byte, p config.Proxy, dynamic string) (ping bool, probl
 				got = fmt.Sprintf("%q", fmt.Sprint(n))
 			}
 			problems = append(problems, fmt.Sprintf("providers.docker.network is %s - it must be %q (proxy.network)", got, p.Network))
+		}
+		if c, ok := lookup(doc, "providers", "docker", "constraints"); !ok || !strings.Contains(fmt.Sprint(c), "`"+p.Network+"`") {
+			warnings = append(warnings, fmt.Sprintf("providers.docker.constraints doesn't limit Traefik to proxy.network - other homelabs' "+
+				"apps on this Docker will be routed too and may take over your apps' routes; add  constraints: %q", Constraint(p.Network)))
 		}
 		if e, ok := lookup(doc, "providers", "docker", "exposedByDefault"); !ok || fmt.Sprint(e) != "false" {
 			warnings = append(warnings, "providers.docker.exposedByDefault is not false - Traefik will also route containers hl didn't label")

@@ -19,6 +19,7 @@ func TestTraefikGenerated(t *testing.T) {
 	for _, want := range []string{
 		"entryPoints:\n  web:", "address: ':80'",
 		"providers:\n  docker:", "exposedByDefault: false", "network: 'hl-proxy'",
+		"constraints: 'Label(`traefik.docker.network`,`hl-proxy`)'",
 		"api:", "dashboard: true", "ping:", "level: 'ERROR'",
 	} {
 		if !strings.Contains(out, want) {
@@ -55,6 +56,8 @@ func TestProxySettingsReachEveryFile(t *testing.T) {
 	for _, c := range []struct{ file, text, want string }{
 		{"traefik.yml", static, "network: 'lab2-net'"},
 		{"traefik.yml", static, "traefik.lab2.example"},
+		{"traefik.yml", static, "Label(`traefik.docker.network`,`lab2-net`)"},
+		{"compose.yml", comp, "traefik.docker.network: 'lab2-net'"},
 		{"compose.yml", comp, "name: lab2-proxy\n"},
 		{"compose.yml", comp, "name: 'lab2-net'"},
 		{"compose.yml", comp, "'0.0.0.0:8081:80'"},
@@ -71,7 +74,7 @@ func TestProxySettingsReachEveryFile(t *testing.T) {
 
 func TestCheckTraefik(t *testing.T) {
 	p := proxySettings()
-	good := "entrypoints:\n  web:\n    address: \":80\"\nproviders:\n  docker:\n    exposedbydefault: false\n    network: hl-proxy\napi:\n  dashboard: true\nping: {}\n"
+	good := "entrypoints:\n  web:\n    address: \":80\"\nproviders:\n  docker:\n    exposedbydefault: false\n    network: hl-proxy\n    constraints: \"Label(`traefik.docker.network`,`hl-proxy`)\"\napi:\n  dashboard: true\nping: {}\n"
 	ping, problems, warnings := CheckTraefik([]byte(good), p, "")
 	if !ping || len(problems) > 0 || len(warnings) > 0 {
 		t.Errorf("a complete file (keys in any case): ping=%v problems=%v warnings=%v", ping, problems, warnings)
@@ -91,14 +94,14 @@ func TestCheckTraefik(t *testing.T) {
 			t.Errorf("%s: problems %v should mention %q", c.name, problems, c.want)
 		}
 	}
-	withDir := strings.Replace(good, "providers:\n  docker:\n    exposedbydefault: false\n    network: hl-proxy\n", "", 1) + "providers:\n  docker: {network: hl-proxy, exposedByDefault: false}\n  file: {directory: /etc/traefik/dynamic/}\n"
+	withDir := strings.Replace(good, "providers:\n  docker:\n    exposedbydefault: false\n    network: hl-proxy\n    constraints: \"Label(`traefik.docker.network`,`hl-proxy`)\"\n", "", 1) + "providers:\n  docker: {network: hl-proxy, exposedByDefault: false}\n  file: {directory: /etc/traefik/dynamic/}\n"
 	if _, problems, _ := CheckTraefik([]byte(withDir), p, "/lab/dyn/routes.yml"); len(problems) > 0 {
 		t.Errorf("a file provider reading the folder is enough: %v", problems)
 	}
 
 	_, _, warnings = CheckTraefik([]byte("entryPoints: {web: {address: ':80'}}\nproviders: {docker: {network: hl-proxy}}"), p, "")
 	all := strings.Join(warnings, "\n")
-	for _, want := range []string{"exposedByDefault", "api: {dashboard: true}", "ping"} {
+	for _, want := range []string{"exposedByDefault", "api: {dashboard: true}", "ping", "constraints", "other homelabs"} {
 		if !strings.Contains(all, want) {
 			t.Errorf("warnings %v should mention %q", warnings, want)
 		}
