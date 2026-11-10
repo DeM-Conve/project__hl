@@ -4,12 +4,14 @@
 package gen
 
 import (
+	"encoding/json"
 	"fmt"
 	"net"
 	"path/filepath"
 	"regexp"
 	"sort"
 	"strings"
+	"unicode"
 
 	"github.com/DeM-Conve/project__hl/internal/compose"
 	"github.com/DeM-Conve/project__hl/internal/config"
@@ -32,6 +34,8 @@ type App struct {
 	Port    int
 	Network string // the proxy's Docker network
 	DataDir string // volumes are bind-mounted below it
+	// Environment is set in Service's containers; compose interpolates the values.
+	Environment map[string]string
 }
 
 // Override is the compose file layered on top of the app's own.
@@ -39,29 +43,40 @@ func Override(a App, m *compose.Model) (string, []string, error) {
 	var b strings.Builder
 	b.WriteString(header)
 
-	if a.Routing != config.RoutingNone {
+	routed := a.Routing != config.RoutingNone
+	if routed || len(a.Environment) > 0 {
 		svc, ok := m.Services[a.Service]
 		if !ok {
 			return "", nil, fmt.Errorf("%s: no service %q in its compose files", a.Name, a.Service)
 		}
-		id := config.ID(a.Name)
 		fmt.Fprintf(&b, "services:\n  %s:\n", a.Service)
-		// Reached through the proxy only, so no host port of its own.
-		b.WriteString("    ports: !reset []\n")
-		b.WriteString("    networks:\n")
-		nets := sortedKeys(svc.Networks)
-		if len(nets) == 0 {
-			nets = []string{"default"}
+		if routed {
+			// Reached through the proxy only, so no host port of its own.
+			b.WriteString("    ports: !reset []\n")
+			b.WriteString("    networks:\n")
+			nets := sortedKeys(svc.Networks)
+			if len(nets) == 0 {
+				nets = []string{"default"}
+			}
+			// Listed again so adding the proxy network keeps the ones it already has.
+			for _, n := range nets {
+				fmt.Fprintf(&b, "      %s: {}\n", n)
+			}
+			fmt.Fprintf(&b, "      %s: {}\n", proxyNet)
+			b.WriteString("    labels:\n")
+			for _, l := range labels(config.ID(a.Name), a) {
+				fmt.Fprintf(&b, "      %s: %s\n", l[0], quote(l[1]))
+			}
 		}
-		// Listed again so adding the proxy network keeps the ones it already has.
-		for _, n := range nets {
-			fmt.Fprintf(&b, "      %s: {}\n", n)
+		if len(a.Environment) > 0 {
+			// Not escaped: compose interpolates them like the app's own files ($$ is a literal $).
+			b.WriteString("    environment:\n")
+			for _, k := range sortedKeys(a.Environment) {
+				fmt.Fprintf(&b, "      %s: %s\n", quote(k), scalar(a.Environment[k]))
+			}
 		}
-		fmt.Fprintf(&b, "      %s: {}\n", proxyNet)
-		b.WriteString("    labels:\n")
-		for _, l := range labels(id, a) {
-			fmt.Fprintf(&b, "      %s: %s\n", l[0], quote(l[1]))
-		}
+	}
+	if routed {
 		fmt.Fprintf(&b, "networks:\n  %s:\n    name: %s\n    external: true\n", proxyNet, quote(a.Network))
 	}
 
@@ -147,6 +162,19 @@ func Proxy(p config.Proxy, f ProxyFiles) string {
 
 // quote is a YAML single-quoted scalar.
 func quote(s string) string { return "'" + strings.ReplaceAll(s, "'", "''") + "'" }
+
+// scalar is s as a YAML string: single-quoted, or double-quoted (JSON) when
+// it has a line break or another control character.
+func scalar(s string) string {
+	if strings.IndexFunc(s, unicode.IsControl) < 0 {
+		return quote(s)
+	}
+	var b strings.Builder
+	enc := json.NewEncoder(&b)
+	enc.SetEscapeHTML(false)
+	_ = enc.Encode(s)
+	return strings.TrimSuffix(b.String(), "\n")
+}
 
 // dollar escapes $ from compose's interpolation.
 func dollar(s string) string { return strings.ReplaceAll(s, "$", "$$") }

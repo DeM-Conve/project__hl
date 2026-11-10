@@ -136,6 +136,9 @@ const (
 	// DataDirMode and FileMode are the permissions of folders and files hl creates.
 	DataDirMode = 0o755
 	FileMode    = 0o644
+	// PrivateFileMode is the mode of an app's override, which may hold its
+	// environment values.
+	PrivateFileMode = 0o600
 )
 
 // ComposeFiles are the names `docker compose` looks for, in its order.

@@ -298,6 +298,15 @@
         "env": {
           "description": "Settings passed to the app's compose file. Values can use ${HL_URL}, ${HL_PREFIX}, ${HL_HOST}, ${HL_DATA} and ${HL_APP}.",
           "$ref": "#/definitions/env"
+        },
+        "environment": {
+          "description": "Environment variables set in the container of the app's service (behind the proxy, or `service` with routing none), even if its compose file doesn't pass them. Values can use ${HL_URL} and the other HL_* values; $$ is a literal $. Written to .hl/<app>/override.yml: not for secrets.",
+          "$ref": "#/definitions/env",
+          "examples": [
+            {
+              "GF_SERVER_ROOT_URL": "${HL_URL}"
+            }
+          ]
         }
       }
     }

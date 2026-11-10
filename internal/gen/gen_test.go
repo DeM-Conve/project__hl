@@ -69,6 +69,29 @@ func TestOverrideHostAndNone(t *testing.T) {
 	}
 }
 
+func TestOverrideEnvironment(t *testing.T) {
+	env := map[string]string{"ROOT_URL": "${HL_URL}", "LITERAL": "$$HOME", "TWO_LINES": "a\nb", "QUOTE": "it's"}
+	out, _, err := Override(App{Name: "graf", Routing: config.RoutingPath, Prefix: "/graf", Service: "frontend", Port: 80,
+		Network: "hl-proxy", DataDir: "/d", Environment: env}, model)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Compose interpolates them: ${HL_URL} is not escaped, a user's $$ stays $$.
+	for _, want := range []string{"    environment:\n      'LITERAL': '$$HOME'\n", "'QUOTE': 'it''s'", "'ROOT_URL': '${HL_URL}'", `'TWO_LINES': "a\nb"`} {
+		if !strings.Contains(out, want) {
+			t.Errorf("override is missing %q:\n%s", want, out)
+		}
+	}
+	// Routing none: only the environment, on the given service.
+	out, _, err = Override(App{Name: "db", Routing: config.RoutingNone, Service: "db", DataDir: "/d", Environment: env}, model)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, "services:\n  db:\n    environment:\n") || strings.Contains(out, "traefik") || strings.Contains(out, "networks:") {
+		t.Errorf("routing none with environment:\n%s", out)
+	}
+}
+
 func TestProxy(t *testing.T) {
 	out := Proxy(config.Proxy{Bind: "0.0.0.0", Port: 8080, Domain: "lab.example", Network: "hl-proxy", Subnet: "10.123.0.0/16", Image: "traefik:v3.6", Project: "hl-proxy", Dashboard: true},
 		ProxyFiles{Static: "/lab/.hl/proxy/traefik.yml", Hash: "abc", Ping: true})

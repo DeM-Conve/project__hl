@@ -187,6 +187,26 @@ func TestSetAndUnset(t *testing.T) {
 	}
 }
 
+func TestSetEnvironment(t *testing.T) {
+	home, _ := homelab(t, "apps:\n  my-app:\n    path: ~/code/my-app\n")
+	out, err := run(t, "", "set", "my-app", "environment.ROOT_URL=${HL_URL}", "environment.MODE=prod")
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if got := hlYML(t, home); !strings.Contains(got, "environment:\n      ROOT_URL: ${HL_URL}\n      MODE: prod") {
+		t.Errorf("hl.yml:\n%s", got)
+	}
+	if out, err := run(t, "", "set", "my-app", "enviroment.X=1"); err == nil || !strings.Contains(err.Error(), `did you mean "environment"?`) {
+		t.Errorf("typo: %v\n%s", err, out)
+	}
+	if out, err := run(t, "", "unset", "my-app", "environment"); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if got := hlYML(t, home); strings.Contains(got, "environment") {
+		t.Errorf("after unset:\n%s", got)
+	}
+}
+
 // fakeEditor sets $EDITOR to a script that, on its n-th run, replaces the file with
 // versions[n] (the last one repeats), and counts its runs in the returned file.
 func fakeEditor(t *testing.T, versions ...string) (runs string) {

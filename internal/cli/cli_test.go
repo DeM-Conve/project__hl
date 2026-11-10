@@ -680,3 +680,23 @@ func TestSettingsReachEveryPlace(t *testing.T) {
 	r = f.must("config", "defaults")
 	contains(t, "config defaults", r.out, "logs.tail", "up.wait_timeout", "docker.project_prefix")
 }
+
+// apps.<app>.environment reaches the routed service through the override,
+// which only the user can read.
+func TestEnvironmentInOverride(t *testing.T) {
+	f := newFake(t)
+	blog := f.app("blog", webModel2)
+	lab := f.lab("lab", "apps:\n  blog:\n    path: '"+blog+"'\n    environment: {ROOT_URL: '${HL_URL}'}\n")
+	override := filepath.Join(lab, ".hl", "blog", "override.yml")
+	if err := os.MkdirAll(filepath.Dir(override), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(override, []byte("old"), 0o644); err != nil { // as an earlier hl wrote it
+		t.Fatal(err)
+	}
+	f.must("up", "blog")
+	contains(t, "override", f.read(override), "  web:\n", "    environment:\n      'ROOT_URL': '${HL_URL}'\n")
+	if st, err := os.Stat(override); err != nil || st.Mode().Perm() != 0o600 {
+		t.Errorf("override mode: %v %v", st.Mode(), err)
+	}
+}
