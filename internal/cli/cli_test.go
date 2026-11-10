@@ -788,3 +788,38 @@ func TestDollarInHomelabPath(t *testing.T) {
 		t.Errorf("data folder: %v", err)
 	}
 }
+
+// hl compose runs docker compose with hl's project name, files and env, and
+// passes the arguments (flags too) and the exit status through.
+func TestComposePassthrough(t *testing.T) {
+	f := newFake(t)
+	blog := f.app("blog", webModel2)
+	lab := f.lab("lab", "apps:\n  blog: {path: '"+blog+"'}\n")
+	f.must("compose", "blog", "logs", "-f", "--tail", "5", "web")
+	f.must("compose", "blog", "--", "ps", "-a")
+	calls := f.find("--project-name hl-blog")
+	var got []string
+	for _, c := range calls {
+		got = append(got, c.String())
+	}
+	override := filepath.Join(lab, ".hl", "blog", "override.yml")
+	all := strings.Join(got, "\n")
+	contains(t, "calls", all, "--file "+override+" logs -f --tail 5 web", "--file "+override+" ps -a")
+	lacks(t, "calls", all, " -- ps")
+	if c := f.find("logs -f"); len(c) != 1 || c[0].Env["HL_URL"] != "http://localhost/blog" {
+		t.Errorf("env: %v", c)
+	}
+
+	f.on(rule{Match: []string{"exec web false"}, Stderr: "boom\n", Exit: 3})
+	r := f.hl("compose", "blog", "exec", "web", "false")
+	if r.code != 3 || strings.Contains(r.errOut, "error:") {
+		t.Errorf("want compose's own exit status and no hl error line: %s", r)
+	}
+	r = f.hl("compose", "blgo", "ps")
+	if r.code != 1 || !strings.Contains(r.errOut, `did you mean "blog"?`) {
+		t.Errorf("unknown app: %s", r)
+	}
+	if r := f.hl("compose", "blog"); r.code != 2 {
+		t.Errorf("no compose command is a usage error: %s", r)
+	}
+}
