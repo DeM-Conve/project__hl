@@ -4,8 +4,11 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"net"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 
 	"github.com/DeM-Conve/project__hl/internal/compose"
 	"github.com/DeM-Conve/project__hl/internal/config"
@@ -145,16 +148,71 @@ func proxy(cfg *config.Config) (*compose.Project, error) {
 	return p, nil
 }
 
-// ensureProxy starts the proxy first, so apps can join its network.
+// ensureProxy starts the proxy first, so apps can join its network. A running
+// proxy started from an older config (hl.yml's proxy settings or proxy.config
+// changed) is recreated, so `hl up` applies the change.
 func ensureProxy(ctx context.Context, cfg *config.Config, inv *inventory) error {
 	p, err := proxy(cfg)
 	if err != nil {
 		return err
 	}
-	if inv.running(p.Name) {
+	if !inv.running(p.Name) {
+		return startProxy(ctx, cfg, p)
+	}
+	if !proxyStale(ctx, p, inv) {
 		return nil
 	}
-	return startProxy(ctx, cfg, p)
+	say("proxy: config changed, recreating")
+	if !proxyListensOn(ctx, cfg) {
+		// proxy.bind or proxy.port changed: the new address must be free.
+		if err := checkPort(ctx, cfg); err != nil {
+			return err
+		}
+	}
+	step("proxy")
+	if err := p.Run(ctx, "up", "--detach"); err != nil {
+		return fmt.Errorf("recreating the proxy: %w", err)
+	}
+	return nil
+}
+
+// proxyStale reports whether the running proxy predates its current config:
+// compose's config hash on the container differs from the one compose
+// computes for the files hl just wrote. Unknown counts as not stale.
+func proxyStale(ctx context.Context, p *compose.Project, inv *inventory) bool {
+	have := ""
+	for _, c := range inv.of(p.Name) {
+		if c.service == defaults.ProxyService {
+			have = c.hash
+		}
+	}
+	want := composeHash(ctx, p, defaults.ProxyService)
+	return have != "" && want != "" && have != want
+}
+
+// composeHash is compose's config hash of a service as the project would run it now.
+func composeHash(ctx context.Context, p *compose.Project, service string) string {
+	q := *p
+	q.Stdout, q.Stderr = nil, nil
+	out, err := q.Output(ctx, "config", "--hash", service)
+	if err != nil {
+		return ""
+	}
+	f := strings.Fields(string(out))
+	if len(f) != 2 {
+		return ""
+	}
+	return f[1]
+}
+
+// proxyListensOn reports whether the running proxy already publishes
+// proxy.bind:proxy.port (so that port being in use is the proxy itself).
+func proxyListensOn(ctx context.Context, cfg *config.Config) bool {
+	out, err := docker(ctx, "ps", "--filter", "label="+defaults.ComposeProjectLabel+"="+cfg.ProxyProject(), "--format", "{{.Ports}}")
+	if err != nil {
+		return false
+	}
+	return strings.Contains(out, net.JoinHostPort(cfg.Proxy.Bind, strconv.Itoa(cfg.Proxy.Port))+"->")
 }
 
 // startProxy checks the port and the network, then starts the proxy.

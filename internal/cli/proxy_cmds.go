@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"os/exec"
@@ -230,8 +231,8 @@ func proxyStatusCmd() *cobra.Command {
 				warn("%s", imageAdvice(p.Image, known))
 			}
 			if hash != "" && clash == nil && ferr == nil {
-				if want := proxyConfigHash(cfg); want != "" && want != hash {
-					warn("the running proxy predates the current config - apply it with: hl proxy up")
+				if want := proxyConfigHash(cmd.Context(), cfg); want != "" && want != hash {
+					warn("the running proxy predates the current config - apply it with: hl up (or hl proxy up)")
 				}
 			}
 			if image == "" && err == nil {
@@ -243,20 +244,12 @@ func proxyStatusCmd() *cobra.Command {
 }
 
 // proxyConfigHash is compose's hash of the proxy service as hl would run it now.
-func proxyConfigHash(cfg *config.Config) string {
+func proxyConfigHash(ctx context.Context, cfg *config.Config) string {
 	p, err := proxyProject(cfg)
 	if err != nil {
 		return ""
 	}
-	out, err := p.Command("config", "--hash", defaults.ProxyService).Output()
-	if err != nil {
-		return ""
-	}
-	f := strings.Fields(string(out))
-	if len(f) != 2 {
-		return ""
-	}
-	return f[1]
+	return composeHash(ctx, p, defaults.ProxyService)
 }
 
 func imageAdvice(image string, known bool) string {

@@ -58,6 +58,7 @@ func lastLines(s string, n int) string {
 // container is one container of a compose project, as `docker ps` sees it.
 type container struct {
 	project, service, state, status, configFiles, name string
+	hash                                               string // compose's config hash of the service it runs
 }
 
 // inventory is every compose container on this Docker, by project.
@@ -73,6 +74,7 @@ func containers(ctx context.Context) (*inventory, error) {
 		"{{.State}}", "{{.Status}}",
 		`{{.Label "` + defaults.ComposeConfigFilesLabel + `"}}`,
 		"{{.Names}}",
+		`{{.Label "` + defaults.ComposeConfigHashLabel + `"}}`,
 	}, "\t")
 	out, err := docker(ctx, "ps", "--all", "--filter", "label="+defaults.ComposeProjectLabel, "--format", format)
 	if err != nil {
@@ -85,6 +87,9 @@ func containers(ctx context.Context) (*inventory, error) {
 			continue
 		}
 		c := container{project: f[0], service: f[1], state: f[2], status: f[3], configFiles: f[4], name: f[5]}
+		if len(f) > 6 {
+			c.hash = f[6]
+		}
 		inv.byProject[c.project] = append(inv.byProject[c.project], c)
 	}
 	for _, cs := range inv.byProject {
