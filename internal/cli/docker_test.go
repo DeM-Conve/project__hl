@@ -98,6 +98,18 @@ func TestSubnets(t *testing.T) {
 	if err := checkNetwork(context.Background(), cfg); err != nil {
 		t.Errorf("free subnet: %v", err)
 	}
+	// The proxy network's own bridge (br-<id>) is a host interface too: not a clash.
+	f = newFake(t)
+	cfg.Proxy.Network, cfg.Proxy.Subnet = "hl-proxy", "172.31.0.0/16"
+	hostSubnets = func() []*net.IPNet {
+		ip, n, _ := net.ParseCIDR("172.31.0.1/16")
+		return []*net.IPNet{{IP: ip, Mask: n.Mask}}
+	}
+	f.on(rule{Match: []string{"network ls"}, Stdout: "id1\n"})
+	f.on(rule{Match: []string{"network inspect", "id1"}, Stdout: "hl-proxy\t172.31.0.0/16 \n"})
+	if err := checkNetwork(context.Background(), cfg); err != nil {
+		t.Errorf("proxy network's own bridge: %v", err)
+	}
 	cfg.Proxy.Subnet = ""
 	if err := checkNetwork(context.Background(), cfg); err != nil {
 		t.Errorf("no subnet: %v", err)

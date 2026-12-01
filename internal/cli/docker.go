@@ -330,7 +330,18 @@ func checkNetwork(ctx context.Context, cfg *config.Config) error {
 			}
 		}
 	}
+	// A Docker network shows up on the host as its bridge (br-<id>, docker0):
+	// that is Docker's own, already checked above (or the proxy network itself).
+	docker := map[string]bool{}
+	for _, n := range nets {
+		for _, s := range n.subnets {
+			docker[s.String()] = true
+		}
+	}
 	for _, s := range hostSubnets() {
+		if docker[(&net.IPNet{IP: s.IP.Mask(s.Mask), Mask: s.Mask}).String()] {
+			continue
+		}
 		if overlaps(s, want) {
 			return withHint(fmt.Errorf("proxy.subnet %s overlaps this machine's network %s", want, s),
 				"%s", subnetFix(cfg, append(used, s), nets))

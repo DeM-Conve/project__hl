@@ -257,6 +257,10 @@ release differs from earlier builds of `main`.
 
 ### Fixed
 
+- `hl up` no longer fails with "proxy.subnet ... overlaps this machine's network" once the proxy
+  network exists: the host-side bridge of a Docker network (the proxy's own included) is not
+  counted as a clash.
+
 - `hl init` on an existing homelab with nothing to change says `nothing to change in hl.yml`
   and exits 0 without a terminal; when it isn't the default homelab, it used to fail with "not
   a terminal, so nothing was written" - now the default stays as it is and hl says how to
