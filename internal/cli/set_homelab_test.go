@@ -292,3 +292,27 @@ func TestUnsetUnknownKeyInFile(t *testing.T) {
 		t.Errorf("a known setting needs no note: %s", r)
 	}
 }
+
+func TestSetBackupCopy(t *testing.T) {
+	f := newFake(t)
+	lab := f.lab("lab", "version: 1\napps: {}\n")
+	r := f.must("set", "backup_copy_to=~/offsite", "backup_copy_keep=3")
+	contains(t, "set", r.out, "set backup_copy_to = ~/offsite", "set backup_copy_keep = 3", "apply it: nothing to run; the next hl backup uses it")
+	cfg, err := config.Load(lab)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.BackupCopyDir() != filepath.Join(f.home, "offsite") || cfg.BackupCopyKeep != 3 {
+		t.Errorf("backup copy = %q, keep %d", cfg.BackupCopyDir(), cfg.BackupCopyKeep)
+	}
+	// Relative to the homelab folder.
+	f.must("set", "backup_copy_to=backups")
+	if cfg, _ := config.Load(lab); cfg.BackupCopyDir() != filepath.Join(lab, "backups") {
+		t.Errorf("relative backup copy = %q", cfg.BackupCopyDir())
+	}
+	if r := f.hl("set", "backup_copy_keep=-2"); r.code == 0 {
+		t.Errorf("a negative keep was accepted: %s", r)
+	}
+	r = f.must("unset", "backup_copy_to", "backup_copy_keep")
+	contains(t, "unset", r.out, "apply it: nothing to run")
+}

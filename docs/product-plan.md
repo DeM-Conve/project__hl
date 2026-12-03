@@ -140,6 +140,8 @@ in hl may assume the maintainer's setup.
 - [x] **`hl restore <app> <backup|latest>`**: the contract's restore - verify, confirm (`--yes`),
   stop the `backup.stop` services, restore with the database up (the app keeps a pre-restore
   safety backup and rolls back on failure), start them, wait for their healthchecks.
+- [x] **Backup copy**: `backup_copy_to` / `backup_copy_keep` in `hl.yml` - `hl backup` copies
+  each app's newest backup to a folder when its data changed; `hl restore --from-copy`.
 - [ ] `hl data <app>` prints/opens the data folder; `hl status --size` shows data sizes.
 
 ## 7. Scripting and output (P1)

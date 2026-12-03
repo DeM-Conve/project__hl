@@ -51,6 +51,13 @@ type Config struct {
 	StripPrefix []string `yaml:"strip_prefix,omitempty"`
 	// --- end projects ---
 
+	// BackupCopyTo is a folder (relative to the homelab folder, or absolute, ~ allowed) that
+	// hl backup copies each app's newest backup into, as <folder>/<app>/<archive>: a second
+	// disk, a synced or mounted folder, a git repo. hl restore --from-copy restores from it.
+	BackupCopyTo string `yaml:"backup_copy_to,omitempty"`
+	// BackupCopyKeep is how many archives per app the copy keeps (the newest); 0 keeps all.
+	BackupCopyKeep int `yaml:"backup_copy_keep,omitempty"`
+
 	// Dir is the homelab folder hl.yml was read from.
 	Dir string `yaml:"-"`
 }
@@ -234,6 +241,18 @@ func (c *Config) App(name string) (*App, error) {
 // AppDir is the app's folder as an absolute path.
 func (c *Config) AppDir(a *App) string {
 	p := expandHome(a.Path)
+	if filepath.IsAbs(p) {
+		return filepath.Clean(p)
+	}
+	return filepath.Join(c.Dir, p)
+}
+
+// BackupCopyDir is the absolute folder of backup_copy_to, "" when it isn't set.
+func (c *Config) BackupCopyDir() string {
+	if c.BackupCopyTo == "" {
+		return ""
+	}
+	p := expandHome(c.BackupCopyTo)
 	if filepath.IsAbs(p) {
 		return filepath.Clean(p)
 	}
@@ -574,6 +593,9 @@ func (c *Config) Validate() error {
 	ps := &problems{}
 	if c.Name != "" && !labNameRE.MatchString(c.Name) {
 		ps.add("name", "%q: use lowercase letters, digits and '-'", c.Name)
+	}
+	if c.BackupCopyKeep < 0 {
+		ps.add("backup_copy_keep", "%d: use 0 (keep every copy) or how many to keep per app", c.BackupCopyKeep)
 	}
 	p := c.Proxy
 	ip := net.ParseIP(p.Bind)

@@ -284,9 +284,19 @@ const (
 	// a restore failed and was rolled back (the old data is in place).
 	BackupExitVerifyFailed = 3
 	BackupExitRolledBack   = 4
+	// BackupMountTarget is where the backup service has the app's BACKUP_LOCATION mounted.
+	BackupMountTarget = "/backups"
+	// BackupArchiveExt ends every contract archive's name; BackupInfoFile is the manifest in it.
+	BackupArchiveExt = ".tar.gz"
+	BackupInfoFile   = "backup-info.txt"
 	// BackupContractURL is where an app's author reads the contract.
 	BackupContractURL = "https://github.com/DeM-Conve/project__hl/blob/main/docs/backup-contract.md"
 	// HealthPollInterval is how often `hl restore` asks Docker whether the services it started
 	// again are running and healthy (within WaitTimeout).
 	HealthPollInterval = time.Second
 )
+
+// BackupDumpNoise are the starts of lines that differ between two dumps of the same data, left
+// out when hl compares backups: pg_dump's random restrict key (PostgreSQL 17.6, 16.10, 15.14,
+// 14.19, 13.22 and later).
+var BackupDumpNoise = []string{`\restrict `, `\unrestrict `}

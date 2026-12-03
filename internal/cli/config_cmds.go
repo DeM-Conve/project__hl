@@ -516,22 +516,39 @@ func renameApp(ctx context.Context, home, old, new string) error {
 	return nil
 }
 
+// withoutBackupKeys are the changes other than the backup copy's, which need no command.
+func withoutBackupKeys(changes []config.Change) []config.Change {
+	var out []config.Change
+	for _, c := range changes {
+		if c.Key != "backup_copy_to" && c.Key != "backup_copy_keep" {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
 // applyCommand is what makes changes to scope take effect.
 func applyCommand(scope string, changes []config.Change) string {
 	switch scope {
 	case config.HomelabScope:
-		scanned, env := false, false
+		scanned, env, backup := false, false, false
 		for _, c := range changes {
 			switch k, _, _ := strings.Cut(c.Key, "."); k {
 			case "name":
 				return "hl up (the apps and the proxy start under the new names)"
 			case "env":
 				env = true
+			case "backup_copy_to", "backup_copy_keep":
+				backup = true
 			default:
 				scanned = true
 			}
 		}
 		switch {
+		case backup && !scanned && !env:
+			return "nothing to run; the next hl backup uses it"
+		case backup:
+			return "the next hl backup uses the backup copy settings; " + applyCommand(scope, withoutBackupKeys(changes))
 		case scanned && env:
 			return "hl sync for the projects settings, hl up for the env"
 		case scanned:

@@ -72,3 +72,24 @@ they are only pointers, the data is in `data/`.
 For an app that follows the backup contract, `hl restore <app> <backup|latest>` does this from
 one of its own backups instead (`hl backup --list <app>` lists them): it verifies the archive,
 asks, stops only the services that write the data, restores, and starts them again.
+
+## A copy somewhere else
+
+Backups in `data/` are lost with the machine. To keep a second copy, point hl at a folder on
+another disk, a mounted NAS, a synced folder, or a git repo you push:
+
+```sh
+hl set backup_copy_to=/mnt/nas/homelab   # or ~/..., or relative to the homelab folder
+hl set backup_copy_keep=7                # optional: the newest 7 per app (default: all)
+hl backup                                # backs up, then copies each app's newest backup
+```
+
+The copy is `<folder>/<app>/<archive>`. An archive whose data the copy already has is not copied
+again, so a git repo only grows when something changed. hl only copies; schedule `hl backup`
+(and a `git push` or sync of the folder, if you use one) with cron or a systemd timer.
+
+On a new machine: install hl, put the homelab folder and the copy back, `hl up <app>`, then
+
+```sh
+hl restore <app> latest --from-copy
+```

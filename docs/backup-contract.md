@@ -101,8 +101,11 @@ treating them as `format=0`. `backup list` shows them too, after the contract ar
   without it are listed as skipped. `--tag <tag>`.
 - `hl backup --list <app>` — `backup list`, formatted.
 - `hl restore <app> <name|latest> [--yes]` — §5.
-Nothing in hl.yml; everything comes from the compose labels.
+hl finds everything from the compose labels. Its own `hl.yml` may name a backup copy
+(`backup_copy_to`): after `hl backup`, each app's newest archive is copied there from the folder
+mounted at `/backups`; `hl restore <app> <name|latest> --from-copy` restores from it. An app needs
+nothing for that beyond §1 and §3.
 
 ## Out of scope (v1)
 
-Off-site copies / encryption of archives, backing up `.env`, a shared base image across apps, restore across apps, an HTTP backup API in the apps.
+Off-site copies made by the app itself (hl's backup copy is a folder copy outside the app), encryption of archives, backing up `.env`, a shared base image across apps, restore across apps, an HTTP backup API in the apps.

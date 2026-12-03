@@ -168,6 +168,23 @@ one of this machine's, and suggests a free one if it does.
 Without a `TZ` here, apps get this machine's time zone (see
 [Variables hl provides](#variables-hl-provides)). Applied by `hl up`.
 
+### Backup copy
+
+`backup_copy_to` and `backup_copy_keep` keep a second copy of the backups of the apps that follow
+the [backup contract](backup-contract.md), somewhere other than `data/`. Used by the next
+`hl backup`; nothing to apply.
+
+```sh
+hl set backup_copy_to=/mnt/nas/homelab   # or ~/..., or relative to the homelab folder
+hl set backup_copy_keep=7                # the newest 7 per app; 0 (default) keeps all
+hl restore my-app latest --from-copy     # restore from the copy (e.g. on a new machine)
+```
+
+| Key | Default | What it does |
+| --- | --- | --- |
+| `backup_copy_to` | none | A folder: absolute, `~/...`, or relative to the homelab folder. After its backups, `hl backup` copies each app's newest backup (not a `pre-restore` safety backup) from the folder its `backup` service has at `/backups` to `<folder>/<app>/`, also for an app whose backup failed (one that is down keeps getting its last backup copied). An archive with the same data as the copy's newest is not copied: hl compares the files in the archives, leaving out the manifest and pg_dump's random `\restrict` lines. Not with `--tag`. `hl restore <app> <backup\|latest> --from-copy` puts that archive (`latest`: the copy's newest by the time in its name) into the app's backup folder and restores it. hl only copies; pushing a git repo or syncing a folder is yours to schedule. |
+| `backup_copy_keep` | `0` (all) | How many archives per app the copy keeps, the newest by the time in their names; older ones are deleted from the copy after each copy. |
+
 ### Where hl init and hl sync look for apps
 
 `projects`, `ignore` and `strip_prefix` tell `hl init` and `hl sync` where your
@@ -350,6 +367,7 @@ and not settings (some have a command-line flag):
 | `bash`, else `sh` | the shell `hl shell` runs |
 | `backup` service, labels `backup.contract` (`1`) and `backup.stop` | how `hl backup` and `hl restore` find an app's [backup contract](backup-contract.md) and the services a restore stops |
 | `latest`, `pre-restore` | `hl restore <app> latest` takes the newest backup whose tag isn't `pre-restore` (a safety backup is restored only by name) |
+| `/backups`, `*.tar.gz`, `backup-info.txt`, `\restrict ` / `\unrestrict ` | the backup copy: where it finds an app's backups (the backup service's mount at `/backups`), which files are archives, the manifest it leaves out when comparing two archives, and the pg_dump lines it leaves out too (`defaults.BackupDumpNoise`) |
 | every `1s`, up to `2m` | how often `hl restore` checks that the services it started again are running and healthy, and how long it waits |
 | GitHub releases API, `3s` | what `hl doctor` asks for the latest release, and how long it waits |
 

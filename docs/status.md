@@ -62,6 +62,9 @@ here changes (a release, a pending item done, a question answered). Last reviewe
   `hl restore <app> <backup|latest> [--yes]` drive apps that follow the
   [backup contract](backup-contract.md) v1, read from their compose labels. Tested against the
   fake `docker` and once by hand with a throwaway app; open question 19 is about the contract.
+- **Backup copy** (2026-12-03): `backup_copy_to` / `backup_copy_keep` in `hl.yml`, and
+  `hl restore --from-copy`. Tested against the fake `docker` and by hand on a real homelab
+  (a Postgres app: copy, unchanged dump not copied again, keep 1, restore from the copy).
 - **No release yet.** There are no tags and no GitHub releases; everything in CHANGELOG.md is under
   `Unreleased`, ready to become 0.1.0. Until the first tag is pushed and published, the README's
   release badge and the "download from Releases" route don't work; `install.sh` builds from

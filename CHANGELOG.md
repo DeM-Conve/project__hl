@@ -27,6 +27,12 @@ release differs from earlier builds of `main`.
   verification and 4 when the restore was rolled back. Apps without the contract are not
   touched, and nothing goes in `hl.yml`.
 
+- A backup copy: `hl set backup_copy_to=<folder>` makes `hl backup` copy each app's newest
+  backup to `<folder>/<app>/` (a second disk, a NAS, a synced folder, a git repo you push),
+  unless the copy already has the same data; also for an app whose backup failed.
+  `backup_copy_keep=<n>` keeps only the newest n per app. `hl restore <app> latest --from-copy`
+  restores from it, e.g. on a new machine.
+
 - `install.sh --source` builds hl from source instead of downloading a release: with Go if it
   is installed, otherwise inside a `golang` Docker container, so a machine with only Docker can
   install hl. The script does this on its own while the repository has no release.

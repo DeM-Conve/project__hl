@@ -294,7 +294,8 @@ warns. Kept apps are never re-mapped.
   columns (name, URL, folder), and paths inside the user's home
   folder print as `~/...` (`tilde`, also in `hl status` and `hl show proxy`).
 - `backup` and `restore` (`internal/cli/backup.go`) drive an app's own `backup` service as
-  [backup-contract.md](backup-contract.md) describes; nothing about it is in `hl.yml`.
+  [backup-contract.md](backup-contract.md) describes; `hl.yml` has only the backup copy
+  (`backup_copy_to`, `backup_copy_keep`, below).
   `loadBackupApp` reads the app's model first, without preparing it (`project` + `Model`), and
   `contract` looks for the `defaults.BackupService` service with `backup.contract` =
   `defaults.BackupContractVersion` (`compose.Service.Labels`). An app without it is never
@@ -320,6 +321,20 @@ warns. Kept apps are never re-mapped.
   services stopped, with a hint. Empty stdout after a successful restore means
   there was no data, so no safety backup (said so, not an error). hl exits with the contract's 3 and 4 itself (`codedError`,
   printed like any error, then `report` returns its code); any other failure is 1.
+- The backup copy (`internal/cli/backupcopy.go`): `loadBackupApp` also notes the host folder of
+  the app's backups (`backupHostDir`: the backup service's mount at `/backups` in the model,
+  `compose.Service.Volumes`; a bind mount's source, or a named volume's `device` / the
+  `data/<app>/<volume>` hl binds it to; none for an external volume). After the creates,
+  `hl backup` (without `--tag`) runs `copyBackup` for every loaded app, whether its create
+  worked or not: it reads the folder itself (no container), takes the newest archive by the
+  `YYYYmmdd-HHMMSS` in its name (`archiveStamp`; file times mean nothing after a git clone),
+  skips `pre-restore` ones, and copies it to `<backup_copy_to>/<app>/` through a temporary
+  file and a rename, with its permissions, unless the copy's newest is the same name, newer,
+  or has the same data (`archiveSums`: a sha256 per file in the archive but the manifest, with
+  `defaults.BackupDumpNoise` lines left out). Then `backup_copy_keep` deletes the older copies.
+  A copy failure fails the app (exit 1); when its create failed too, the create's error is the
+  one hl ends with. `restore --from-copy` resolves the name (or `latest`) in the copy and
+  copies it into the app's backup folder (`fromCopy`) before the usual steps.
 - `open` prints the URL and only launches `xdg-open`/`open` on macOS or when `DISPLAY` or
   `WAYLAND_DISPLAY` is set.
 - `shell` runs `bash` if the container has it, else `sh` (`defaults.Shell`, a fixed string; the

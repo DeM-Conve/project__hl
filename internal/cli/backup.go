@@ -34,6 +34,8 @@ type backupApp struct {
 	app string // its name in hl.yml (the project is hl-<app>)
 	// stop are the services a restore stops (the backup.stop label).
 	stop []string
+	// dir is the host folder of its backups (mounted at /backups), "" when hl can't tell.
+	dir string
 }
 
 // contract reads the backup contract from an app's compose model: errNoContract when it has
@@ -89,7 +91,7 @@ func loadBackupApp(ctx context.Context, cfg *config.Config, inv *inventory, name
 	if err != nil {
 		return nil, err
 	}
-	return &backupApp{preparedApp: pa, app: name, stop: stop}, nil
+	return &backupApp{preparedApp: pa, app: name, stop: stop, dir: backupHostDir(cfg, name, m)}, nil
 }
 
 // noContract is the error for an app named on the command line that has no contract.
@@ -140,6 +142,12 @@ as skipped. hl stops nothing: the app's backup is consistent while it runs.
   hl backup                   back up every app that can
   hl backup my-app --tag v2   one app, tagged (retention never deletes it)
   hl backup --list my-app     the app's backups, newest first
+
+With backup_copy_to set in hl.yml, each app's newest backup is then copied to
+<folder>/<app>/ (unless the copy has the same data already), also for an app
+whose backup failed (it is down, say): a second disk, a synced folder or a git
+repo you push. backup_copy_keep keeps only the newest copies per app.
+hl restore --from-copy restores from there.
 
 The contract: ` + defaults.BackupContractURL,
 		ValidArgsFunction: completeApps,
@@ -234,10 +242,33 @@ func backupApps(ctx context.Context, cfg *config.Config, names []string, tag str
 		say("%s%s%s", green, lastLine(out), reset)
 		made = append(made, ba.name())
 	}
+	var copied []string
+	if cfg.BackupCopyDir() != "" && tag == "" {
+		for _, ba := range apps {
+			step(ba.name() + " -> copy")
+			if err := copyBackup(cfg, ba); err != nil {
+				switch {
+				case slices.Contains(failed, ba.name()):
+					// Its backup failed too: that error stays the one hl ends with.
+					printErr(err)
+				default:
+					if len(names) > 1 {
+						printErr(err)
+					}
+					failed, lastErr = append(failed, ba.name()), err
+				}
+				continue
+			}
+			copied = append(copied, ba.name())
+		}
+	}
 	if len(names) > 1 {
 		fmt.Fprintln(stdout)
 		if len(made) > 0 {
 			say("backed up: %s", strings.Join(made, ", "))
+		}
+		if len(copied) > 0 {
+			say("copy up to date: %s (%s)", strings.Join(copied, ", "), cfg.BackupCopyDir())
 		}
 		if len(skipped) > 0 {
 			say("%sskipped, no backup contract:%s %s", dim, reset, strings.Join(skipped, ", "))
@@ -325,7 +356,7 @@ func humanSize(s string) string {
 }
 
 func restoreCmd() *cobra.Command {
-	var yes bool
+	var yes, useCopy bool
 	c := &cobra.Command{
 		Use:   "restore <app> <backup|latest>",
 		Short: "Restore an app from one of its backups (backup contract): verify, confirm, stop, restore, start",
@@ -338,6 +369,10 @@ func restoreCmd() *cobra.Command {
   4. restore: the app's backup takes a pre-restore safety backup first and puts
      the old data back if the restore fails
   5. start those services again and wait until they are healthy
+
+With --from-copy, the backup comes from the backup copy (backup_copy_to in
+hl.yml, latest is the newest there): hl puts it into the app's backup folder
+first. That is how a new machine gets its data back.
 
 The app must be running (its database is needed). The contract: ` + defaults.BackupContractURL,
 		Args: func(cmd *cobra.Command, args []string) error {
@@ -362,14 +397,15 @@ The app must be running (its database is needed). The contract: ` + defaults.Bac
 				return withHint(fmt.Errorf("not a terminal, so hl can't ask before replacing %s's data; nothing changed", args[0]),
 					"pass --yes to restore without asking")
 			}
-			return restore(cmd.Context(), cfg, args[0], args[1], yes)
+			return restore(cmd.Context(), cfg, args[0], args[1], yes, useCopy)
 		},
 	}
 	c.Flags().BoolVar(&yes, "yes", false, "don't ask before replacing the app's data")
+	c.Flags().BoolVar(&useCopy, "from-copy", false, "restore from the backup copy (backup_copy_to in hl.yml)")
 	return c
 }
 
-func restore(ctx context.Context, cfg *config.Config, name, backup string, yes bool) error {
+func restore(ctx context.Context, cfg *config.Config, name, backup string, yes, useCopy bool) error {
 	inv, err := containers(ctx)
 	if err != nil {
 		return err
@@ -391,6 +427,11 @@ func restore(ctx context.Context, cfg *config.Config, name, backup string, yes b
 	}
 	p := ba.Project
 	step(name)
+	if useCopy {
+		if backup, err = fromCopy(cfg, ba, backup); err != nil {
+			return err
+		}
+	}
 	if backup == defaults.BackupLatest {
 		out, err := runBackup(ctx, p, "list")
 		if err != nil {
