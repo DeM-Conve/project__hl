@@ -625,14 +625,7 @@ func TestStatusOfAnApp(t *testing.T) {
 		"  a:\n    path: '"+a+"'\n    env: {TZ: Europe/Berlin, A_BASE: '${HL_PREFIX}'}\n"+
 		"  b: {path: '"+b+"', routing: host, service: api, port: 3000}\n")
 
-	r := f.must("status", "--settings")
-	contains(t, "status", r.out, "homelab", "folder  ~/lab  env ($HL_HOME)", "port", "8082", "hl.yml", "listen", "http://127.0.0.1:8082", "hl status proxy",
-		"TZ=UTC", "LANG=C",
-		// The apps in columns: name, URL, folder.
-		"  a  http://localhost:8082/a/  ~/my code/a\n", "  b  http://b.localhost:8082/  ~/my code/b\n")
-	lacks(t, "status", r.out, "bind", "dashboard_public") // settings left at their default are in hl status proxy
-
-	r = f.must("status", "a")
+	r := f.must("status", "a")
 	contains(t, "show a", r.out, "folder   ~/my code/a  hl.yml\n", "  project  hl-a\n", "  url      http://localhost:8082/a/\n", "compose.yml", "found in the folder",
 		"service", "web", "detected", "port", "80", "routing", "default (proxy.routing)", "http://localhost:8082/a/",
 		filepath.Join(lab, "data", "a"),
@@ -670,22 +663,14 @@ func TestHostTimeZoneIsTheDefaultTZ(t *testing.T) {
 	if u := f.find("--project-name hl-b ", "up --detach"); len(u) != 1 || u[0].Env["TZ"] != "UTC" {
 		t.Errorf("b's own TZ wins: %v", u)
 	}
-	r := f.must("status", "--settings")
-	contains(t, "status", r.out, "TZ=Asia/Kolkata", "host ($TZ)")
-	r = f.must("status", "a")
+	r := f.must("status", "a")
 	contains(t, "show a", r.out, "TZ=Asia/Kolkata", "host ($TZ)")
 
 	// A shared TZ wins over the host's, everywhere.
 	f.lab("lab2", "env: {TZ: Europe/Paris}\napps:\n  a: {path: '"+a+"'}\n")
-	r = f.must("status", "--settings")
-	contains(t, "status", r.out, "TZ=Europe/Paris")
-	lacks(t, "status", r.out, "Asia/Kolkata")
-
-	// Unknown host zone: no TZ, and defaults says so.
-	config.HostTimeZone = func() (string, string) { return "", "" }
-	f.lab("lab3", "apps: {}\n")
-	r = f.must("status", "--settings")
-	contains(t, "status", r.out, "none: the host's time zone can't be told")
+	r = f.must("status", "a")
+	contains(t, "show a", r.out, "TZ=Europe/Paris")
+	lacks(t, "show a", r.out, "Asia/Kolkata")
 }
 
 func TestDown(t *testing.T) {

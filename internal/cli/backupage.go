@@ -15,9 +15,8 @@ import (
 	"github.com/DeM-Conve/project__hl/internal/defaults"
 )
 
-// archiveName matches a contract archive, <app>-[<tag>-]YYYYmmdd-HHMMSS.tar.gz (contract §3),
-// capturing the time.
-var archiveName = regexp.MustCompile(`^.+-(\d{8}-\d{6})\.tar\.gz$`)
+// archiveName matches a contract archive, <app>-[<tag>-]YYYYmmdd-HHMMSS.tar.gz (contract §3).
+var archiveName = regexp.MustCompile(`^.+-\d{8}-\d{6}\.tar\.gz$`)
 
 // backupDir is the host folder the app's archives go to: its BACKUP_LOCATION (hl.yml, hl's
 // default, or the app's own .env), a relative one resolved against the app's folder as compose
@@ -36,9 +35,21 @@ func backupDir(cfg *config.Config, name string, a *config.App) string {
 	return filepath.Clean(dir)
 }
 
-// newestBackup is the time of the newest archive in dir that isn't a pre-restore safety backup
-// (the time in its name, else the file's), and whether there is one. Other files are ignored.
-func newestBackup(dir string) (time.Time, bool) {
+// isArchive reports whether name is one of app's contract archives (not a folder, not another
+// app's archive in a shared folder, not a .partial one being written).
+func isArchive(name, app string) bool {
+	return strings.HasPrefix(name, app+"-") && archiveName.MatchString(name)
+}
+
+// isSafetyBackup reports whether app's archive name is a pre-restore safety backup.
+func isSafetyBackup(name, app string) bool {
+	return strings.HasPrefix(name, app+"-"+defaults.BackupReservedTag+"-")
+}
+
+// newestBackup is the modification time of app's newest archive in dir that isn't a pre-restore
+// safety backup, and whether there is one. The file's time, not the one in its name: that is the
+// app's TZ, which needn't be this machine's. Other files are ignored.
+func newestBackup(dir, app string) (time.Time, bool) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return time.Time{}, false
@@ -46,29 +57,24 @@ func newestBackup(dir string) (time.Time, bool) {
 	var newest time.Time
 	found := false
 	for _, e := range entries {
-		m := archiveName.FindStringSubmatch(e.Name())
-		if m == nil || e.IsDir() || strings.HasSuffix(strings.TrimSuffix(e.Name(), "-"+m[1]+".tar.gz"), "-"+defaults.BackupReservedTag) {
+		if e.IsDir() || !isArchive(e.Name(), app) || isSafetyBackup(e.Name(), app) {
 			continue
 		}
-		t, err := time.ParseInLocation(defaults.BackupTimeLayout, m[1], time.Local)
+		info, err := e.Info()
 		if err != nil {
-			info, ierr := e.Info()
-			if ierr != nil {
-				continue
-			}
-			t = info.ModTime()
+			continue
 		}
-		if !found || t.After(newest) {
+		if t := info.ModTime(); !found || t.After(newest) {
 			newest, found = t, true
 		}
 	}
 	return newest, found
 }
 
-// backupAge says how old the newest backup in dir is: "3h ago", "2d ago !" past
+// backupAge says how old app's newest backup in dir is: "just now", "3h ago", "2d ago !" past
 // defaults.BackupStaleAfter, "none" without one. stale is true for both of the last two.
-func backupAge(dir string, now time.Time) (text string, stale bool) {
-	t, ok := newestBackup(dir)
+func backupAge(dir, app string, now time.Time) (text string, stale bool) {
+	t, ok := newestBackup(dir, app)
 	if !ok {
 		return "none", true
 	}
@@ -77,6 +83,8 @@ func backupAge(dir string, now time.Time) (text string, stale bool) {
 		d = 0
 	}
 	switch {
+	case d < time.Minute:
+		text = "just now"
 	case d < time.Hour:
 		text = fmt.Sprintf("%dm ago", int(d.Minutes()))
 	case d < 48*time.Hour:
@@ -107,12 +115,12 @@ type appBackup struct {
 func backupOf(cfg *config.Config, inv *inventory, name string, a *config.App, now time.Time) appBackup {
 	dir := backupDir(cfg, name, a)
 	b := appBackup{dir: dir, age: "-"}
-	_, has := newestBackup(dir)
+	_, has := newestBackup(dir, name)
 	if dir == "" || (!has && !inv.hasContract(cfg.ProjectName(name))) {
 		return b
 	}
 	b.known = true
-	b.age, b.stale = backupAge(dir, now)
+	b.age, b.stale = backupAge(dir, name, now)
 	root := cfg.DataRoot()
 	b.local = dir == root || strings.HasPrefix(dir, root+string(filepath.Separator))
 	return b

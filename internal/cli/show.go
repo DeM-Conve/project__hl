@@ -3,11 +3,7 @@ package cli
 import (
 	"context"
 	"fmt"
-	"net"
-	"os"
 	"path/filepath"
-	"sort"
-	"strconv"
 	"strings"
 
 	"github.com/DeM-Conve/project__hl/internal/compose"
@@ -141,96 +137,4 @@ func detected(m *compose.Model, get func(*compose.Model) (string, error)) (value
 		return "?", "can't detect: " + err.Error()
 	}
 	return v, "detected"
-}
-
-func showHomelab(cfg *config.Config) error {
-	settings, err := config.Settings(cfg.Dir)
-	if err != nil {
-		return err
-	}
-	say("%shomelab%s", bold, reset)
-	w := table()
-	fmt.Fprintf(w, "  folder\t%s  %s\n", tilde(cfg.Dir), from(homeSource(cfg.Dir)))
-	fmt.Fprintf(w, "  config\t%s\n", tilde(cfg.File()))
-	if cfg.Name != "" {
-		fmt.Fprintf(w, "  name\t%s  %s\n", cfg.Name, from(config.FileName))
-	}
-	_ = w.Flush()
-
-	say("%sproxy%s", bold, reset)
-	w = table()
-	for _, s := range settings {
-		key, ok := strings.CutPrefix(s.Key, "proxy.")
-		if !ok || s.Source == "default" {
-			continue // hl status proxy lists every setting
-		}
-		fmt.Fprintf(w, "  %s\t%s  %s\n", key, s.Value, from(s.Source))
-	}
-	fmt.Fprintf(w, "  listen\thttp://%s  %s\n", net.JoinHostPort(cfg.Proxy.Bind, strconv.Itoa(cfg.Proxy.Port)), from("hl status proxy: state and every setting"))
-	_ = w.Flush()
-
-	say("%senv%s %s(every app; an app's own env wins)%s", bold, reset, dim, reset)
-	w = table()
-	if _, ok := cfg.Env[defaults.TZEnv]; !ok {
-		if tz, source := config.HostTimeZone(); tz != "" {
-			fmt.Fprintf(w, "  %s=%s  %s\n", defaults.TZEnv, tz, from(source+", unless an app's env or .env sets one"))
-		} else {
-			fmt.Fprintf(w, "  %s  %s\n", defaults.TZEnv, from("none: the host's time zone can't be told, so apps keep their own default"))
-		}
-	}
-	for _, k := range sortedKeys(cfg.Env) {
-		fmt.Fprintf(w, "  %s=%s  %s\n", k, cfg.Env[k], from(config.FileName))
-	}
-	_ = w.Flush()
-
-	say("%sprojects%s %s(where hl init looks for apps)%s", bold, reset, dim, reset)
-	w = table()
-	if len(cfg.Projects) == 0 {
-		fmt.Fprintf(w, "  folders\t-  %s\n", from("none: hl init needs one"))
-	}
-	for i, p := range cfg.Projects {
-		note := config.FileName
-		if st, err := os.Stat(cfg.ProjectDirs()[i]); err != nil || !st.IsDir() {
-			note = yellow + "not found: " + cfg.ProjectDirs()[i] + reset
-		}
-		fmt.Fprintf(w, "  folder\t%s  %s\n", p, from(note))
-	}
-	ignore := strings.Join(cfg.Ignore, ", ")
-	if ignore == "" {
-		ignore = "-"
-	}
-	fmt.Fprintf(w, "  ignore\t%s  %s\n", ignore, from("always: "+strings.Join(defaults.DefaultIgnore, ", ")+", folders with a "+defaults.IgnoreFile))
-	if len(cfg.StripPrefix) > 0 {
-		fmt.Fprintf(w, "  strip_prefix\t%s  %s\n", strings.Join(cfg.StripPrefix, ", "), from(config.FileName))
-	}
-	_ = w.Flush()
-
-	say("%sapps%s", bold, reset)
-	if len(cfg.Apps) == 0 {
-		say("  %snone yet - hl add <folder>%s", dim, reset)
-		return nil
-	}
-	w = table()
-	for _, n := range cfg.Names() {
-		a := cfg.Apps[n]
-		u := cfg.URL(n, a)
-		if u == "" {
-			u = "- (routing none)"
-		} else {
-			u += "/"
-		}
-		fmt.Fprintf(w, "  %s\t%s\t%s\n", n, u, from(tilde(cfg.AppDir(a))))
-	}
-	_ = w.Flush()
-	say("%shl status <app> for one app's details%s", dim, reset)
-	return nil
-}
-
-func sortedKeys(m map[string]string) []string {
-	keys := make([]string, 0, len(m))
-	for k := range m {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	return keys
 }

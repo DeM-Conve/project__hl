@@ -98,6 +98,32 @@ func removedCommand(err error) error {
 	return &usageError{err: withHint(fmt.Errorf("hl %s was removed: use %s", name, use), "`hl --help` lists the commands"), cmd: "hl"}
 }
 
+// removedFlag is what replaced a removed flag: use (may be "") and a hint (may be "").
+type removedFlag struct{ use, hint string }
+
+// removedFlags makes cmd say that a flag was removed, and what to use instead, rather than
+// cobra's "unknown flag". Like a removed command it exits 2.
+func removedFlags(cmd *cobra.Command, removed map[string]removedFlag) {
+	cmd.SetFlagErrorFunc(func(c *cobra.Command, err error) error {
+		var name string
+		if _, e := fmt.Sscanf(err.Error(), "unknown flag: --%s", &name); e == nil {
+			name, _, _ = strings.Cut(name, "=")
+			if r, ok := removed[name]; ok {
+				msg := fmt.Sprintf("%s --%s was removed", c.CommandPath(), name)
+				if r.use != "" {
+					msg += ": use " + r.use
+				}
+				err := errors.New(msg)
+				if r.hint != "" {
+					err = withHint(err, "%s", r.hint)
+				}
+				return &usageError{err: err, cmd: c.CommandPath()}
+			}
+		}
+		return err
+	})
+}
+
 // report prints err (what failed, then what to do) and returns the exit code.
 func report(err error) int {
 	if errors.Is(err, interrupt.ErrInterrupted) {

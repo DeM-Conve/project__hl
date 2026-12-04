@@ -4,7 +4,7 @@ Every setting hl has, with its default. The [README](../README.md) is the user g
 the detail behind it.
 
 hl keeps the settings in `hl.yml` in the homelab folder, but you don't need to open it: `hl set`
-changes a setting, `hl set key=` puts its default back, and `hl status --settings` prints the values in effect and
+changes a setting, `hl set key=` puts its default back, and `hl status <app>` (or `hl status proxy`) prints the values in effect and
 where each comes from (`hl.yml`, default, detected, flag or environment).
 
 - [How `hl set` works](#how-hl-set-works) · [Routing](#routing)
@@ -50,7 +50,7 @@ hl set env.TZ=
 - `hl add <folder> key=value...` takes the same app settings, plus `name`. One difference: on `hl add`,
   `env.NAME=` leaves a variable hl would fill in out; on `hl set` it removes the setting.
 - `hl set --help` and shell completion list the keys of each target.
-- `hl status --settings` (the homelab), `hl status my-app` and `hl status proxy` print the values in effect: for an
+- `hl status my-app` and `hl status proxy` print the values in effect (the homelab's own settings are in `hl.yml`): for an
   app its folder, service and port, URL and data folder, each marked `hl.yml`, default or
   detected, then its env: the [variables hl provides](#variables-hl-provides) and the env you set
   (shared and the app's own), each with where its value comes from. Values from the app's own
@@ -135,7 +135,7 @@ behind its settings.
 | `debug` | `false` | Traefik's INFO log and its access log (one line per request), in `hl logs proxy`. Off, Traefik logs errors only. Turn it on to see why a URL gives 404 or which app a request reached. |
 
 hl runs Traefik with one static config file, `.hl/proxy/traefik.yml`, generated from these
-settings (entrypoints, the Docker provider, logs, `ping` for the proxy's healthcheck); `hl status --settings
+settings (entrypoints, the Docker provider, logs, `ping` for the proxy's healthcheck); `hl status
 proxy` names it. hl doesn't run the Traefik dashboard.
 
 The proxy and each app's routed service share one Docker network, and the proxy runs as its own
@@ -218,7 +218,7 @@ An app's `env` values (and its compose file, through them) can use these:
 | `HL_PREFIX` | the path prefix, e.g. `/my-app`; empty unless routing is `path` |
 | `HL_HOST` | the host name: `<app>.<domain>` for host routing, else `domain` |
 | `HL_DATA` | the app's data folder, `<homelab>/data/<app>` |
-| `TZ` | this machine's time zone (from `$TZ`, else what `/etc/localtime` points to, else `/etc/timezone`), so apps log in your local time - only when neither the shared env, the app's env nor the app's `.env` set `TZ`, and only when hl can tell the zone. `hl status --settings` shows it and where it came from; `hl set env.TZ=UTC` picks another for every app. |
+| `TZ` | this machine's time zone (from `$TZ`, else what `/etc/localtime` points to, else `/etc/timezone`), so apps log in your local time - only when neither the shared env, the app's env nor the app's `.env` set `TZ`, and only when hl can tell the zone. `hl status <app>` shows it and where it came from; `hl set env.TZ=UTC` picks another for every app. |
 | `BACKUP_LOCATION` | `${HL_DATA}/backups`: the folder an app that follows the [backup contract](backup-contract.md) writes its archives to - only when neither the shared env, the app's env nor the app's `.env` set it. Nothing is written to `hl.yml`; `hl status <app>` shows it as `hl default`. Point every app off this machine with `hl set 'env.BACKUP_LOCATION=<folder>/${HL_APP}'` (single quotes; a shared value must contain `${HL_APP}`, or every app would share one folder). hl creates the folder as you: under `data/` the whole path, elsewhere only the last folder, inside one that exists (an unmounted drive gets a warning instead). |
 
 **Order:** a variable's value comes from, later winning: the app's `.env`,

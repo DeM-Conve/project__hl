@@ -409,15 +409,30 @@ func TestBackupSkipsStoppedApps(t *testing.T) {
 	}
 
 	dir := filepath.Join(lab, "data", "notes", "backups")
-	stamp := time.Now().Add(-3 * time.Hour).Format("20060102-150405")
-	if err := os.WriteFile(filepath.Join(dir, "notes-"+stamp+".tar.gz"), nil, 0o600); err != nil {
-		t.Fatal(err)
-	}
+	touch(t, filepath.Join(dir, "notes-20261101-030000.tar.gz"), time.Now().Add(-3*time.Hour))
 	r = f.must("backup")
 	contains(t, "stopped", r.out, "notes: not running, last backup 3h ago")
 
 	f.must("backup", "notes")
 	if cs := f.find(runBackupArgs + " create"); len(cs) != 1 {
 		t.Errorf("a named app wasn't backed up: %v", cs)
+	}
+}
+
+// With BACKUP_LOCATION pointing elsewhere, hl makes that folder and not data/<app>/backups.
+func TestBackupLocationElsewhereMakesNoLocalFolder(t *testing.T) {
+	f := newFake(t)
+	notes := f.app("notes", notesModel)
+	drive := filepath.Join(f.home, "drive")
+	if err := os.Mkdir(drive, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	lab := f.lab("lab", "env: {BACKUP_LOCATION: '"+drive+"/${HL_APP}'}\napps:\n  notes: {path: '"+notes+"'}\n")
+	f.must("up", "notes")
+	if _, err := os.Stat(filepath.Join(drive, "notes")); err != nil {
+		t.Errorf("the drive's folder wasn't made: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(lab, "data", "notes", "backups")); err == nil {
+		t.Errorf("made data/notes/backups, though BACKUP_LOCATION points elsewhere")
 	}
 }

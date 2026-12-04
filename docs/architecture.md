@@ -183,8 +183,8 @@ lines because the process env would otherwise win over them), hl adds the host's
 after the `HL_*` values: `$TZ` (unless it names a file, `:...`), else the part after `zoneinfo/`
 of `/etc/localtime`'s symlink target (Linux and macOS), else `/etc/timezone`. If none tells,
 no `TZ` is added. `config.HostTimeZone` is a variable so tests can fix it; the paths are in
-`internal/defaults`. `config.EnvVars` reports it with the source (`host ($TZ)`, ...), and
-`hl status --settings` (no app) lists it with the shared env.
+`internal/defaults`. `config.EnvVars` reports it with the source (`host ($TZ)`, ...), which
+`hl status <app>` shows.
 
 `defaults.EnvDefaults` (`BACKUP_LOCATION=${HL_DATA}/backups`, `config.envDefaults`) work the same
 way: added after `TZ` when neither the shared `env`, the app's `env` nor the app's `.env` sets
@@ -287,15 +287,13 @@ warns. Kept apps are never re-mapped.
 - `logs` with no app runs `docker compose logs` for every app that has containers at once, each
   line prefixed by its app; `--tail` (default `defaults.LogTail`) and `-f` apply to all. With
   none, it says nothing is running (exit 0).
-- `status <app|proxy>` (`statusCmd`; `showApp`/`showProxy`/`showHomelab` in
+- `status <app|proxy>` (`statusCmd`; `showApp`/`showProxy` in
   `internal/cli/show.go`) reads `hl.yml` and, only for an app whose `service` or `port`
   isn't pinned, the compose model (`docker compose config`, as `prepared` would; nothing is
   written or started). The env list comes from `config.EnvVars`: `AppEnv` with one entry per
   name, its source (`hl`, the shared `env`, the app's `env`), the value as written, and the
-  source it overrides. `--settings` (no app) lists the homelab folder and its source (`homeSource`),
-  the `proxy.*` entries of `config.Settings` that `hl.yml` sets, the shared env with the `TZ`
-  apps get (`config.HostTimeZone` when the shared env has none), the projects folders (and which
-  are missing), `ignore` with the built-in patterns, `strip_prefix`, and the apps.
+  source it overrides. (`--settings`, the homelab's own settings, was removed; `removedFlags`
+  in `cli.go` makes a removed flag say what replaced it and exit 2, as `hl backup --list`/`--tag` do.)
   `--compose` runs `docker compose config` on the prepared app (or the proxy's project) instead:
   the whole config as hl runs it. Only the key column is aligned (the source follows the value
   after two spaces, so one long path doesn't push every row; values hl works out itself, an
@@ -455,7 +453,7 @@ after any header comment) and the CLI prints a note; it runs before `add`/`remov
 There is no JSON Schema for hl.yml (removed 2026-10-27): `Check` walks the Go types, and
 nobody is meant to open the file.
 
-**Settings listing** (`config.Settings`, used by `hl status --settings` and `hl status proxy`): the
+**Settings listing** (`config.Settings`, used by `hl status proxy`): the
 homelab-wide fields of `Config` by reflection, the default taken by running `defaults()` on an
 empty config, the source `hl.yml` when the raw file sets it.
 
@@ -517,7 +515,8 @@ patterns, the folders init suggests, init's fallback port and network bind) are 
   homelab's address. The BACKUP column (`backupOf` in `backupage.go`, shared with `hl doctor`)
   reads the host folder of the app's `BACKUP_LOCATION` (`AppEnv`, else the app's `.env`; a
   relative one against the app folder) and takes the newest `<app>-[<tag>-]YYYYmmdd-HHMMSS.tar.gz`
-  whose tag isn't `pre-restore`, by the time in its name (else its mtime); nothing is started
+  (named after this app) whose tag isn't `pre-restore`, by the file's modification time (the time
+  in the name is the app's `TZ`); under a minute is `just now`; nothing is started
   and no compose file is read. An app counts as having the contract when a container of it has
   the `backup.contract` label (the inventory's `docker ps` reads it) or its folder has archives;
   others show `-`. Older than `defaults.BackupStaleAfter` (24h) gets a `!`. The "only on this

@@ -157,6 +157,10 @@ The contract: ` + defaults.BackupContractURL,
 			return backupApps(cmd.Context(), cfg, names, len(args) == 0)
 		},
 	}
+	removedFlags(c, map[string]removedFlag{
+		"list": {use: "hl restore <app>"},
+		"tag":  {hint: "a tagged backup is the app's own command, in its folder: docker compose run --rm " + defaults.BackupService + " " + defaults.BackupCommand + " create --tag <tag>"},
+	})
 	return c
 }
 
@@ -174,7 +178,7 @@ func backupApps(ctx context.Context, cfg *config.Config, names []string, all boo
 		ba, err := loadBackupApp(ctx, cfg, inv, n)
 		if err == nil && all && !inv.running(ba.Name) {
 			// Its data can't have changed since it stopped; a named app still gets backed up.
-			age, _ := backupAge(backupDir(cfg, n, cfg.Apps[n]), time.Now())
+			age, _ := backupAge(backupDir(cfg, n, cfg.Apps[n]), n, time.Now())
 			say("%s%s: not running, last backup %s%s", dim, n, age, reset)
 			stopped = append(stopped, n)
 			continue

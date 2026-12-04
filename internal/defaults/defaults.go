@@ -299,8 +299,6 @@ const (
 	// BackupStaleAfter: a newest backup older than this is flagged in `hl status` and
 	// `hl doctor` (fixed; there is no setting for it).
 	BackupStaleAfter = 24 * time.Hour
-	// BackupTimeLayout is the time in an archive's name (<app>-[<tag>-]YYYYmmdd-HHMMSS.tar.gz).
-	BackupTimeLayout = "20060102-150405"
 	// HealthPollInterval is how often `hl restore` asks Docker whether the services it started
 	// again are running and healthy (within WaitTimeout).
 	HealthPollInterval = time.Second

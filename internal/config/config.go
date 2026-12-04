@@ -523,7 +523,7 @@ func editApps(dir string, edit func(apps *yaml.Node) error) error {
 // Template is the start of the hl.yml `hl init` writes: only what every homelab needs. WriteNew
 // adds projects, strip_prefix and the proxy settings that differ from the defaults; every other
 // setting is in docs/reference.md, not here.
-const Template = `# hl homelab. hl commands change it (hl add, hl set, ...); hl status --settings shows them,
+const Template = `# hl homelab. hl commands change it (hl add, hl set, ...); hl status <app> shows the values,
 # docs/reference.md lists every setting. hl reads it on every command.
 
 version: 1

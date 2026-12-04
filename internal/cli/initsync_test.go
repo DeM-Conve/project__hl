@@ -833,7 +833,7 @@ func TestHlYmlSpacing(t *testing.T) {
 	}
 	file := filepath.Join(lab, config.FileName)
 	fresh := readFile(t, file)
-	if strings.Contains(fresh, "\n\n\n") || !strings.Contains(fresh, "shows them,\n# docs/reference.md lists every setting. hl reads it on every command.\n\nversion: 1\n\n#") {
+	if strings.Contains(fresh, "\n\n\n") || !strings.Contains(fresh, "shows the values,\n# docs/reference.md lists every setting. hl reads it on every command.\n\nversion: 1\n\n#") {
 		t.Errorf("new hl.yml's spacing:\n%s", fresh)
 	}
 	for i := 0; i < 3; i++ {
