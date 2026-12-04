@@ -69,7 +69,10 @@ here changes (a release, a pending item done, a question answered). Last reviewe
   synced folder. hl creates that folder (only the last one outside `data/`, and warns for an
   unmounted drive); `hl backup` with no app skips stopped apps. No copy step, no new command.
   Homelabs set up before this keep a per-app `BACKUP_LOCATION: ${HL_DATA}/backups`, which wins
-  over a homelab-wide value until removed (`hl set <app> env.BACKUP_LOCATION=`).
+  over a homelab-wide value until removed (`hl set <app> env.BACKUP_LOCATION=`); `hl set` of the
+  homelab-wide value, `hl status` and `hl doctor` name those apps (cycle 2). A homelab-wide value
+  makes folders only for apps with the contract or their own value (cycle 2: it used to make one,
+  or warn, for every app). `hl doctor` notes a folder outside `data/` on the same device.
 - **Backup age** (2026-12-04): `hl status` has a BACKUP column and a line when every app's
   backups are only on this disk; `hl doctor` warns about stale or missing backups and the same
   line. Fixed 24h threshold, no notifications. The age is the newest `<app>-*.tar.gz` file's

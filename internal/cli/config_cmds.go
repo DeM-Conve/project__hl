@@ -360,7 +360,33 @@ func editScope(ctx context.Context, scope string, changes []config.Change) error
 		}
 	}
 	say("apply it: %s", applyCommand(scope, changes))
+	if scope == config.HomelabScope {
+		overriddenBackupLocation(home, changes)
+	}
 	return nil
+}
+
+// overriddenBackupLocation names the apps whose own BACKUP_LOCATION wins over a homelab-wide
+// one just set, with the command that drops each.
+func overriddenBackupLocation(home string, changes []config.Change) {
+	for _, c := range changes {
+		if c.Key != "env."+defaults.BackupLocationVar || c.Unset {
+			continue
+		}
+		cfg, err := config.Load(home)
+		if err != nil {
+			return
+		}
+		apps := ownBackupLocation(cfg)
+		if len(apps) == 0 {
+			return
+		}
+		say("%snote:%s these apps set their own %s, which wins over this one; to use this one:", yellow, reset, defaults.BackupLocationVar)
+		for _, a := range apps {
+			say("  %s", unsetOwnBackupLocation(a))
+		}
+		return
+	}
 }
 
 // checkAppChanges refuses an app's path, compose or service change that can't work: the folder

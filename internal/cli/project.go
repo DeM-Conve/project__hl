@@ -129,7 +129,10 @@ func prepare(ctx context.Context, cfg *config.Config, name string) (*preparedApp
 			return nil, fmt.Errorf("%s: %w", name, err)
 		}
 	}
-	if _, err := contract(name, m); !errors.Is(err, errNoContract) || explicitEnv(cfg, a, defaults.BackupLocationVar) {
+	// An app without the contract gets a folder only when its own env asks for one: a shared
+	// BACKUP_LOCATION is every app's, and an app that doesn't back up shouldn't get a folder
+	// (or a warning about one).
+	if _, err := contract(name, m); !errors.Is(err, errNoContract) || ownsEnv(a, defaults.BackupLocationVar) {
 		ensureBackupDir(cfg, name, p.Env)
 	}
 	f := cfg.OverrideFile(name)
@@ -163,11 +166,10 @@ func envDataDirs(env []string, dataDir string) []string {
 	return dirs
 }
 
-// explicitEnv reports whether the shared env or the app's env sets key.
-func explicitEnv(cfg *config.Config, a *config.App, key string) bool {
-	_, shared := cfg.Env[key]
+// ownsEnv reports whether the app's own env in hl.yml sets key.
+func ownsEnv(a *config.App, key string) bool {
 	_, own := a.Env[key]
-	return shared || own
+	return own
 }
 
 // ensureBackupDir creates the app's BACKUP_LOCATION folder as the user, wherever it points (for

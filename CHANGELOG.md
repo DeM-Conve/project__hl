@@ -213,6 +213,13 @@ release differs from earlier builds of `main`.
   app's env: hl gives that value as a default (`hl default` in `hl status <app>`) when neither the
   shared env, the app's env nor its `.env` sets it. Apps added earlier keep their own line, which
   wins over a homelab-wide value; `hl set <app> env.BACKUP_LOCATION=` drops it.
+- A homelab-wide `BACKUP_LOCATION` makes backup folders only for apps with the backup contract
+  (or whose own env sets one); apps without it get no folder and no "drive not mounted" warning.
+- `hl set 'env.BACKUP_LOCATION=...'` lists the apps whose own `env.BACKUP_LOCATION` wins over
+  it, each with `hl set <app> env.BACKUP_LOCATION=`; the "only on this disk" line of `hl status`
+  and `hl doctor` names those apps instead of repeating the homelab-wide command.
+- `hl doctor` notes an app whose backup folder is outside `data/` but on the same disk (the same
+  device): fine only if that folder is synced off this machine. A note, not a warning.
 - `hl backup` with no app named skips apps that aren't running (`<app>: not running, last backup
   <age>`) instead of waiting for them and failing; a named app is backed up as before.
 

@@ -436,3 +436,42 @@ func TestBackupLocationElsewhereMakesNoLocalFolder(t *testing.T) {
 		t.Errorf("made data/notes/backups, though BACKUP_LOCATION points elsewhere")
 	}
 }
+
+// A homelab-wide BACKUP_LOCATION is for the apps with the contract: an app without it gets no
+// folder and no warning. An app's own value wins, and hl set and hl status name it.
+func TestSharedBackupLocation(t *testing.T) {
+	f, lab := backupLab(t,
+		ctr("hl-notes", "web", "running", "Up 1 minute (healthy)", ""),
+		ctr("hl-notes", "backup", "running", "Up 1 minute", "")+"\t1")
+	drive := filepath.Join(f.home, "drive")
+	if err := os.Mkdir(drive, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	f.must("set", "notes", "env.BACKUP_LOCATION=${HL_DATA}/backups")
+	r := f.must("set", "env.BACKUP_LOCATION="+drive+"/${HL_APP}")
+	contains(t, "set", r.out, "note: these apps set their own BACKUP_LOCATION, which wins over this one", "  hl set notes env.BACKUP_LOCATION=\n")
+	r = f.must("status")
+	contains(t, "status", r.out, "backups are only on this disk: notes sets its own BACKUP_LOCATION, which wins over the homelab's: hl set notes env.BACKUP_LOCATION=")
+	lacks(t, "status", r.out, "hl set 'env.BACKUP_LOCATION=<folder>/${HL_APP}'")
+	contains(t, "doctor", f.must("doctor").out, "hl set notes env.BACKUP_LOCATION=")
+
+	r = f.must("up")
+	if _, err := os.Stat(filepath.Join(drive, "static")); err == nil {
+		t.Errorf("made a backup folder for static, which has no backup contract")
+	}
+	if _, err := os.Stat(filepath.Join(lab, "data", "notes", "backups")); err != nil {
+		t.Errorf("notes' own folder wasn't made: %v", err)
+	}
+	r = f.must("set", "notes", "env.BACKUP_LOCATION=")
+	lacks(t, "set", r.out, "note:")
+	f.must("up")
+	if _, err := os.Stat(filepath.Join(drive, "notes")); err != nil {
+		t.Errorf("notes' folder on the drive wasn't made: %v", err)
+	}
+
+	// A drive that isn't there: a warning for notes only.
+	f.must("set", "env.BACKUP_LOCATION="+filepath.Join(f.home, "unmounted")+"/${HL_APP}")
+	r = f.must("up")
+	contains(t, "up", r.errOut, "backup folder "+filepath.Join(f.home, "unmounted", "notes"))
+	lacks(t, "up", r.errOut, filepath.Join(f.home, "unmounted", "static"))
+}

@@ -48,7 +48,8 @@ and `golang.org/x/term` (is stdin a terminal).
    `<homelab>/.hl/<app>/override.yml` with `gen.Override`, create the `data/<app>/<volume>` folders
    and every folder inside `data/<app>/` an env value points at (`envDataDirs`; left to Docker, a
    missing bind-mount source is created owned by root). `BACKUP_LOCATION` (for an app with the
-   backup contract, or one whose env sets it) is `ensureBackupDir`'s: inside the homelab's `data/`
+   backup contract, or one whose own env in hl.yml sets it - not for a homelab-wide value alone,
+   `ownsEnv`) is `ensureBackupDir`'s: inside the homelab's `data/`
    the whole path, anywhere else only the last folder and only when its parent exists; when that
    fails (a drive that isn't mounted) it warns and carries on. Then append the override as the
    last `--file`.
@@ -520,8 +521,10 @@ patterns, the folders init suggests, init's fallback port and network bind) are 
   and no compose file is read. An app counts as having the contract when a container of it has
   the `backup.contract` label (the inventory's `docker ps` reads it) or its folder has archives;
   others show `-`. Older than `defaults.BackupStaleAfter` (24h) gets a `!`. The "only on this
-  disk" line is a path-prefix check against the homelab's `data/`, not a device check (a synced
-  folder on the same disk is a fine destination).
+  disk" line is a path-prefix check against the homelab's `data/`; its hint (`localHint`) names the
+  apps whose own env `BACKUP_LOCATION` wins over a homelab-wide one. `hl doctor` adds a note (not a
+  warning) for a folder outside `data/` on the same device (`fsutil.SameDevice`): a synced folder
+  there is fine, a plain one isn't.
 - **`hl init`** sets up the folder given, else the one `config.Home` finds (so a second run adds
   new apps to it), else `~/homelab` (`defaults.HomelabDir`) - never the current folder by itself
   (`initDir`). It records the default (`config.SetDefaultHome`) only when none is recorded or

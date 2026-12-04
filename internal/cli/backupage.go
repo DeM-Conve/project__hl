@@ -144,3 +144,35 @@ func onlyLocal(bs []appBackup) bool {
 
 // offMachineHint is how to move every app's backups off this machine.
 const offMachineHint = "hl set 'env." + defaults.BackupLocationVar + "=<folder>/${" + defaults.AppVar + "}'"
+
+// ownBackupLocation are the apps whose own env sets BACKUP_LOCATION: it wins over the homelab's.
+func ownBackupLocation(cfg *config.Config) []string {
+	var out []string
+	for _, n := range cfg.Names() {
+		if ownsEnv(cfg.Apps[n], defaults.BackupLocationVar) {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
+// unsetOwnBackupLocation is the command that makes an app use the homelab's BACKUP_LOCATION.
+func unsetOwnBackupLocation(app string) string {
+	return "hl set " + app + " env." + defaults.BackupLocationVar + "="
+}
+
+// localHint is how to get the backups off this disk: the homelab-wide setting, or, when that
+// is set already, dropping the apps' own values that win over it.
+func localHint(cfg *config.Config) string {
+	if _, shared := cfg.Env[defaults.BackupLocationVar]; shared {
+		if apps := ownBackupLocation(cfg); len(apps) > 0 {
+			cmds := make([]string, len(apps))
+			for i, a := range apps {
+				cmds[i] = unsetOwnBackupLocation(a)
+			}
+			return fmt.Sprintf("%s %s its own %s, which wins over the homelab's: %s", strings.Join(apps, ", "),
+				map[bool]string{true: "sets", false: "set"}[len(apps) == 1], defaults.BackupLocationVar, strings.Join(cmds, "; "))
+		}
+	}
+	return offMachineHint
+}

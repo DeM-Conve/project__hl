@@ -108,7 +108,10 @@ func TestStatusShowsBackups(t *testing.T) {
 	if !lineHas(r.out, "notes", "2h ago") {
 		t.Errorf("BACKUP column after set:\n%s", r.out)
 	}
-	lacks(t, "doctor", f.must("doctor").out, "only on this disk", "notes: newest backup is")
+	r = f.must("doctor")
+	lacks(t, "doctor", r.out, "only on this disk", "notes: newest backup is")
+	// The drive here is a folder on the same disk as data/: a note, not a warning.
+	contains(t, "doctor", r.out, "- notes backups are on the same disk as your data - fine only if ~/drive/notes is synced off this machine", "all good")
 }
 
 // A relative BACKUP_LOCATION (the app's own .env, as compose's ./backups default) is the app

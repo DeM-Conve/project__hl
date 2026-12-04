@@ -151,7 +151,7 @@ func printStatus(ctx context.Context, cfg *config.Config) error {
 		return err
 	}
 	if onlyLocal(backups) {
-		say("%sbackups are only on this disk: %s%s", yellow, offMachineHint, reset)
+		say("%sbackups are only on this disk: %s%s", yellow, localHint(cfg), reset)
 	}
 	return nil
 }

@@ -116,7 +116,7 @@ Twelve commands. Those that take `[app...]` act on every app when none is named;
 | `hl set [app\|proxy] key=value...` | Change settings; `key=` with no value removes one: see [Changing settings](#changing-settings). |
 | `hl backup [app...]` | Back up the apps that follow the [backup contract](docs/backup-contract.md) (a `backup` service labelled `backup.contract: "1"`) with their own `backup create`; with no app, every running app that has it (the others are listed as skipped, a stopped one with the age of its newest backup). |
 | `hl restore <app> [backup\|latest]` | With no backup: list the app's backups, newest first. With one, restore an app that follows the contract (`latest`: the newest backup that isn't a `pre-restore` safety backup): verify the archive, ask (`--yes` doesn't; without a terminal `--yes` is required), stop the services its `backup.stop` label names (the database keeps running), restore (the app takes a pre-restore safety backup and rolls back on failure), start them again and wait until they're healthy. The app must be running. Exits 3 when the archive fails verification (nothing changed), 4 when the restore was rolled back. |
-| `hl doctor` | Check Docker, compose, the settings, the proxy and every app; warns about an old Traefik or hl, a running proxy started before hl.yml's last change, an app whose newest backup is over a day old (or missing), and backups kept only on this disk. Starts with hl's version (`hl --version` prints only that). |
+| `hl doctor` | Check Docker, compose, the settings, the proxy and every app; warns about an old Traefik or hl, a running proxy started before hl.yml's last change, an app whose newest backup is over a day old (or missing), and backups kept only on this disk; notes a backup folder outside `data/` that is on the same disk. Starts with hl's version (`hl --version` prints only that). |
 
 `hl completion <shell>` and `hl help <command>` work too; they aren't listed. A command hl had
 before (`rebuild`, `restart`, `show`, `unset`, `sync`, `version`, `open`) says what replaced it.
@@ -182,7 +182,8 @@ when you're sure.
 reads all of it from the app's compose labels. To keep backups when the machine is lost, point
 `BACKUP_LOCATION` at an external drive or a synced folder, once for every app:
 `hl set 'env.BACKUP_LOCATION=<folder>/${HL_APP}'` (single quotes; on a new machine the same
-line, `hl up`, then `hl restore <app> latest`). For everything else, stop the apps (`hl down`),
+line, `hl up`, then `hl restore <app> latest`). It names any app whose own
+`env.BACKUP_LOCATION` wins over it, with the command that drops that one. For everything else, stop the apps (`hl down`),
 copy the homelab folder with ownership kept (`sudo rsync -a`), `hl up`. Guide:
 [back up the homelab](docs/guides/backup.md).
 
