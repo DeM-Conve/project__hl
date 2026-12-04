@@ -88,7 +88,11 @@ lists those apps with that command, and so do `hl status` and `hl doctor` while 
 stay on this disk.
 
 **On a new machine:** install hl, set up the homelab (`hl init`), run the same `hl set` line,
-then `hl up` and `hl restore <app> latest` for each app. The archives are plain `tar.gz` files
+then `hl up` and `hl restore <app> latest` for each app, right away: until then the fresh, empty
+app has no user data, so its scheduled backups skip themselves, but a manual `hl backup` would
+make an empty archive the newest one. hl guards that case too: when `latest` has `user_rows=0`
+(the archive's manifest) and an older archive has data, `hl restore <app> latest` refuses
+(exit 2) and names the newest one with data, to restore by name. The archives are plain `tar.gz` files
 (`backup-info.txt` and the database dump, `db.sql`, or the SQLite file, such as `user.db`), so
 you can still open them by hand if you ever need to, without hl.
 

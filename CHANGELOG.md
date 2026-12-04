@@ -213,6 +213,10 @@ release differs from earlier builds of `main`.
   app's env: hl gives that value as a default (`hl default` in `hl status <app>`) when neither the
   shared env, the app's env nor its `.env` sets it. Apps added earlier keep their own line, which
   wins over a homelab-wide value; `hl set <app> env.BACKUP_LOCATION=` drops it.
+- `hl restore <app> latest` refuses (exit 2) when `latest` has no user data (`user_rows=0` in
+  its manifest, which hl reads from the archive on the host) and an older backup has data:
+  `latest (<name>) has no user data; the newest backup with data is <name2> - restore it by
+  name`. An archive without `user_rows` counts as having data; one hl can't read is skipped.
 - An unmounted backup drive no longer ends up as a root-owned folder on this disk: hl's override
   mounts an app's backup folder with `create_host_path: false`, so the backup container doesn't
   start until the drive is back. An existing backup folder that isn't a folder, isn't yours (a

@@ -292,6 +292,11 @@ const (
 	BackupCommand = "backup"
 	// BackupLatest stands for the newest archive in `hl restore <app> latest`.
 	BackupLatest = "latest"
+	// BackupManifest is the manifest inside an archive, and BackupUserRowsKey its count of the
+	// app's user-data rows (contract §3): `hl restore <app> latest` refuses an empty latest when
+	// an older archive has data.
+	BackupManifest    = "backup-info.txt"
+	BackupUserRowsKey = "user_rows"
 	// BackupReservedTag is the safety backup's own tag.
 	BackupReservedTag = "pre-restore"
 	// Exit codes of the backup command: the archive failed verification (nothing changed), and

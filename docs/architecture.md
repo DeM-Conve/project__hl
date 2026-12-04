@@ -329,7 +329,10 @@ warns. Kept apps are never re-mapped.
   (before any docker call), needs a `backup.stop` label and a running app (the database must be
   up), resolves `latest` to the first line of `backup list` whose tag isn't `pre-restore` (going back
   to a safety backup is a choice made by name) so the name it verifies, shows and restores is the
-  same, then: `verify` (exit 3: nothing changed), the question, `compose stop <backup.stop>`,
+  same; reads `user_rows` from that archive's `backup-info.txt` on the host (`manifest.go`:
+  `archiveRows` opens the tar.gz in the app's backup folder and looks at its first few entries)
+  and refuses with exit 2 when it is 0 and an older non-safety archive has data (`emptyLatest`;
+  no `user_rows` counts as data, an archive it can't read is skipped), then: `verify` (exit 3: nothing changed), the question, `compose stop <backup.stop>`,
   `restore` (exit 4: rolled back), `compose start <backup.stop>` whatever the
   restore did, and `waitHealthy`, which polls the inventory every `defaults.HealthPollInterval`
   up to `waitTimeout` until those services run and are healthy (or have no healthcheck); an

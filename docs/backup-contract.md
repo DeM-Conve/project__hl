@@ -88,7 +88,7 @@ the image is **`backup`**.
     (its accounts table, or whatever holds what its users made). An archive without the key counts as
     **unknown** and is treated as having data. Tools use it to tell an empty archive from a real one:
     the scheduler skips empty runs (§2), retention keeps the newest one with data (§4), and a restore
-    of `latest` warns or refuses when `latest` is empty but an older archive isn't (§5).
+    of `latest` refuses when `latest` is empty but an older archive isn't (§5).
   - Payload: Postgres apps `db.sql` (plain `pg_dump --no-owner --no-privileges`); SQLite apps the
     snapshot file(s) by their own names (e.g. `user.db`, taken with `VACUUM INTO`).
 - Not in a backup: `.env` and other secrets. An app whose data is encrypted with a key from `.env`

@@ -354,7 +354,7 @@ and not settings (some have a command-line flag):
 | `<config dir>/hl/home` | where `hl init` records the default homelab (`~/.config` on Linux, `~/Library/Application Support` on macOS) |
 | `bash`, else `sh` | the shell `hl shell` runs |
 | `backup` service, labels `backup.contract` (`1`) and `backup.stop` | how `hl backup` and `hl restore` find an app's [backup contract](backup-contract.md) and the services a restore stops |
-| `latest`, `pre-restore` | `hl restore <app> latest` takes the newest backup whose tag isn't `pre-restore` (a safety backup is restored only by name) |
+| `latest`, `pre-restore` | `hl restore <app> latest` takes the newest backup whose tag isn't `pre-restore` (a safety backup is restored only by name); it refuses (exit 2) when that one's `backup-info.txt` says `user_rows=0` and an older one has data (`user_rows` above 0, or no `user_rows`) |
 | every `1s`, up to `2m` | how often `hl restore` checks that the services it started again are running and healthy, and how long it waits |
 | GitHub releases API, `3s` | what `hl doctor` asks for the latest release, and how long it waits |
 
