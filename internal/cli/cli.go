@@ -253,6 +253,8 @@ func dockerHint(msg string) string {
 		return "a container with that name already exists (from another project or homelab) - remove it with `docker rm -f <name>`, or give this homelab a name of its own (" + nameHowTo + ")"
 	case strings.Contains(m, "pull access denied"), strings.Contains(m, "manifest unknown"), strings.Contains(m, "not found: manifest"):
 		return "an image couldn't be pulled - check the image name and tag, and `docker login` if it is private"
+	case strings.Contains(m, "bind source path does not exist"):
+		return "a folder the app mounts is missing - for its backup folder: mount the drive it is on, or point " + defaults.BackupLocationVar + " elsewhere (`hl status <app>` shows it)"
 	case strings.Contains(m, "no space left on device"):
 		return "the disk is full - free space (`docker system prune` removes unused images)"
 	}

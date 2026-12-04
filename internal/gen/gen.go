@@ -39,29 +39,46 @@ func Override(a App, m *compose.Model) (string, []string, error) {
 	var b strings.Builder
 	b.WriteString(header)
 
+	// services: the routed one, and the backup service's /backups mount.
+	var svcs strings.Builder
+	backup := backupMount(m)
 	if a.Routing != config.RoutingNone {
 		svc, ok := m.Services[a.Service]
 		if !ok {
 			return "", nil, fmt.Errorf("%s: no service %q in its compose files", a.Name, a.Service)
 		}
 		id := config.ID(a.Name)
-		fmt.Fprintf(&b, "services:\n  %s:\n", a.Service)
+		fmt.Fprintf(&svcs, "  %s:\n", a.Service)
 		// Reached through the proxy only, so no host port of its own.
-		b.WriteString("    ports: !reset []\n")
-		b.WriteString("    networks:\n")
+		svcs.WriteString("    ports: !reset []\n")
+		svcs.WriteString("    networks:\n")
 		nets := sortedKeys(svc.Networks)
 		if len(nets) == 0 {
 			nets = []string{"default"}
 		}
 		// Listed again so adding the proxy network keeps the ones it already has.
 		for _, n := range nets {
-			fmt.Fprintf(&b, "      %s: {}\n", n)
+			fmt.Fprintf(&svcs, "      %s: {}\n", n)
 		}
-		fmt.Fprintf(&b, "      %s: {}\n", proxyNet)
-		b.WriteString("    labels:\n")
+		fmt.Fprintf(&svcs, "      %s: {}\n", proxyNet)
+		svcs.WriteString("    labels:\n")
 		for _, l := range labels(id, a) {
-			fmt.Fprintf(&b, "      %s: %s\n", l[0], quote(l[1]))
+			fmt.Fprintf(&svcs, "      %s: %s\n", l[0], quote(l[1]))
 		}
+		if a.Service == defaults.BackupService && backup != nil {
+			writeBackupMount(&svcs, backup)
+			backup = nil
+		}
+	}
+	if backup != nil {
+		fmt.Fprintf(&svcs, "  %s:\n", defaults.BackupService)
+		writeBackupMount(&svcs, backup)
+	}
+	if svcs.Len() > 0 {
+		b.WriteString("services:\n")
+		b.WriteString(svcs.String())
+	}
+	if a.Routing != config.RoutingNone {
 		fmt.Fprintf(&b, "networks:\n  %s:\n    name: %s\n    external: true\n", proxyNet, quote(a.Network))
 	}
 
@@ -82,6 +99,37 @@ func Override(a App, m *compose.Model) (string, []string, error) {
 		b.WriteString(vols.String())
 	}
 	return b.String(), dirs, nil
+}
+
+// backupMount is the bind mount at defaults.BackupMount of an app's backup-contract service, or
+// nil when it has none.
+func backupMount(m *compose.Model) *compose.Mount {
+	svc, ok := m.Services[defaults.BackupService]
+	if !ok {
+		return nil
+	}
+	if _, ok := svc.Labels[defaults.BackupContractLabel]; !ok {
+		return nil
+	}
+	for i, v := range svc.Volumes {
+		if v.Type == "bind" && v.Target == defaults.BackupMount && v.Source != "" {
+			return &svc.Volumes[i]
+		}
+	}
+	return nil
+}
+
+// writeBackupMount declares the backup folder's bind mount again (compose merges a service's
+// volumes by target), with create_host_path: false: when the folder is missing, because the
+// drive it is on isn't mounted, the container doesn't start, instead of Docker creating the
+// folder on this machine's disk, owned by root.
+func writeBackupMount(b *strings.Builder, v *compose.Mount) {
+	b.WriteString("    volumes:\n")
+	fmt.Fprintf(b, "      - type: bind\n        source: %s\n        target: %s\n", quote(v.Source), quote(v.Target))
+	if v.ReadOnly {
+		b.WriteString("        read_only: true\n")
+	}
+	b.WriteString("        bind:\n          create_host_path: false\n")
 }
 
 func labels(id string, a App) [][2]string {

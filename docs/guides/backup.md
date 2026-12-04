@@ -67,7 +67,13 @@ hl up
 The single quotes keep `${HL_APP}` from your shell; hl puts each app's name there, so every app
 gets its own folder (hl refuses a shared value without it). Create the top folder
 (`hl-backups` here) on the drive once; hl creates each app's folder in it as you, and when the
-drive isn't mounted it warns instead of creating them on this machine's disk. A synced folder
+drive isn't mounted it warns instead of creating them on this machine's disk. Docker won't create
+it either: hl tells compose not to (`create_host_path: false`), so the app's backup container
+doesn't start until the drive is back (`hl up` fails with `bind source path does not exist`; mount
+the drive and run `hl up` again). A folder Docker made earlier, while the drive was missing, is
+owned by root and hides the drive: `hl up` warns, `hl status` shows the app's backups as
+`failing !`, and `hl doctor` fails it. Remove that folder (`sudo rmdir <folder>`, it is empty),
+mount the drive and `hl up`. A synced folder
 keeps a copy on this machine as well; a drive only has the one. `hl status` shows how old each
 app's newest backup is and says so when they are all still on this disk. Apps without the
 backup contract get no folder there.

@@ -213,6 +213,14 @@ release differs from earlier builds of `main`.
   app's env: hl gives that value as a default (`hl default` in `hl status <app>`) when neither the
   shared env, the app's env nor its `.env` sets it. Apps added earlier keep their own line, which
   wins over a homelab-wide value; `hl set <app> env.BACKUP_LOCATION=` drops it.
+- An unmounted backup drive no longer ends up as a root-owned folder on this disk: hl's override
+  mounts an app's backup folder with `create_host_path: false`, so the backup container doesn't
+  start until the drive is back. An existing backup folder that isn't a folder, isn't yours (a
+  root-owned one: "Docker made it while the drive was missing; remove it and mount the drive")
+  or isn't writable gets a warning from `hl up`, `failing !` in `hl status` and a failure in
+  `hl doctor`.
+- `hl doctor` fails an app whose backup service is restarting or unhealthy, and points at
+  `hl logs <app> backup`.
 - A homelab-wide `BACKUP_LOCATION` makes backup folders only for apps with the backup contract
   (or whose own env sets one); apps without it get no folder and no "drive not mounted" warning.
 - `hl set 'env.BACKUP_LOCATION=...'` lists the apps whose own `env.BACKUP_LOCATION` wins over

@@ -284,6 +284,10 @@ const (
 	BackupContractVersion = "1"
 	// BackupStopLabel lists the services (comma-separated) a restore stops and starts again.
 	BackupStopLabel = "backup.stop"
+	// BackupMount is where the backup service has BACKUP_LOCATION mounted. hl's override
+	// declares that bind mount again with create_host_path: false, so a missing folder (a drive
+	// that isn't mounted) stops the container instead of Docker making it, owned by root.
+	BackupMount = "/backups"
 	// BackupCommand is the executable inside the backup image.
 	BackupCommand = "backup"
 	// BackupLatest stands for the newest archive in `hl restore <app> latest`.

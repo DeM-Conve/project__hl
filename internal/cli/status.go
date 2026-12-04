@@ -150,6 +150,11 @@ func printStatus(ctx context.Context, cfg *config.Config) error {
 	if err := w.Flush(); err != nil {
 		return err
 	}
+	for i, n := range cfg.Names() {
+		if p := backups[i].problem; p != "" {
+			say("%s%s: %s%s", yellow, n, p, reset)
+		}
+	}
 	if onlyLocal(backups) {
 		say("%sbackups are only on this disk: %s%s", yellow, localHint(cfg), reset)
 	}

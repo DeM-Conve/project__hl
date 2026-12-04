@@ -85,3 +85,36 @@ func TestProxy(t *testing.T) {
 		t.Errorf("IPv6 bind needs brackets:\n%s", out)
 	}
 }
+
+// The backup service's /backups bind mount is declared again with create_host_path: false, so a
+// missing folder (an unmounted drive) stops the container instead of Docker making it as root.
+func TestOverrideBackupMount(t *testing.T) {
+	backup := compose.Service{
+		Labels:  map[string]string{"backup.contract": "1"},
+		Volumes: []compose.Mount{{Type: "volume", Source: "x", Target: "/x"}, {Type: "bind", Source: "/media/drive/it's/notes", Target: "/backups"}},
+	}
+	m := &compose.Model{Services: map[string]compose.Service{"web": {Ports: []compose.Port{{Target: 80}}}, "backup": backup}}
+	for _, routing := range []string{config.RoutingPath, config.RoutingNone} {
+		out, _, err := Override(App{Name: "notes", Routing: routing, Prefix: "/notes", Service: "web", Port: 80, Network: "hl-proxy", DataDir: "/d"}, m)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := "  backup:\n    volumes:\n      - type: bind\n        source: '/media/drive/it''s/notes'\n        target: '/backups'\n" +
+			"        bind:\n          create_host_path: false\n"
+		if !strings.Contains(out, want) || strings.Count(out, "services:") != 1 {
+			t.Errorf("%s: override:\n%s", routing, out)
+		}
+	}
+
+	// Without the contract label, or without a bind mount at /backups: left alone.
+	for _, svc := range []compose.Service{
+		{Volumes: backup.Volumes},
+		{Labels: backup.Labels, Volumes: backup.Volumes[:1]},
+	} {
+		m.Services["backup"] = svc
+		out, _, _ := Override(App{Name: "notes", Routing: config.RoutingNone}, m)
+		if strings.Contains(out, "create_host_path") || strings.Contains(out, "services:") {
+			t.Errorf("override:\n%s", out)
+		}
+	}
+}

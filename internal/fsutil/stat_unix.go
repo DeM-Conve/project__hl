@@ -34,3 +34,6 @@ func SameDevice(a, b string) (same, ok bool) {
 	}
 	return sa.Dev == sb.Dev, true
 }
+
+// Writable reports whether this process may create files in dir (a read-only mount isn't).
+func Writable(dir string) bool { return syscall.Access(dir, 2 /* W_OK */) == nil }

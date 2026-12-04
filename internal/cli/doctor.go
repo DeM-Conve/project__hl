@@ -167,15 +167,22 @@ func doctor(ctx context.Context) error {
 	return c.result()
 }
 
-// doctorBackups warns about stale backups and backups kept only on this disk, as hl status
-// shows them.
+// doctorBackups fails apps whose backups can't work (a bad folder, a backup service that
+// restarts or is unhealthy) and warns about stale backups and backups kept only on this disk,
+// as hl status shows them.
 func doctorBackups(c *checks, cfg *config.Config, inv *inventory) {
 	now := time.Now()
 	var bs []appBackup
 	for _, n := range cfg.Names() {
 		b := backupOf(cfg, inv, n, cfg.Apps[n], now)
 		bs = append(bs, b)
+		svc := backupServiceTrouble(inv, cfg.ProjectName(n))
 		switch {
+		case b.problem != "":
+			c.fail(fmt.Sprintf("app %s: %s", n, b.problem), "then: hl up "+n)
+		case svc != "":
+			c.fail(fmt.Sprintf("app %s: its %s service is %s, so it takes no backups", n, defaults.BackupService, svc),
+				"see why: hl logs "+n+" "+defaults.BackupService)
 		case !b.known:
 		case b.age == "none":
 			c.warn(fmt.Sprintf("app %s has no backups yet (in %s)", n, tilde(b.dir)), "make one: hl backup "+n)
@@ -196,6 +203,23 @@ func doctorBackups(c *checks, cfg *config.Config, inv *inventory) {
 		c.warn("backups are only on this disk ("+defaults.DataDir+"/<app>/backups): losing the machine loses them",
 			"keep them on a drive or a synced folder: "+localHint(cfg))
 	}
+}
+
+// backupServiceTrouble is "restarting" or "unhealthy" when a container of the project's backup
+// service (the one with the contract label) is, else "".
+func backupServiceTrouble(inv *inventory, project string) string {
+	for _, ct := range inv.of(project) {
+		if ct.contract == "" || ct.service != defaults.BackupService {
+			continue
+		}
+		switch {
+		case ct.state == "restarting":
+			return "restarting"
+		case health(ct) == "unhealthy":
+			return "unhealthy"
+		}
+	}
+	return ""
 }
 
 // latestReleaseURL is where checkLatest asks for the latest release; tests replace it.

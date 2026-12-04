@@ -73,6 +73,10 @@ here changes (a release, a pending item done, a question answered). Last reviewe
   homelab-wide value, `hl status` and `hl doctor` name those apps (cycle 2). A homelab-wide value
   makes folders only for apps with the contract or their own value (cycle 2: it used to make one,
   or warn, for every app). `hl doctor` notes a folder outside `data/` on the same device.
+  Cycle 2 also: the override mounts `/backups` with `create_host_path: false` (an unmounted drive
+  stops the backup container instead of a root-owned folder appearing), a backup folder that
+  isn't a writable folder of the user's is reported (`hl up` warns, `hl status` `failing !`,
+  `hl doctor` fails), and `hl doctor` fails a restarting or unhealthy backup service.
 - **Backup age** (2026-12-04): `hl status` has a BACKUP column and a line when every app's
   backups are only on this disk; `hl doctor` warns about stale or missing backups and the same
   line. Fixed 24h threshold, no notifications. The age is the newest `<app>-*.tar.gz` file's

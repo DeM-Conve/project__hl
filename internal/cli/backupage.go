@@ -108,6 +108,8 @@ type appBackup struct {
 	// local: its BACKUP_LOCATION is inside the homelab's data folder, on this machine's disk.
 	local bool
 	dir   string
+	// problem is what is wrong with the folder (backupFolderProblem): backups fail.
+	problem string
 }
 
 // backupOf reads an app's backup folder; inv may be nil (Docker unreachable). No container is
@@ -121,6 +123,9 @@ func backupOf(cfg *config.Config, inv *inventory, name string, a *config.App, no
 	}
 	b.known = true
 	b.age, b.stale = backupAge(dir, name, now)
+	if b.problem = backupFolderProblem(dir); b.problem != "" {
+		b.age, b.stale = "failing !", true
+	}
 	root := cfg.DataRoot()
 	b.local = dir == root || strings.HasPrefix(dir, root+string(filepath.Separator))
 	return b
