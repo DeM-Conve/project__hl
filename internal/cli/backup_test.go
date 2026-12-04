@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // Made-up apps: notes follows the backup contract (a web service, a database and a backup
@@ -331,4 +332,100 @@ func TestRestoreWithoutSafetyBackup(t *testing.T) {
 	r := f.must("restore", "notes", older, "--yes")
 	contains(t, "restore without data", r.out, "restored notes from "+older, "no safety backup: there was no data before")
 	lacks(t, "restore without data", r.out, "the data from before is in")
+}
+
+// BACKUP_LOCATION: hl's default puts archives in data/<app>/backups; a homelab-wide value (with
+// ${HL_APP}) wins over it, and an app's own value wins over that. hl creates the folder as the
+// user wherever it points, but outside data/ only the last folder, under one that exists.
+func TestBackupLocation(t *testing.T) {
+	f, lab := backupLab(t)
+	f.on(rule{Match: []string{runBackupArgs + " create"}, Stdout: newest + "\n"})
+	location := func() string {
+		t.Helper()
+		cs := f.find(runBackupArgs + " create")
+		if len(cs) == 0 {
+			t.Fatalf("no backup create: %v", f.calls())
+		}
+		return cs[len(cs)-1].Env["BACKUP_LOCATION"]
+	}
+	isDir := func(d string) bool { st, err := os.Stat(d); return err == nil && st.IsDir() }
+
+	f.must("backup", "notes")
+	if got, want := location(), filepath.Join(lab, "data", "notes", "backups"); got != want || !isDir(want) {
+		t.Errorf("default: BACKUP_LOCATION = %q (folder made: %v), want %q", got, isDir(want), want)
+	}
+	if strings.Contains(f.read(filepath.Join(lab, "hl.yml")), "BACKUP_LOCATION") {
+		t.Errorf("the default was written to hl.yml")
+	}
+	if r := f.must("show", "notes"); !strings.Contains(r.out, "BACKUP_LOCATION="+filepath.Join(lab, "data", "notes", "backups")+"  hl default: ${HL_DATA}/backups") {
+		t.Errorf("show doesn't say where the default comes from:\n%s", r.out)
+	}
+
+	// Homelab-wide, on a "drive" that is there: hl makes <drive>/notes.
+	drive := filepath.Join(f.home, "drive")
+	if err := os.Mkdir(drive, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	f.must("set", "env.BACKUP_LOCATION="+drive+"/${HL_APP}")
+	r := f.must("backup", "notes")
+	if got := location(); got != filepath.Join(drive, "notes") || !isDir(got) {
+		t.Errorf("homelab-wide: BACKUP_LOCATION = %q (folder made: %v)", got, isDir(got))
+	}
+	lacks(t, "backup", r.errOut, "warning")
+
+	// The app's own value wins over the homelab's.
+	own := filepath.Join(drive, "own")
+	f.must("set", "notes", "env.BACKUP_LOCATION="+own)
+	f.must("backup", "notes")
+	if got := location(); got != own || !isDir(own) {
+		t.Errorf("app env: BACKUP_LOCATION = %q, want %q", got, own)
+	}
+	f.must("unset", "notes", "env.BACKUP_LOCATION")
+
+	// A drive that isn't mounted: a warning, and no folder made on this disk.
+	gone := filepath.Join(f.home, "unmounted")
+	f.must("set", "env.BACKUP_LOCATION="+gone+"/${HL_APP}")
+	r = f.hl("backup", "notes")
+	contains(t, "unmounted", r.errOut, "warning: backup folder "+filepath.Join(gone, "notes")+" can't be created (drive not mounted?); backups for notes will fail")
+	if isDir(gone) {
+		t.Errorf("made the folder of a drive that isn't there")
+	}
+
+	// A shared value without ${HL_APP} would put every app in one folder: refused.
+	before := f.read(filepath.Join(lab, "hl.yml"))
+	r = f.hl("set", "env.BACKUP_LOCATION="+drive)
+	if r.code != 2 {
+		t.Fatalf("want a usage error: %s", r)
+	}
+	contains(t, "no ${HL_APP}", r.errOut, "must contain ${HL_APP}", "hl set 'env.BACKUP_LOCATION=<folder>/${HL_APP}'")
+	if f.read(filepath.Join(lab, "hl.yml")) != before {
+		t.Errorf("hl.yml changed")
+	}
+	// An app's own value is only that app's.
+	f.must("set", "notes", "env.BACKUP_LOCATION="+drive+"/mine")
+}
+
+// hl backup with no app passes over a stopped app (its data hasn't changed) and says how old its
+// newest backup is; named, it is backed up as before.
+func TestBackupSkipsStoppedApps(t *testing.T) {
+	f, lab := backupLab(t, ctr("hl-notes", "web", "exited", "Exited (0) 1 hour ago", ""))
+	f.on(rule{Match: []string{runBackupArgs + " create"}, Stdout: newest + "\n"})
+	r := f.must("backup")
+	contains(t, "stopped", r.out, "notes: not running, last backup none")
+	if cs := f.find(runBackupArgs + " create"); len(cs) > 0 {
+		t.Errorf("backed up a stopped app: %v", cs)
+	}
+
+	dir := filepath.Join(lab, "data", "notes", "backups")
+	stamp := time.Now().Add(-3 * time.Hour).Format("20060102-150405")
+	if err := os.WriteFile(filepath.Join(dir, "notes-"+stamp+".tar.gz"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r = f.must("backup")
+	contains(t, "stopped", r.out, "notes: not running, last backup 3h ago")
+
+	f.must("backup", "notes")
+	if cs := f.find(runBackupArgs + " create"); len(cs) != 1 {
+		t.Errorf("a named app wasn't backed up: %v", cs)
+	}
 }

@@ -135,7 +135,11 @@ func backupCmd() *cobra.Command {
 		Long: `Back up apps that follow the backup contract: their compose file has a
 "backup" service labelled backup.contract=1, which hl runs as the app's own
 "backup create". With no app, every app that has one; the others are listed
-as skipped. hl stops nothing: the app's backup is consistent while it runs.
+as skipped, and so are apps that aren't running (their data hasn't changed;
+name one to back it up anyway, which needs it running). hl stops nothing: the
+app's backup is consistent while it runs. Archives go to the app's
+BACKUP_LOCATION; point it off this machine with
+hl set 'env.BACKUP_LOCATION=<folder>/${HL_APP}'.
 
   hl backup                   back up every app that can
   hl backup my-app --tag v2   one app, tagged (retention never deletes it)
@@ -181,10 +185,17 @@ func backupApps(ctx context.Context, cfg *config.Config, names []string, tag str
 		return err
 	}
 	var apps []*backupApp
-	var skipped, failed []string
+	var skipped, stopped, failed []string
 	var lastErr error
 	for _, n := range names {
 		ba, err := loadBackupApp(ctx, cfg, inv, n)
+		if err == nil && all && !inv.running(ba.Name) {
+			// Its data can't have changed since it stopped; a named app still gets backed up.
+			age, _ := backupAge(backupDir(cfg, n, cfg.Apps[n]), time.Now())
+			say("%s%s: not running, last backup %s%s", dim, n, age, reset)
+			stopped = append(stopped, n)
+			continue
+		}
 		switch {
 		case errors.Is(err, errNoContract) && all:
 			skipped = append(skipped, n)
@@ -204,7 +215,7 @@ func backupApps(ctx context.Context, cfg *config.Config, names []string, tag str
 			apps = append(apps, ba)
 		}
 	}
-	if all && len(apps) == 0 && len(failed) == 0 {
+	if all && len(apps) == 0 && len(failed) == 0 && len(stopped) == 0 {
 		return withHint(errors.New("no app follows the backup contract"),
 			"hl backs up apps whose compose file has a %q service labelled %s=%s (%s)",
 			defaults.BackupService, defaults.BackupContractLabel, defaults.BackupContractVersion, defaults.BackupContractURL)
@@ -242,6 +253,9 @@ func backupApps(ctx context.Context, cfg *config.Config, names []string, tag str
 		if len(skipped) > 0 {
 			say("%sskipped, no backup contract:%s %s", dim, reset, strings.Join(skipped, ", "))
 		}
+		if len(stopped) > 0 {
+			say("%sskipped, not running:%s %s", dim, reset, strings.Join(stopped, ", "))
+		}
 	}
 	switch {
 	case len(failed) == 0:
@@ -249,7 +263,7 @@ func backupApps(ctx context.Context, cfg *config.Config, names []string, tag str
 	case len(names) == 1:
 		return lastErr
 	}
-	return fmt.Errorf("%d of %d apps failed: %s", len(failed), len(names)-len(skipped), strings.Join(failed, ", "))
+	return fmt.Errorf("%d of %d apps failed: %s", len(failed), len(names)-len(skipped)-len(stopped), strings.Join(failed, ", "))
 }
 
 // name is the app's name in hl.yml.

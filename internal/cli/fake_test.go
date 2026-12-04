@@ -69,7 +69,7 @@ func fakeMain(name string, args []string) int {
 	wd, _ := os.Getwd()
 	env := map[string]string{}
 	for _, kv := range os.Environ() {
-		if k, v, _ := strings.Cut(kv, "="); strings.HasPrefix(k, "HL_") && k != fakeDirEnv || k == "TZ" {
+		if k, v, _ := strings.Cut(kv, "="); strings.HasPrefix(k, "HL_") && k != fakeDirEnv || k == "TZ" || k == "BACKUP_LOCATION" {
 			env[k] = v
 		}
 	}

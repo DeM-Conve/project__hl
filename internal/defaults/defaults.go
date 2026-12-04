@@ -172,16 +172,30 @@ const (
 )
 
 // DataVar is the variable hl sets to an app's data folder (data/<app>); hl sync takes the
-// folders an app's env puts under it (${HL_DATA}/backups) for the app's own when it looks
-// for a moved app's data.
+// folders an app's env (and EnvDefaults) puts under it (${HL_DATA}/backups) for the app's own
+// when it looks for a moved app's data.
 const DataVar = "HL_DATA"
 
 // EnvByName maps variables by their exact name (any routing). Data the app keeps in bind
 // mounts goes under the app's data folder; named volumes are already there.
 var EnvByName = map[string]string{
-	"DATA_LOCATION":   "${HL_DATA}",
-	"BACKUP_LOCATION": "${HL_DATA}/backups",
+	"DATA_LOCATION": "${HL_DATA}",
 }
+
+// BackupLocationVar is the folder an app that follows the backup contract writes its archives
+// to. It is the one setting for where backups go: point it (homelab-wide, with ${HL_APP} in it)
+// at an external drive or a synced folder to keep them off this machine.
+const BackupLocationVar = "BACKUP_LOCATION"
+
+// EnvDefaults are values hl gives every app when neither the shared env, the app's env nor the
+// app's own .env sets them (shown as "hl default"; nothing is written to hl.yml).
+var EnvDefaults = map[string]string{
+	BackupLocationVar: "${HL_DATA}/backups",
+}
+
+// AppVar is the variable hl sets to the app's name; a shared BACKUP_LOCATION must use it, so
+// apps don't share one folder.
+const AppVar = "HL_APP"
 
 // WebPorts are container ports `hl init` and `hl sync` take as a sign of a web app: a new folder
 // whose service has none of the ExposedServices names and whose port isn't one of these is
@@ -286,6 +300,11 @@ const (
 	BackupExitRolledBack   = 4
 	// BackupContractURL is where an app's author reads the contract.
 	BackupContractURL = "https://github.com/DeM-Conve/project__hl/blob/main/docs/backup-contract.md"
+	// BackupStaleAfter: a newest backup older than this is flagged in `hl status` and
+	// `hl doctor` (fixed; there is no setting for it).
+	BackupStaleAfter = 24 * time.Hour
+	// BackupTimeLayout is the time in an archive's name (<app>-[<tag>-]YYYYmmdd-HHMMSS.tar.gz).
+	BackupTimeLayout = "20060102-150405"
 	// HealthPollInterval is how often `hl restore` asks Docker whether the services it started
 	// again are running and healthy (within WaitTimeout).
 	HealthPollInterval = time.Second

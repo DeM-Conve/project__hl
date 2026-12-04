@@ -78,6 +78,49 @@ func TestHostTZOnlyWhenNothingSetsIt(t *testing.T) {
 	}
 }
 
+// BACKUP_LOCATION: the app's env, then the shared env, then hl's default; the app's own .env
+// setting it keeps hl's default out, so the app's value applies.
+func TestBackupLocationPrecedence(t *testing.T) {
+	app := t.TempDir()
+	dir := write(t, "apps:\n  a: {path: '"+app+"'}\n")
+	c, err := Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	get := func() (value, source string) {
+		for _, v := range c.EnvVars("a", c.Apps["a"]) {
+			if v.Name == "BACKUP_LOCATION" {
+				return v.Value, v.Source
+			}
+		}
+		return "", ""
+	}
+	if v, src := get(); v != filepath.Join(dir, "data", "a", "backups") || src != SourceHLDefault {
+		t.Errorf("default: %q from %q", v, src)
+	}
+	c.Env = map[string]string{"BACKUP_LOCATION": "/drive/${HL_APP}"}
+	if v, src := get(); v != "/drive/a" || src != SourceSharedEnv {
+		t.Errorf("shared env: %q from %q", v, src)
+	}
+	c.Apps["a"].Env = map[string]string{"BACKUP_LOCATION": "/own"}
+	if v, src := get(); v != "/own" || src != SourceAppEnv {
+		t.Errorf("app env: %q from %q", v, src)
+	}
+	if env := strings.Join(c.AppEnv("a", c.Apps["a"]), "\n"); !strings.HasSuffix(env, "\nBACKUP_LOCATION=/own") {
+		t.Errorf("AppEnv: the app's value isn't last:\n%s", env)
+	}
+	c.Env, c.Apps["a"].Env = nil, nil
+	if err := os.WriteFile(filepath.Join(app, ".env"), []byte("BACKUP_LOCATION='./mine'\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if v, _ := get(); v != "" {
+		t.Errorf(".env sets it, hl added %q", v)
+	}
+	if v, ok := EnvFileValue(filepath.Join(app, ".env"), "BACKUP_LOCATION"); !ok || v != "./mine" {
+		t.Errorf("EnvFileValue = %q %v", v, ok)
+	}
+}
+
 func TestDefaultsAndURLs(t *testing.T) {
 	dir := write(t, `
 proxy: {port: 8080}

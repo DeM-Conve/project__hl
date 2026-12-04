@@ -269,4 +269,17 @@ func TestEnvFolders(t *testing.T) {
 	if got := envFolders(&config.Config{}, &config.App{Env: map[string]string{"DATA_LOCATION": "${HL_DATA}"}}); !got[""] {
 		t.Errorf("DATA_LOCATION: %v", got)
 	}
+	// No BACKUP_LOCATION in hl.yml: hl's default (${HL_DATA}/backups) still puts backups there.
+	if got := envFolders(&config.Config{}, &config.App{}); len(got) != 1 || !got["backups"] {
+		t.Errorf("default BACKUP_LOCATION: %v", got)
+	}
+	// Set elsewhere (homelab-wide or the app's own): the default doesn't apply.
+	for _, c := range []struct{ shared, own map[string]string }{
+		{map[string]string{"BACKUP_LOCATION": "/mnt/drive/${HL_APP}"}, nil},
+		{nil, map[string]string{"BACKUP_LOCATION": "/mnt/drive/x"}},
+	} {
+		if got := envFolders(&config.Config{Env: c.shared}, &config.App{Env: c.own}); got["backups"] {
+			t.Errorf("BACKUP_LOCATION set (%v, %v): %v", c.shared, c.own, got)
+		}
+	}
 }

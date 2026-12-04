@@ -32,8 +32,8 @@ service and port pick what the proxy forwards to when hl can't tell on its own.
 
 hl also fills in apps.<app>.env from the variables the compose file uses:
 <X>_BASE_PATH gets ${HL_PREFIX} (path routing), <X>_URL ${HL_URL} (when
-<X>_BASE_PATH exists too), DATA_LOCATION ${HL_DATA} and BACKUP_LOCATION
-${HL_DATA}/backups. env.NAME=value sets one more (or another value) and wins over
+<X>_BASE_PATH exists too) and DATA_LOCATION ${HL_DATA}. (BACKUP_LOCATION isn't
+written: hl gives it ${HL_DATA}/backups unless something sets it.) env.NAME=value sets one more (or another value) and wins over
 the mapped ones; env.NAME= with no value leaves that variable out.`,
 		Example: `  hl add ~/code/blog
   hl add ~/code/wiki routing=host env.TZ=Europe/Berlin 'env.WIKI_TITLE=My wiki'

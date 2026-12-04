@@ -842,8 +842,9 @@ func dataFile(t *testing.T, dir string) {
 	}
 }
 
-// An app whose env puts folders in its data folder (BACKUP_LOCATION=${HL_DATA}/backups,
-// DATA_LOCATION=${HL_DATA}) next to its named volumes is still recognised when it moves.
+// An app whose env puts folders in its data folder (hl's default BACKUP_LOCATION,
+// ${HL_DATA}/backups; DATA_LOCATION=${HL_DATA}) next to its named volumes is still recognised
+// when it moves.
 func TestSyncMovedFolderWithEnvData(t *testing.T) {
 	home := initSyncEnv(t)
 	code := filepath.Join(home, "my code")
@@ -861,7 +862,8 @@ func TestSyncMovedFolderWithEnvData(t *testing.T) {
 		t.Fatalf("%v\n%s", err, out)
 	}
 	cfg, err := config.Load(lab)
-	if err != nil || cfg.Apps["photos"].Env["BACKUP_LOCATION"] != "${HL_DATA}/backups" || cfg.Apps["docs"].Env["DATA_LOCATION"] != "${HL_DATA}" {
+	// photos gets no BACKUP_LOCATION in hl.yml: hl's default (${HL_DATA}/backups) still counts.
+	if _, set := cfg.Apps["photos"].Env["BACKUP_LOCATION"]; err != nil || set || cfg.Apps["docs"].Env["DATA_LOCATION"] != "${HL_DATA}" {
 		t.Fatalf("env not mapped: %v %+v", err, cfg)
 	}
 	for _, d := range []string{"photos/pgdata", "photos/backups", "docs/pgdata", "docs/library", "docs/upload"} {

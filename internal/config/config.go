@@ -287,6 +287,9 @@ func (c *Config) hostPort(host string) string {
 // DataDir is where the app's volumes live on this machine.
 func (c *Config) DataDir(name string) string { return filepath.Join(c.Dir, defaults.DataDir, name) }
 
+// DataRoot is the homelab's data folder, every app's data folder in it.
+func (c *Config) DataRoot() string { return filepath.Join(c.Dir, defaults.DataDir) }
+
 // File is the homelab's hl.yml.
 func (c *Config) File() string { return filepath.Join(c.Dir, FileName) }
 
@@ -315,7 +318,29 @@ const (
 	SourceHL        = "hl"
 	SourceSharedEnv = "env"
 	SourceAppEnv    = "apps.<app>.env"
+	// SourceHLDefault is a value of defaults.EnvDefaults nothing else set.
+	SourceHLDefault = "hl default"
 )
+
+// envDefaults are the names in defaults.EnvDefaults that apply to the app, sorted: the ones
+// neither the shared env, the app's env nor the app's own .env sets (as for the host's TZ).
+func (c *Config) envDefaults(a *App) []string {
+	var out []string
+	for k := range defaults.EnvDefaults {
+		if _, ok := c.Env[k]; ok {
+			continue
+		}
+		if _, ok := a.Env[k]; ok {
+			continue
+		}
+		if setsVar(filepath.Join(c.AppDir(a), defaults.AppEnvFile), k) {
+			continue
+		}
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
+}
 
 // EnvVar is one variable hl gives an app's compose files: its value (expanded), the value as
 // written in hl.yml, and where it came from (a Source* constant). Overrides is the source it
@@ -344,6 +369,9 @@ func (c *Config) EnvVars(name string, a *App) []EnvVar {
 	if tz, source := c.hostTZ(name, a); tz != "" {
 		add(defaults.TZEnv, "", source)
 	}
+	for _, k := range c.envDefaults(a) {
+		add(k, defaults.EnvDefaults[k], SourceHLDefault)
+	}
 	for _, src := range []struct {
 		m      map[string]string
 		source string
@@ -371,8 +399,8 @@ func (c *Config) EnvVars(name string, a *App) []EnvVar {
 }
 
 // AppEnv is what the app's compose files can interpolate, as KEY=VALUE: the
-// HL_* values, the host's TZ when nothing else sets it (hostTZ), then the
-// shared env, then the app's own (later ones win).
+// HL_* values, the host's TZ and defaults.EnvDefaults when nothing else sets them
+// (hostTZ, envDefaults), then the shared env, then the app's own (later ones win).
 // Values may refer to HL_* and to the shell's environment as ${NAME}.
 func (c *Config) AppEnv(name string, a *App) []string {
 	hl := map[string]string{
@@ -396,6 +424,9 @@ func (c *Config) AppEnv(name string, a *App) []string {
 	}
 	if tz, _ := c.hostTZ(name, a); tz != "" {
 		env = append(env, defaults.TZEnv+"="+tz)
+	}
+	for _, k := range c.envDefaults(a) {
+		env = append(env, k+"="+expand(defaults.EnvDefaults[k]))
 	}
 	for _, m := range []map[string]string{c.Env, a.Env} {
 		keys := make([]string, 0, len(m))

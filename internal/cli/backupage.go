@@ -1,0 +1,91 @@
+package cli
+
+// How old an app's newest backup is, read from the host folder its BACKUP_LOCATION points at:
+// no container is started, so hl status stays fast.
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"time"
+
+	"github.com/DeM-Conve/project__hl/internal/config"
+	"github.com/DeM-Conve/project__hl/internal/defaults"
+)
+
+// archiveName matches a contract archive, <app>-[<tag>-]YYYYmmdd-HHMMSS.tar.gz (contract §3),
+// capturing the time.
+var archiveName = regexp.MustCompile(`^.+-(\d{8}-\d{6})\.tar\.gz$`)
+
+// backupDir is the host folder the app's archives go to: its BACKUP_LOCATION (hl.yml, hl's
+// default, or the app's own .env), a relative one resolved against the app's folder as compose
+// does; "" when nothing sets it.
+func backupDir(cfg *config.Config, name string, a *config.App) string {
+	dir := envValue(cfg.AppEnv(name, a), defaults.BackupLocationVar)
+	if dir == "" {
+		dir, _ = config.EnvFileValue(filepath.Join(cfg.AppDir(a), defaults.AppEnvFile), defaults.BackupLocationVar)
+	}
+	if dir == "" {
+		return ""
+	}
+	if !filepath.IsAbs(dir) {
+		dir = filepath.Join(cfg.AppDir(a), dir)
+	}
+	return filepath.Clean(dir)
+}
+
+// newestBackup is the time of the newest archive in dir that isn't a pre-restore safety backup
+// (the time in its name, else the file's), and whether there is one. Other files are ignored.
+func newestBackup(dir string) (time.Time, bool) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return time.Time{}, false
+	}
+	var newest time.Time
+	found := false
+	for _, e := range entries {
+		m := archiveName.FindStringSubmatch(e.Name())
+		if m == nil || e.IsDir() || strings.HasSuffix(strings.TrimSuffix(e.Name(), "-"+m[1]+".tar.gz"), "-"+defaults.BackupReservedTag) {
+			continue
+		}
+		t, err := time.ParseInLocation(defaults.BackupTimeLayout, m[1], time.Local)
+		if err != nil {
+			info, ierr := e.Info()
+			if ierr != nil {
+				continue
+			}
+			t = info.ModTime()
+		}
+		if !found || t.After(newest) {
+			newest, found = t, true
+		}
+	}
+	return newest, found
+}
+
+// backupAge says how old the newest backup in dir is: "3h ago", "2d ago !" past
+// defaults.BackupStaleAfter, "none" without one. stale is true for both of the last two.
+func backupAge(dir string, now time.Time) (text string, stale bool) {
+	t, ok := newestBackup(dir)
+	if !ok {
+		return "none", true
+	}
+	d := now.Sub(t)
+	if d < 0 {
+		d = 0
+	}
+	switch {
+	case d < time.Hour:
+		text = fmt.Sprintf("%dm ago", int(d.Minutes()))
+	case d < 48*time.Hour:
+		text = fmt.Sprintf("%dh ago", int(d.Hours()))
+	default:
+		text = fmt.Sprintf("%dd ago", int(d.Hours()/24))
+	}
+	if d > defaults.BackupStaleAfter {
+		return text + " !", true
+	}
+	return text, false
+}

@@ -103,6 +103,13 @@ treating them as `format=0`. `backup list` shows them too, after the contract ar
 - `hl restore <app> <name|latest> [--yes]` — §5.
 Nothing in hl.yml; everything comes from the compose labels.
 
+hl gives every app `BACKUP_LOCATION=${HL_DATA}/backups` (`data/<app>/backups`) unless the
+homelab's env, the app's env or the app's `.env` sets it. To keep backups off the machine, a
+user sets it once for every app, `hl set 'env.BACKUP_LOCATION=<folder>/${HL_APP}'` (an external
+drive, a synced folder, a share); hl creates the app's folder there as the user, or warns when
+the drive isn't mounted. On a new machine the same setting, `hl up` and `hl restore <app> latest`
+find the archives. Nothing else in the contract changes for this.
+
 ## Out of scope (v1)
 
 Off-site copies / encryption of archives, backing up `.env`, a shared base image across apps, restore across apps, an HTTP backup API in the apps.

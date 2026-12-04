@@ -47,7 +47,11 @@ and `golang.org/x/term` (is stdin a terminal).
    model, pick service and port if `hl.yml` doesn't pin them, write
    `<homelab>/.hl/<app>/override.yml` with `gen.Override`, create the `data/<app>/<volume>` folders
    and every folder inside `data/<app>/` an env value points at (`envDataDirs`; left to Docker, a
-   missing bind-mount source is created owned by root), and append the override as the last `--file`.
+   missing bind-mount source is created owned by root). `BACKUP_LOCATION` (for an app with the
+   backup contract, or one whose env sets it) is `ensureBackupDir`'s: inside the homelab's `data/`
+   the whole path, anywhere else only the last folder and only when its parent exists; when that
+   fails (a drive that isn't mounted) it warns and carries on. Then append the override as the
+   last `--file`.
 5. **Run** `docker compose --project-name hl-<id> --project-directory <app folder> --file ...
    --env-file ... <args>` attached to the terminal (`compose.Project.Run`; arguments are passed
    as they are, never through a shell, so paths with spaces or quotes are safe).
@@ -181,6 +185,12 @@ no `TZ` is added. `config.HostTimeZone` is a variable so tests can fix it; the p
 `internal/defaults`. `config.EnvVars` reports it with the source (`host ($TZ)`, ...), and
 `hl show` (no app) lists it with the shared env.
 
+`defaults.EnvDefaults` (`BACKUP_LOCATION=${HL_DATA}/backups`, `config.envDefaults`) work the same
+way: added after `TZ` when neither the shared `env`, the app's `env` nor the app's `.env` sets
+them, reported by `config.EnvVars` with the source `hl default`. Nothing is written to `hl.yml`,
+so a homelab-wide `env.BACKUP_LOCATION` replaces it for every app; `hl set` refuses a shared one
+without `${HL_APP}` (`config.checkSharedBackupLocation`).
+
 These are only interpolation variables: an app sees them in its containers only if its own compose
 file passes them through (e.g. `environment: BASE_PATH: ${MY_APP_BASE_PATH:-}`).
 
@@ -190,7 +200,7 @@ file passes them through (e.g. `environment: BASE_PATH: ${MY_APP_BASE_PATH:-}`).
 (`compose.Project.Variables`; only the names are used) and write the matching values into
 `apps.<app>.env`, where they are ordinary settings. `<X>_BASE_PATH` -> `${HL_PREFIX}` with path
 routing; `<X>_URL` -> `${HL_URL}` only when `<X>_BASE_PATH` exists too and routing isn't `none`;
-`DATA_LOCATION`/`BACKUP_LOCATION` by name. A failing `--variables` call (older compose) only
+`DATA_LOCATION` by name (`BACKUP_LOCATION` is not written: it has a default, above). A failing `--variables` call (older compose) only
 warns. Kept apps are never re-mapped.
 
 ## Command notes
@@ -301,11 +311,12 @@ warns. Kept apps are never re-mapped.
   prepared, so `hl backup` writes nothing for it; a contract version hl doesn't know, or a
   `backup.stop` naming a service the app doesn't have, is an error. Then the inventory ownership
   check (`inv.mine`) and `prepare`, as `hl up` does, so the command runs in the same project
-  (`hl-<app>`) with the same override and env (`BACKUP_LOCATION=${HL_DATA}/backups` lands in
-  `data/<app>/backups`). Every call is `docker compose run --rm --no-deps -T backup backup <cmd>`
+  (`hl-<app>`) with the same override and env (hl's default `BACKUP_LOCATION=${HL_DATA}/backups`
+  lands in `data/<app>/backups`). Every call is `docker compose run --rm --no-deps -T backup backup <cmd>`
   (`runBackup`; `-T` keeps the container's stderr off stdout, which carries only the command's
   answer, and its stderr is shown as it comes). `backup` with no app loads every app first,
-  then runs `create` for the ones with the contract and lists the rest as skipped; with apps
+  then runs `create` for the running ones with the contract and lists the rest as skipped (a
+  stopped one with the age of its newest backup, `backupAge` in `backupage.go`); with apps
   named, one without the contract is a failure. `--list` prints `backup list`'s tab-separated
   lines as a table (sizes made readable). `restore` refuses without a terminal unless `--yes`
   (before any docker call), needs a `backup.stop` label and a running app (the database must be
@@ -479,8 +490,8 @@ patterns, the folders init suggests, init's fallback port and network bind) are 
   `planMoves` pairs gone apps with new folders: a gone app with a pinned `service` and `port`
   (routing not `none`) matches a new folder that has its `compose` files, isn't named like
   another app, exposes that service on that port, and has a named volume for every folder in
-  `data/<app>/` (`hasVolumes`). Folders there that the app's env (its own or the shared env)
-  points into are the app's bind mounts, not volumes, and don't count (`envFolders`:
+  `data/<app>/` (`hasVolumes`). Folders there that the app's env (its own, the shared env, or
+  `defaults.EnvDefaults` neither sets) points into are the app's bind mounts, not volumes, and don't count (`envFolders`:
   `${HL_DATA}/backups` makes `backups` one; `${HL_DATA}` itself, as `DATA_LOCATION` gets, makes
   every folder one), and neither do empty folders. A pair unambiguous both ways (one folder for the app, one app for the folder)
   becomes a `scan.Move`, and both drop out of the adds and removes. The `ModelFunc` is cached per

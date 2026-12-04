@@ -15,6 +15,13 @@ release differs from earlier builds of `main`.
 
 ### Added
 
+- Off-machine backups with one setting: `hl set 'env.BACKUP_LOCATION=<folder>/${HL_APP}'` points
+  every app's backups (scheduled ones, `hl backup`, the safety backup a restore takes) at an
+  external drive, a synced folder or a share; on a new machine the same line, `hl up` and
+  `hl restore <app> latest` bring the data back. hl creates the folder as you (outside `data/`
+  only the last folder, and only when the one above exists, so an unmounted drive gets a warning
+  instead of a folder on this disk). A shared value without `${HL_APP}` is refused.
+
 - `hl backup [app...]` and `hl restore <app> <backup|latest>` for apps that follow the
   [backup contract](docs/backup-contract.md): a `backup` service in the app's compose file
   labelled `backup.contract: "1"`. `hl backup` runs the app's own `backup create` (every app
@@ -164,6 +171,13 @@ release differs from earlier builds of `main`.
   runs. Every setting is reachable from the command line.
 
 ### Changed
+
+- `hl add`, `hl init` and `hl sync` no longer write `BACKUP_LOCATION: ${HL_DATA}/backups` into an
+  app's env: hl gives that value as a default (`hl default` in `hl show <app>`) when neither the
+  shared env, the app's env nor its `.env` sets it. Apps added earlier keep their own line, which
+  wins over a homelab-wide value; `hl unset <app> env.BACKUP_LOCATION` drops it.
+- `hl backup` with no app named skips apps that aren't running (`<app>: not running, last backup
+  <age>`) instead of waiting for them and failing; a named app is backed up as before.
 
 - **Breaking:** `--wait-timeout` is gone; `--wait` waits a fixed 2 minutes per app. Drop the
   flag from scripts (`hl up --wait`); a slow app's health shows in `hl status` once it is up.

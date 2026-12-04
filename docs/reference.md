@@ -218,6 +218,7 @@ An app's `env` values (and its compose file, through them) can use these:
 | `HL_HOST` | the host name: `<app>.<domain>` for host routing, else `domain` |
 | `HL_DATA` | the app's data folder, `<homelab>/data/<app>` |
 | `TZ` | this machine's time zone (from `$TZ`, else what `/etc/localtime` points to, else `/etc/timezone`), so apps log in your local time - only when neither the shared env, the app's env nor the app's `.env` set `TZ`, and only when hl can tell the zone. `hl show` shows it and where it came from; `hl set env.TZ=UTC` picks another for every app. |
+| `BACKUP_LOCATION` | `${HL_DATA}/backups`: the folder an app that follows the [backup contract](backup-contract.md) writes its archives to - only when neither the shared env, the app's env nor the app's `.env` set it. Nothing is written to `hl.yml`; `hl show <app>` shows it as `hl default`. Point every app off this machine with `hl set 'env.BACKUP_LOCATION=<folder>/${HL_APP}'` (single quotes; a shared value must contain `${HL_APP}`, or every app would share one folder). hl creates the folder as you: under `data/` the whole path, elsewhere only the last folder, inside one that exists (an unmounted drive gets a warning instead). |
 
 **Order:** a variable's value comes from, later winning: the app's `.env`,
 your shell, the shared env, the app's env. `hl show <app>` lists the variables hl
@@ -234,7 +235,9 @@ app's compose file uses, and set the ones that follow the common self-hosting co
 | `<X>_BASE_PATH` | `${HL_PREFIX}` | path routing |
 | `<X>_URL`, with the same `<X>` as a `<X>_BASE_PATH` | `${HL_URL}` | path or host routing |
 | `DATA_LOCATION` | `${HL_DATA}` | always |
-| `BACKUP_LOCATION` | `${HL_DATA}/backups` | always |
+
+`BACKUP_LOCATION` is not written: hl gives it a default instead (see the variables hl provides
+above), so one homelab-wide value can replace it for every app.
 
 Anything else is left alone: a `<X>_URL` without a matching `<X>_BASE_PATH` (say, the URL of an
 upstream service) and `DB_DATA_LOCATION` and the like (named volumes are under `data/<app>/`
@@ -345,7 +348,8 @@ and not settings (some have a command-line flag):
 | `.hlignore` | a folder holding a file with this name is never picked up as an app |
 | `frontend`, `web`, `app`, `nginx`, `proxy`, `ui` | service names `hl add` prefers when several publish ports |
 | `80`, `443`, `3000`, `3001`, `4000`, `4200`, `5000`, `5173`, `8000`, `8008`, `8080`, `8081`, `8088`, `8443`, `8888` | container ports `hl init` and `hl sync` take for a web app; a service with another port and none of the names above is not added by them |
-| `<X>_BASE_PATH`, `<X>_URL`, `DATA_LOCATION`, `BACKUP_LOCATION` | the variables `hl add`, `init` and `sync` fill in ([Env hl fills in](#env-hl-fills-in)) |
+| `<X>_BASE_PATH`, `<X>_URL`, `DATA_LOCATION` | the variables `hl add`, `init` and `sync` fill in ([Env hl fills in](#env-hl-fills-in)) |
+| `BACKUP_LOCATION` `${HL_DATA}/backups` | where an app's backups go when nothing sets it |
 | `<config dir>/hl/home` | where `hl init` records the default homelab (`~/.config` on Linux, `~/Library/Application Support` on macOS) |
 | `bash`, else `sh` | the shell `hl shell` runs |
 | `backup` service, labels `backup.contract` (`1`) and `backup.stop` | how `hl backup` and `hl restore` find an app's [backup contract](backup-contract.md) and the services a restore stops |

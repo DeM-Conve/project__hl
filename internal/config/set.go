@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -111,6 +112,9 @@ func Edit(dir, scope string, changes []Change) error {
 			if field, _, _ := strings.Cut(c.Key, "."); managedKeys[field] {
 				return unknown("unknown setting %q - use one of: %s", c.Key, strings.Join(HomelabKeys(), ", "))
 			}
+			if err := checkSharedBackupLocation(c); err != nil {
+				return err
+			}
 		}
 		return editScope(dir, "", changes, homelabFields(), func(root *yaml.Node) (*yaml.Node, error) { return root, nil })
 	case ProxyScope:
@@ -125,6 +129,20 @@ func Edit(dir, scope string, changes []Change) error {
 		})
 	}
 	return EditApp(dir, scope, changes)
+}
+
+// checkSharedBackupLocation refuses a shared BACKUP_LOCATION without ${HL_APP}: every app
+// would write its archives into one folder (and restore latest could pick another app's).
+func checkSharedBackupLocation(c Change) error {
+	key := "env." + defaults.BackupLocationVar
+	if c.Key != key || c.Unset || c.Op != "" {
+		return nil
+	}
+	if regexp.MustCompile(`\$(\{` + defaults.AppVar + `\}|` + defaults.AppVar + `\b)`).MatchString(c.Value) {
+		return nil
+	}
+	return valueErr(key, "is shared by every app, so it must contain ${"+defaults.AppVar+"} (one folder per app)",
+		"hl set '"+key+"=<folder>/${"+defaults.AppVar+"}' (single quotes, so the shell leaves ${"+defaults.AppVar+"} alone)")
 }
 
 // EditApp is Edit for one app.

@@ -168,14 +168,15 @@ func TestAddMapsEnv(t *testing.T) {
 
 	r := f.must("add", dir)
 	contains(t, "add", r.out, "env NOTES_BASE_PATH=${HL_PREFIX}", "env NOTES_URL=${HL_URL}",
-		"env DATA_LOCATION=${HL_DATA}", "env BACKUP_LOCATION=${HL_DATA}/backups")
-	lacks(t, "add", r.out, "UPSTREAM_URL", "DB_DATA_LOCATION", "hint:")
+		"env DATA_LOCATION=${HL_DATA}")
+	// BACKUP_LOCATION isn't written: hl's default applies until the homelab or the app sets one.
+	lacks(t, "add", r.out, "UPSTREAM_URL", "DB_DATA_LOCATION", "BACKUP_LOCATION", "hint:")
 	cfg, err := config.Load(lab)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got := strings.Join(scan.EnvList(cfg.Apps["notes"].Env), " "); got !=
-		"BACKUP_LOCATION=${HL_DATA}/backups DATA_LOCATION=${HL_DATA} NOTES_BASE_PATH=${HL_PREFIX} NOTES_URL=${HL_URL}" {
+		"DATA_LOCATION=${HL_DATA} NOTES_BASE_PATH=${HL_PREFIX} NOTES_URL=${HL_URL}" {
 		t.Errorf("env = %s", got)
 	}
 	// The mapped values reach compose as interpolation variables.

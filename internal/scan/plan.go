@@ -155,7 +155,7 @@ func planMoves(cfg *config.Config, d *Diff, model ModelFunc) ([]Action, *Diff) {
 
 // hasVolumes reports whether m has a named volume for every folder in the app's data folder
 // (data/<app>/<volume>), so a moved app finds its data again. Folders the app's env puts there
-// (envFolders: BACKUP_LOCATION=${HL_DATA}/backups, say) and empty ones don't count; with
+// (envFolders: BACKUP_LOCATION=${HL_DATA}/backups, hl's default) and empty ones don't count; with
 // all set (DATA_LOCATION=${HL_DATA}: the app's bind mounts may be any folder there) none do.
 func hasVolumes(m *compose.Model, dataDir string, env map[string]bool) bool {
 	if env[""] {
@@ -171,11 +171,20 @@ func hasVolumes(m *compose.Model, dataDir string, env map[string]bool) bool {
 	return true
 }
 
-// envFolders are the folders of the app's data folder that its env values (its own and the
-// shared env) point into: "backups" for ${HL_DATA}/backups/..., and "" for ${HL_DATA} itself.
+// envFolders are the folders of the app's data folder that its env values (its own, the
+// shared env, and the defaults.EnvDefaults neither sets) point into: "backups" for
+// ${HL_DATA}/backups/..., and "" for ${HL_DATA} itself.
 func envFolders(cfg *config.Config, a *config.App) map[string]bool {
 	out := map[string]bool{}
-	for _, env := range []map[string]string{cfg.Env, a.Env} {
+	unset := map[string]string{}
+	for k, v := range defaults.EnvDefaults {
+		_, shared := cfg.Env[k]
+		_, own := a.Env[k]
+		if !shared && !own {
+			unset[k] = v
+		}
+	}
+	for _, env := range []map[string]string{cfg.Env, a.Env, unset} {
 		for _, v := range env {
 			for _, ref := range []string{"${" + defaults.DataVar + "}", "$" + defaults.DataVar} {
 				rest, ok := strings.CutPrefix(strings.TrimSpace(v), ref)

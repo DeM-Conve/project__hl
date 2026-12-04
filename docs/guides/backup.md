@@ -51,24 +51,45 @@ app whose backup service follows the [backup contract](../backup-contract.md) (a
 service labelled `backup.contract: "1"`) can be backed up and restored with `hl backup my-app`
 and `hl restore my-app latest`, without stopping it.
 
-## Restore
+## Off-machine backups
+
+A backup on the same disk as the data is lost with the machine. An app that follows the
+contract writes every archive (its scheduled ones, `hl backup`, and the safety backup a restore
+takes) to its `BACKUP_LOCATION`, which hl sets to `data/<app>/backups` unless you set it. Point
+that one setting, for every app at once, at a folder off this machine: an external drive, a
+cloud-synced folder (Syncthing, Dropbox, Google Drive) or a mounted share:
 
 ```sh
-hl down my-app
-sudo rm -rf "$HOMELAB/data/my-app"
-sudo tar -xpzf my-app-20260101.tar.gz -C "$HOMELAB/data"
-hl up my-app
+hl set 'env.BACKUP_LOCATION=/media/me/DRIVE/hl-backups/${HL_APP}'
+hl up
 ```
 
-To restore the whole homelab on a new machine: install hl, extract the archive to the same path
-as before, `hl init <that folder>` (it keeps the existing `hl.yml` and makes it the default), put
+The single quotes keep `${HL_APP}` from your shell; hl puts each app's name there, so every app
+gets its own folder (hl refuses a shared value without it). Create the top folder
+(`hl-backups` here) on the drive once; hl creates each app's folder in it as you, and when the
+drive isn't mounted it warns instead of creating them on this machine's disk. A synced folder
+keeps a copy on this machine as well; a drive only has the one. `hl status` shows how old each
+app's newest backup is and says so when they are all still on this disk.
+
+An app whose own `hl.yml` entry sets `env.BACKUP_LOCATION` keeps that value; remove it to use
+the homelab-wide one: `hl unset my-app env.BACKUP_LOCATION`.
+
+**On a new machine:** install hl, set up the homelab (`hl init`), run the same `hl set` line,
+then `hl up` and `hl restore <app> latest` for each app. The archives are plain `tar.gz` files
+(`backup-info.txt` and the database dump, `db.sql`, or the SQLite file, such as `user.db`), so
+you can still open them by hand if you ever need to, without hl.
+
+## Restore
+
+For an app that follows the backup contract, `hl restore <app> <backup|latest>` restores one of
+its backups (`hl backup --list <app>` lists them): it verifies the archive, asks, stops only the
+services that write the data, restores, and starts them again.
+
+For a copy of the whole homelab folder (see "A full backup"): put it back at the same path as
+before, `hl init <that folder>` (it keeps the existing `hl.yml` and makes it the default), put
 the app folders where `hl.yml` expects them, then `hl up`.
 
 If you restore to a different path, compose may report that a volume "already exists" with
 other options: the Docker volumes still point at the old folder. Remove them with
 `docker volume rm hl-<app>_<volume>` (`hl-<name>-<app>_<volume>` in a homelab with a `name`);
 they are only pointers, the data is in `data/`.
-
-For an app that follows the backup contract, `hl restore <app> <backup|latest>` does this from
-one of its own backups instead (`hl backup --list <app>` lists them): it verifies the archive,
-asks, stops only the services that write the data, restores, and starts them again.

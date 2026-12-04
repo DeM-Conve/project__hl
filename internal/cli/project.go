@@ -3,7 +3,9 @@ package cli
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -127,6 +129,9 @@ func prepare(ctx context.Context, cfg *config.Config, name string) (*preparedApp
 			return nil, fmt.Errorf("%s: %w", name, err)
 		}
 	}
+	if _, err := contract(name, m); !errors.Is(err, errNoContract) || explicitEnv(cfg, a, defaults.BackupLocationVar) {
+		ensureBackupDir(cfg, name, p.Env)
+	}
 	f := cfg.OverrideFile(name)
 	if err := writeGenerated(f, override); err != nil {
 		return nil, err
@@ -140,14 +145,14 @@ func prepare(ctx context.Context, cfg *config.Config, name string) (*preparedApp
 }
 
 // envDataDirs are the folders inside the app's data folder that its env points at (say
-// BACKUP_LOCATION=${HL_DATA}/backups). hl creates them as the user, as it does for volumes;
-// left to Docker, a missing bind-mount source is created owned by root, and an app that runs
-// as the user can't write to it.
+// DATA_LOCATION=${HL_DATA}). hl creates them as the user, as it does for volumes; left to
+// Docker, a missing bind-mount source is created owned by root, and an app that runs as the
+// user can't write to it. BACKUP_LOCATION is left to ensureBackupDir.
 func envDataDirs(env []string, dataDir string) []string {
 	var dirs []string
 	for _, kv := range env {
 		k, v, _ := strings.Cut(kv, "=")
-		if strings.HasPrefix(k, "HL_") || !filepath.IsAbs(v) {
+		if strings.HasPrefix(k, "HL_") || k == defaults.BackupLocationVar || !filepath.IsAbs(v) {
 			continue
 		}
 		v = filepath.Clean(v)
@@ -156,6 +161,51 @@ func envDataDirs(env []string, dataDir string) []string {
 		}
 	}
 	return dirs
+}
+
+// explicitEnv reports whether the shared env or the app's env sets key.
+func explicitEnv(cfg *config.Config, a *config.App, key string) bool {
+	_, shared := cfg.Env[key]
+	_, own := a.Env[key]
+	return shared || own
+}
+
+// ensureBackupDir creates the app's BACKUP_LOCATION folder as the user, wherever it points (for
+// an app with the backup contract, or one whose env sets it). Inside the homelab's data folder
+// it creates the whole path; anywhere else only the last folder, and only when the one above it
+// exists: a drive that isn't mounted gets a warning, not a folder on this machine's disk. A
+// relative value is the app's own (compose resolves it), and is left alone.
+func ensureBackupDir(cfg *config.Config, name string, env []string) {
+	dir := envValue(env, defaults.BackupLocationVar)
+	if dir == "" || !filepath.IsAbs(dir) {
+		return
+	}
+	dir = filepath.Clean(dir)
+	var err error
+	if root := cfg.DataRoot(); dir == root || strings.HasPrefix(dir, root+string(filepath.Separator)) {
+		err = os.MkdirAll(dir, defaults.DataDirMode)
+	} else if st, serr := os.Stat(dir); serr == nil && st.IsDir() {
+		return
+	} else {
+		err = os.Mkdir(dir, defaults.DataDirMode)
+		if errors.Is(err, fs.ErrExist) {
+			err = nil
+		}
+	}
+	if err != nil {
+		warn("backup folder %s can't be created (drive not mounted?); backups for %s will fail", dir, name)
+	}
+}
+
+// envValue is the value of key in env (KEY=VALUE pairs; the last one wins), "" when unset.
+func envValue(env []string, key string) string {
+	v := ""
+	for _, kv := range env {
+		if k, val, ok := strings.Cut(kv, "="); ok && k == key {
+			v = val
+		}
+	}
+	return v
 }
 
 // writeGenerated writes a generated file atomically, and only when it changed.
