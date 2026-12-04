@@ -30,9 +30,14 @@ the image is **`backup`**.
 | `backup list` | lists the archives in `/backups`, newest first | one line per archive: `name<TAB>size_bytes<TAB>created_utc_iso8601<TAB>tag` (empty tag allowed) |
 | `backup verify <name>` | checks the archive (format, checksums, the DB restores into a scratch copy / integrity check) | nothing on success |
 | `backup restore <name\|latest>` | verifies, takes a `pre-restore` safety backup, swaps the data in, keeps the old data until the new data checks out, rolls back on failure | last line: the safety backup's file name |
-| `backup run` | the default entrypoint: the scheduler (create + retention on `BACKUP_SCHEDULE`) | logs |
+| `backup run` | the default entrypoint: the scheduler (create + retention on `BACKUP_SCHEDULE`; an app with no user data yet is skipped, see below) | logs |
 
 - Progress and messages go to **stderr**; stdout carries only what the table says.
+- **A scheduled run skips an app with no user data.** On each tick of `backup run`, when the database's
+  user-data table(s) (the ones counted in `user_rows`, §3) hold 0 rows, the scheduler logs
+  `no user data yet - skipping scheduled backup` and neither creates an archive nor prunes on that tick.
+  A manual `backup create` still creates one, with `user_rows=0`. So a fresh install, or an app whose data
+  was lost, never fills the folder with empty archives that would push the good ones out (§4).
 - `restore` assumes the services in `backup.stop` are already stopped and the database service (if any)
   is running. Stopping and starting them is the caller's job (scripts/restore.sh or hl), see §5.
 - When there is no data yet, `restore` takes no safety backup and prints nothing on stdout; a
@@ -40,6 +45,10 @@ the image is **`backup`**.
 - **`latest`** is the newest archive whose tag is not `pre-restore`: undoing a restore (going
   back to a safety backup) is always an explicit choice, by name.
 - `restore` refuses an archive whose `app` differs, or whose `format` is newer than it understands.
+- A Postgres app's `restore` loads the dump into a scratch database, then swaps it in: it sets
+  `ALLOW_CONNECTIONS false` on the live database, ends its connections, and renames the live
+  database away and the scratch one into its place **in one transaction**, so no client ever sees
+  a missing or half-loaded database. The old database is kept until the new data checks out.
 - Exit codes: `0` ok, `1` failed, `2` usage error, `3` verify failed (archive bad, nothing changed),
   `4` restore failed and was rolled back (old data in place).
 - An archive the backup uid can't read fails `verify` and `restore` with exit `1` and a message
@@ -57,9 +66,10 @@ the image is **`backup`**.
 - Name: **`<app>-[<tag>-]YYYYmmdd-HHMMSS.tar.gz`** (UTC is not required; local time in `TZ`), directly in
   `BACKUP_LOCATION` (no daily/weekly subfolders). `<app>` is the app's fixed slug (e.g. `example.app`).
   Tags: `[a-z0-9-]+`; `pre-restore` is reserved for the safety backup.
-- Archives are written mode `0600` (`umask 077`) under a `.partial` name, synced to disk
-  (`sync -f`) and only then renamed to the final name, so a crash never leaves a half-written
-  archive that looks complete.
+- Archives are written mode `0600` (`umask 077`) under a `.partial` name, read back with
+  `gzip -t`, synced to disk (`sync -f`) and only then renamed to the final name (`mv`), so a crash
+  never leaves a half-written archive that looks complete. A failed `gzip -t`, `sync -f` or `mv` fails
+  `create` (exit `1`) and removes the `.partial` file.
 - Contents:
   - `backup-info.txt` (the manifest), `key=value` lines:
     ```
@@ -70,8 +80,15 @@ the image is **`backup`**.
     db=postgres            # postgres | sqlite
     schema_version=<latest applied Flyway version, or unknown>
     tag=
+    user_rows=42           # optional: rows in the app's user-data table(s) when the archive was made
     sha256.db.sql=<hex>    # one sha256.<path> line per payload file
     ```
+  - `user_rows=<n>` (optional; `format` stays `1`) is the number of rows in the app's core
+    user-data table(s), counted when the archive is made. Each app names its table(s) in its README
+    (its accounts table, or whatever holds what its users made). An archive without the key counts as
+    **unknown** and is treated as having data. Tools use it to tell an empty archive from a real one:
+    the scheduler skips empty runs (§2), retention keeps the newest one with data (§4), and a restore
+    of `latest` warns or refuses when `latest` is empty but an older archive isn't (§5).
   - Payload: Postgres apps `db.sql` (plain `pg_dump --no-owner --no-privileges`); SQLite apps the
     snapshot file(s) by their own names (e.g. `user.db`, taken with `VACUUM INTO`).
 - Not in a backup: `.env` and other secrets. An app whose data is encrypted with a key from `.env`
@@ -79,10 +96,19 @@ the image is **`backup`**.
 
 ## 4. Settings (env, with defaults; old names keep working as fallbacks)
 
-`BACKUP_LOCATION` (./backups), `BACKUP_SCHEDULE` (@hourly), `BACKUP_KEEP_DAYS` (7), `BACKUP_KEEP_WEEKS` (4),
-`BACKUP_KEEP_MONTHS` (6), `TZ`, `PUID`/`PGID` (the backup files are owned by the host user).
-Retention thins the flat folder to the newest per day / ISO week / month; tagged archives
-(`pre-restore` and any `--tag`) are never deleted by retention.
+`BACKUP_LOCATION` (./backups), `BACKUP_SCHEDULE` (@hourly), `BACKUP_KEEP_HOURS` (24), `BACKUP_KEEP_DAYS` (7),
+`BACKUP_KEEP_WEEKS` (4), `BACKUP_KEEP_MONTHS` (6), `TZ`, `PUID`/`PGID` (the backup files are owned by the host user).
+
+Retention keeps an untagged archive when any of these holds, and deletes the others:
+
+- it is younger than `BACKUP_KEEP_HOURS` hours;
+- it is the newest of its day (for `BACKUP_KEEP_DAYS` days), of its ISO week (`BACKUP_KEEP_WEEKS`)
+  or of its month (`BACKUP_KEEP_MONTHS`);
+- it is the **newest archive with user data**: the newest untagged archive whose `user_rows` is
+  above 0 or unknown (§3). Retention never deletes it, however old, so a run of empty archives
+  can't push the last good one out.
+
+Tagged archives (`pre-restore` and any `--tag`) are never deleted by retention.
 
 - `BACKUP_SCHEDULE` defaults to `@hourly`: retention keeps the newest per day, so hourly runs
   don't pile up. A run missed while the machine was off or asleep is not made up; the next one
@@ -96,6 +122,11 @@ Retention thins the flat folder to the newest per day / ISO week / month; tagged
 
 0. `latest` resolves to a name first: the first line of `backup list` whose tag is not
    `pre-restore` (§2), so the archive verified, confirmed and restored is the same one.
+   Then its `user_rows` (§3) is read: when it is `0` and an older archive (not `pre-restore`) has
+   `user_rows` above 0 or unknown, the caller says so and stops (exit `2`):
+   `latest (<name>) has no user data; the newest backup with data is <name2> - restore it by name`.
+   Restoring an empty archive over a real one is then always an explicit choice, by name.
+   (hl reads `backup-info.txt` from the archive on the host; a script reads it with `tar -xzOf`.)
 1. `backup verify <name>`; stop on failure.
 2. Confirm with the user (skip with `--yes`).
 3. `docker compose stop <backup.stop services>`.
@@ -115,7 +146,7 @@ treating them as `format=0`. `backup list` shows them too, after the contract ar
   contract; apps without it, and stopped ones, are listed as skipped. (A tagged backup is the
   app's own `backup create --tag <tag>`; hl has no flag for it.)
 - `hl restore <app>` — `backup list`, formatted.
-- `hl restore <app> <name|latest> [--yes]` — §5.
+- `hl restore <app> <name|latest> [--yes]` — §5, including the `user_rows` check of step 0.
 Nothing in hl.yml; everything comes from the compose labels.
 
 hl gives every app `BACKUP_LOCATION=${HL_DATA}/backups` (`data/<app>/backups`) unless the
