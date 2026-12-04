@@ -376,7 +376,7 @@ func TestUpRestartRebuild(t *testing.T) {
 	f.containers(ctr("hl-proxy", "traefik", "running", "Up", proxyFile))
 	f.reset()
 	f.must("rebuild", "a", "a")
-	calls = f.find("compose", "up")
+	calls = f.find("compose --project-name", "up")
 	if len(calls) != 1 || !strings.HasSuffix(calls[0].String(), "up --detach --build") {
 		t.Errorf("rebuild once, the proxy untouched: %v", calls)
 	}
@@ -434,7 +434,7 @@ func TestBareUpAppliesProxyChanges(t *testing.T) {
 	portInUse = func(_ string, port int) bool { return port == 8098 }
 	f.reset()
 	r := f.hl("up")
-	if r.code != 1 || len(f.find("compose", "up")) != 0 {
+	if r.code != 1 || len(f.find("compose --project-name", "up")) != 0 {
 		t.Fatalf("a busy new port: want a refusal and no compose up: %s\n%v", r, f.calls())
 	}
 	contains(t, "busy new port", r.errOut, "port 8098 on 127.0.0.1 is already in use", "the running proxy is left as it is")
@@ -656,7 +656,7 @@ func TestShow(t *testing.T) {
 		filepath.Join(lab, "data", "a"),
 		"HL_URL=http://localhost:8082/a", "A_BASE=/a", "apps.a.env: ${HL_PREFIX}",
 		"TZ=Europe/Berlin", "apps.a.env, over the shared env", "LANG=C", "shared env")
-	if n := len(f.find("compose", "up")); n != 0 {
+	if n := len(f.find("compose --project-name", "up")); n != 0 {
 		t.Errorf("show started something: %v", f.calls())
 	}
 
@@ -966,7 +966,7 @@ func TestProxyIsAPseudoApp(t *testing.T) {
 	if u := f.find("--project-name hl-proxy", "up --detach"); len(u) != 1 {
 		t.Errorf("up proxy: %v", f.calls())
 	}
-	if u := f.find("compose", "up"); len(u) != 1 {
+	if u := f.find("compose --project-name", "up"); len(u) != 1 {
 		t.Errorf("up proxy started more than the proxy: %v", u)
 	}
 	contains(t, "up proxy", r.out, "proxy", "no apps yet")
@@ -999,7 +999,7 @@ func TestProxyIsAPseudoApp(t *testing.T) {
 	portInUse = func(bind string, port int) bool { return port == 8000 }
 	f.reset()
 	r = f.hl("up", "proxy")
-	if r.code != 1 || len(f.find("compose", "up")) != 0 {
+	if r.code != 1 || len(f.find("compose --project-name", "up")) != 0 {
 		t.Fatalf("a busy new port: want a refusal and no compose up: %s\n%v", r, f.calls())
 	}
 	contains(t, "busy new port", r.errOut, "port 8000 on 127.0.0.1 is already in use", "the running proxy is left as it is", "hint: stop it, or move the proxy")

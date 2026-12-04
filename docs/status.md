@@ -70,6 +70,9 @@ here changes (a release, a pending item done, a question answered). Last reviewe
   unmounted drive); `hl backup` with no app skips stopped apps. No copy step, no new command.
   Homelabs set up before this keep a per-app `BACKUP_LOCATION: ${HL_DATA}/backups`, which wins
   over a homelab-wide value until removed (`hl unset <app> env.BACKUP_LOCATION`).
+- **Backup age** (2026-12-04): `hl status` has a BACKUP column and a line when every app's
+  backups are only on this disk; `hl doctor` warns about stale or missing backups and the same
+  line. Fixed 24h threshold, no notifications.
 - **No release yet.** There are no tags and no GitHub releases; everything in CHANGELOG.md is under
   `Unreleased`, ready to become 0.1.0. Until the first tag is pushed and published, the README's
   release badge and the "download from Releases" route don't work; `install.sh` builds from

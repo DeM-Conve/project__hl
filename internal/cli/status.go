@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"text/tabwriter"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -79,7 +80,9 @@ func printStatus(ctx context.Context, cfg *config.Config) error {
 		return nil
 	}
 	w := table()
-	fmt.Fprintf(w, "APP\tSTATE\tHEALTH\tURL\tFOLDER\n")
+	fmt.Fprintf(w, "APP\tSTATE\tHEALTH\tBACKUP\tURL\tFOLDER\n")
+	now := time.Now()
+	var backups []appBackup
 	for _, n := range cfg.Names() {
 		a := cfg.Apps[n]
 		u := cfg.URL(n, a)
@@ -96,9 +99,17 @@ func printStatus(ctx context.Context, cfg *config.Config) error {
 				state, health = summarize(inv.of(cfg.ProjectName(n)))
 			}
 		}
-		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", n, state, health, u, tilde(cfg.AppDir(a)))
+		b := backupOf(cfg, inv, n, a, now)
+		backups = append(backups, b)
+		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\n", n, state, health, b.age, u, tilde(cfg.AppDir(a)))
 	}
-	return w.Flush()
+	if err := w.Flush(); err != nil {
+		return err
+	}
+	if onlyLocal(backups) {
+		say("%sbackups are only on this disk: %s%s", yellow, offMachineHint, reset)
+	}
+	return nil
 }
 
 // health is a container's healthcheck state from its docker ps status:

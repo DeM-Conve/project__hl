@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os/exec"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -125,8 +126,9 @@ func doctor(ctx context.Context) error {
 			c.fail(what, fix)
 		}
 	})
+	var inv *inventory
 	if daemon {
-		inv, err := containers(ctx)
+		inv, err = containers(ctx)
 		if c.check(err, "listing containers") {
 			switch {
 			case inv.owner(cfg, cfg.ProxyProject()) != "":
@@ -157,7 +159,33 @@ func doctor(ctx context.Context) error {
 		_, err := prepared(ctx, cfg, n)
 		c.check(err, "app "+n)
 	}
+	doctorBackups(c, cfg, inv)
 	return c.result()
+}
+
+// doctorBackups warns about stale backups and backups kept only on this disk, as hl status
+// shows them.
+func doctorBackups(c *checks, cfg *config.Config, inv *inventory) {
+	now := time.Now()
+	var bs []appBackup
+	for _, n := range cfg.Names() {
+		b := backupOf(cfg, inv, n, cfg.Apps[n], now)
+		bs = append(bs, b)
+		switch {
+		case !b.known:
+		case b.age == "none":
+			c.warn(fmt.Sprintf("app %s has no backups yet (in %s)", n, tilde(b.dir)), "make one: hl backup "+n)
+		case b.stale:
+			c.warn(fmt.Sprintf("app %s: newest backup is %s", n, strings.TrimSuffix(b.age, " !")),
+				"make one: hl backup "+n+"; its backup service's log: hl logs "+n+" "+defaults.BackupService)
+		default:
+			c.ok(fmt.Sprintf("app %s: newest backup %s", n, b.age))
+		}
+	}
+	if onlyLocal(bs) {
+		c.warn("backups are only on this disk ("+defaults.DataDir+"/<app>/backups): losing the machine loses them",
+			"keep them on a drive or a synced folder: "+offMachineHint)
+	}
 }
 
 // latestReleaseURL is where checkLatest asks for the latest release; tests replace it.

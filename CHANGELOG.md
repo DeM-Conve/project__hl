@@ -172,6 +172,11 @@ release differs from earlier builds of `main`.
 
 ### Changed
 
+- `hl status` has a BACKUP column: how old each app's newest backup is (`3h ago`, `2d ago !` past
+  a day, `none`, `-` without the backup contract), read from the backup folder without starting
+  anything, and a line when every app's backups are only in the homelab's `data/`.
+  `hl doctor` warns about the same.
+
 - `hl add`, `hl init` and `hl sync` no longer write `BACKUP_LOCATION: ${HL_DATA}/backups` into an
   app's env: hl gives that value as a default (`hl default` in `hl show <app>`) when neither the
   shared env, the app's env nor its `.env` sets it. Apps added earlier keep their own line, which

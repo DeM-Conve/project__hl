@@ -57,8 +57,9 @@ and `golang.org/x/term` (is stdin a terminal).
    as they are, never through a shell, so paths with spaces or quotes are safe).
 
 Commands that start or stop apps first take one inventory of every compose container
-(`cli.containers`: one `docker ps --all` with the project, service, state, status and
-`config_files` labels). It answers "is the proxy running", the HEALTH column, and who owns
+(`cli.containers`: one `docker ps --all` with the project, service, state, status,
+`config_files` and `backup.contract` labels). It answers "is the proxy running", the HEALTH
+column, which apps have the backup contract (BACKUP column), and who owns
 a project: a project whose containers were started from another homelab's `.hl/` folder
 (`inventory.owner`) is never started, stopped or replaced - `up`/`restart`/`rebuild`/
 `remove` refuse with the fix, `down` leaves it out with a warning. If Docker can't be
@@ -510,7 +511,15 @@ patterns, the folders init suggests, init's fallback port and network bind) are 
   (one `docker compose config` each, as sync does), and prints one line when sync would add an
   app or remove a gone one. Folders sync only skips are left out, so the hint doesn't stay
   forever. When another homelab runs the proxy project, the header says so instead of this
-  homelab's address.
+  homelab's address. The BACKUP column (`backupOf` in `backupage.go`, shared with `hl doctor`)
+  reads the host folder of the app's `BACKUP_LOCATION` (`AppEnv`, else the app's `.env`; a
+  relative one against the app folder) and takes the newest `<app>-[<tag>-]YYYYmmdd-HHMMSS.tar.gz`
+  whose tag isn't `pre-restore`, by the time in its name (else its mtime); nothing is started
+  and no compose file is read. An app counts as having the contract when a container of it has
+  the `backup.contract` label (the inventory's `docker ps` reads it) or its folder has archives;
+  others show `-`. Older than `defaults.BackupStaleAfter` (24h) gets a `!`. The "only on this
+  disk" line is a path-prefix check against the homelab's `data/`, not a device check (a synced
+  folder on the same disk is a fine destination).
 - **`hl init`** sets up the folder given, else the one `config.Home` finds (so a second run adds
   new apps to it), else `~/homelab` (`defaults.HomelabDir`) - never the current folder by itself
   (`initDir`). After recording the default it runs `config.Home` again and warns (`otherHome`)

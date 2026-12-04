@@ -38,9 +38,9 @@ $ hl up
 $ hl status
 proxy running  127.0.0.1:80  home /home/you/homelab
 
-APP      STATE   HEALTH   URL                        FOLDER
-blog     up 2/2  healthy  http://localhost/blog/     /home/you/code/blog
-tracker  up 2/2  -        http://localhost/tracker/  /home/you/code/tracker
+APP      STATE   HEALTH   BACKUP  URL                        FOLDER
+blog     up 2/2  healthy  -       http://localhost/blog/     /home/you/code/blog
+tracker  up 3/3  -        3h ago  http://localhost/tracker/  /home/you/code/tracker
 ```
 
 (Shortened; the `==>` sections are docker compose's own output.)
@@ -112,7 +112,7 @@ Commands that take `[app...]` act on every app when none is named; `up`, `down`,
 | `hl restart [app...]` | Restart containers without rebuilding. An app that isn't running is left alone, with a note to `hl up` it. |
 | `hl rebuild [app...]` | Rebuild images from the apps' current code, then restart. `--pull` first runs `git pull --ff-only` in each folder (a folder with uncommitted changes, or not a git repo, is rebuilt without a pull); for the proxy it pulls the image. |
 | `hl logs [app] [service...]` | The last 200 lines (`-n`), `-f` to follow; with no app, every running app's, prefixed by its name. Says so when nothing is running. |
-| `hl status` | The proxy, then each app's state, health, URL and folder. When the running proxy still listens where it was started (after `hl set proxy port=` without `hl up`), it shows that address, URLs on the port that serves them, and a note on applying hl.yml's. Says when `hl sync` has something to do. |
+| `hl status` | The proxy, then each app's state, health, newest backup, URL and folder. BACKUP is the age of the newest archive in the app's `BACKUP_LOCATION` (`!` when older than a day, `none`, or `-` for an app without the backup contract); when every app's backups are inside the homelab's `data/`, a line says so and how to move them off this machine. When the running proxy still listens where it was started (after `hl set proxy port=` without `hl up`), it shows that address, URLs on the port that serves them, and a note on applying hl.yml's. Says when `hl sync` has something to do. |
 | `hl open <app>` | Print the app's URL and open it in the browser. |
 | `hl shell <app> [service]` | A shell in a running container (default: the service behind the proxy). |
 | `hl show [app\|proxy]` | Settings in effect and where each comes from; `--compose` prints the compose config as hl runs it. |
@@ -121,7 +121,7 @@ Commands that take `[app...]` act on every app when none is named; `up`, `down`,
 | `hl restore <app> <backup\|latest>` | Restore an app that follows the contract (`latest`: the newest backup that isn't a `pre-restore` safety backup): verify the archive, ask (`--yes` doesn't; without a terminal `--yes` is required), stop the services its `backup.stop` label names (the database keeps running), restore (the app takes a pre-restore safety backup and rolls back on failure), start them again and wait until they're healthy. The app must be running. Exits 3 when the archive fails verification (nothing changed), 4 when the restore was rolled back. |
 | `hl sync` | Make the homelab follow your projects folders: add new apps, remove ones whose folder is gone, follow a moved or renamed folder (the app keeps its name and data). Shows a plan and asks (n, or no terminal, only shows it); `--yes` applies it. |
 | `hl remove <app>` | Stop the app and forget it. Its data stays; `hl sync` won't add its folder back. |
-| `hl doctor` | Check Docker, compose, the settings, the proxy and every app; warns about an old Traefik or hl, and a running proxy started before hl.yml's last change. |
+| `hl doctor` | Check Docker, compose, the settings, the proxy and every app; warns about an old Traefik or hl, a running proxy started before hl.yml's last change, an app whose newest backup is over a day old (or missing), and backups kept only on this disk. |
 | `hl version` | Version, commit and platform, for bug reports. |
 | `hl completion <shell>` | Shell completion script. |
 

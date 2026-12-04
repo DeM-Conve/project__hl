@@ -89,3 +89,50 @@ func backupAge(dir string, now time.Time) (text string, stale bool) {
 	}
 	return text, false
 }
+
+// appBackup is what hl status and hl doctor say about one app's backups.
+type appBackup struct {
+	// known: the app has the backup contract (a container of it has the label) or archives
+	// in its folder; the others show "-".
+	known bool
+	age   string // "3h ago", "2d ago !", "none"
+	stale bool
+	// local: its BACKUP_LOCATION is inside the homelab's data folder, on this machine's disk.
+	local bool
+	dir   string
+}
+
+// backupOf reads an app's backup folder; inv may be nil (Docker unreachable). No container is
+// started and no compose file is read.
+func backupOf(cfg *config.Config, inv *inventory, name string, a *config.App, now time.Time) appBackup {
+	dir := backupDir(cfg, name, a)
+	b := appBackup{dir: dir, age: "-"}
+	_, has := newestBackup(dir)
+	if dir == "" || (!has && !inv.hasContract(cfg.ProjectName(name))) {
+		return b
+	}
+	b.known = true
+	b.age, b.stale = backupAge(dir, now)
+	root := cfg.DataRoot()
+	b.local = dir == root || strings.HasPrefix(dir, root+string(filepath.Separator))
+	return b
+}
+
+// onlyLocal reports whether there are apps with backups and every one keeps them in the
+// homelab's data folder. A path check, not a disk check: a synced folder on this disk is fine.
+func onlyLocal(bs []appBackup) bool {
+	n := 0
+	for _, b := range bs {
+		if !b.known {
+			continue
+		}
+		if !b.local {
+			return false
+		}
+		n++
+	}
+	return n > 0
+}
+
+// offMachineHint is how to move every app's backups off this machine.
+const offMachineHint = "hl set 'env." + defaults.BackupLocationVar + "=<folder>/${" + defaults.AppVar + "}'"
