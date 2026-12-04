@@ -95,7 +95,7 @@ func samePath(a, b string) bool {
 	return filepath.Clean(a) == filepath.Clean(b)
 }
 
-// showProxy is `hl show proxy`: the proxy's state and health, where it listens, every setting
+// showProxy is `hl status proxy`: the proxy's state and health, where it listens, every setting
 // with where it comes from, and what is wrong or out of date.
 func showProxy(cfg *config.Config) error {
 	p := cfg.Proxy
@@ -219,7 +219,7 @@ func imageAdvice(image string, known bool) string {
 	if !known {
 		return fmt.Sprintf("can't tell which Traefik version proxy.image %q is; hl is tested with %s", image, tested)
 	}
-	return fmt.Sprintf("proxy.image %s is older than %s, the version hl is tested with - use it: `hl unset proxy image`", image, tested)
+	return fmt.Sprintf("proxy.image %s is older than %s, the version hl is tested with - use it: `hl set proxy image=`", image, tested)
 }
 
 // doctorProxy checks the proxy's config file, that its project and network

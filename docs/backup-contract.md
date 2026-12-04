@@ -111,9 +111,10 @@ treating them as `format=0`. `backup list` shows them too, after the contract ar
 
 ## 7. hl
 
-- `hl backup [app...]` — `backup create` for the named apps, or every app that has the contract; apps
-  without it are listed as skipped. `--tag <tag>`.
-- `hl backup --list <app>` — `backup list`, formatted.
+- `hl backup [app...]` — `backup create` for the named apps, or every running app that has the
+  contract; apps without it, and stopped ones, are listed as skipped. (A tagged backup is the
+  app's own `backup create --tag <tag>`; hl has no flag for it.)
+- `hl restore <app>` — `backup list`, formatted.
 - `hl restore <app> <name|latest> [--yes]` — §5.
 Nothing in hl.yml; everything comes from the compose labels.
 

@@ -14,7 +14,7 @@ public Wi-Fi, and not with a port forwarded from your router.
 hl set proxy bind=0.0.0.0     # every interface; or this machine's LAN address only, e.g. bind=192.168.1.20
 ```
 
-`hl show proxy` shows it; `hl unset proxy bind` goes back to `127.0.0.1`.
+`hl status proxy` shows it; `hl set proxy bind=` goes back to `127.0.0.1`.
 
 Restart the proxy so it picks up the new address:
 
@@ -59,10 +59,10 @@ doesn't work from other devices.
 ## 4. Check the firewall
 
 If the page doesn't load from the phone but does on the machine, a firewall is blocking port 80
-(or the proxy's `port`, `hl show proxy`). For example with ufw: `sudo ufw allow from 192.168.1.0/24 to any port 80
+(or the proxy's `port`, `hl status proxy`). For example with ufw: `sudo ufw allow from 192.168.1.0/24 to any port 80
 proto tcp`. On macOS, allow incoming connections for Docker when asked.
 
 ## Going back
 
-`hl unset proxy bind domain` (back to `127.0.0.1` and `localhost`), then `hl down proxy` and
+`hl set proxy bind= domain=` (back to `127.0.0.1` and `localhost`), then `hl down proxy` and
 `hl up`.

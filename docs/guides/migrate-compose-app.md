@@ -39,11 +39,11 @@ hl add ~/code/my-app
 ## 3. Copy the data
 
 For each named volume, copy the old Docker volume into the folder hl will use. hl creates
-`data/<app>/<volume>` on the first command that prepares the app (`hl show my-app --compose` is enough):
+`data/<app>/<volume>` on the first command that prepares the app (`hl status my-app --compose` is enough):
 
 ```sh
-hl show my-app --compose > /dev/null   # creates data/my-app/<volume> folders
-HOMELAB=~/homelab                      # your homelab folder: hl show prints it
+hl status my-app --compose > /dev/null   # creates data/my-app/<volume> folders
+HOMELAB=~/homelab                      # your homelab folder: hl status prints it
 docker run --rm \
   -v my-app_db:/from:ro \
   -v "$HOMELAB/data/my-app/db":/to \

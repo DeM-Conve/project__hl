@@ -41,7 +41,7 @@ func Platform() string {
 	return runtime.Version() + " " + runtime.GOOS + "/" + runtime.GOARCH
 }
 
-// Full is String plus the platform: what `hl version` prints.
+// Full is String plus the platform: what `hl --version` prints.
 func (i Info) Full() string { return i.String() + " " + Platform() }
 
 func resolve(i Info, bi *debug.BuildInfo) Info {
@@ -71,7 +71,7 @@ func resolve(i Info, bi *debug.BuildInfo) Info {
 	return i
 }
 
-// String is the one line `hl version` prints; commit and date only when known
+// String is the one line `hl --version` prints; commit and date only when known
 // (`go install ...@version` builds carry neither).
 func (i Info) String() string {
 	var extra []string

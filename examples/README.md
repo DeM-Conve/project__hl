@@ -21,8 +21,8 @@ hl status
 
 `hl add examples/base-path-app` gives the app its prefix on its own: its compose file uses
 `BASE_PATH_APP_BASE_PATH`, so hl maps it to `${HL_PREFIX}` and says so
-(`env BASE_PATH_APP_BASE_PATH=${HL_PREFIX}`); `hl show base-path-app` lists it.
+(`env BASE_PATH_APP_BASE_PATH=${HL_PREFIX}`); `hl status base-path-app` lists it.
 
 Then open `http://localhost/static-site/` and `http://localhost/base-path-app/`. To see what
-breaks without the base path, `hl unset base-path-app env.BASE_PATH_APP_BASE_PATH` and
+breaks without the base path, `hl set base-path-app env.BASE_PATH_APP_BASE_PATH=` and
 `hl up base-path-app`. Clean up with `hl down` and by deleting `~/homelab-demo`.

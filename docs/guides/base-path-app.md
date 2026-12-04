@@ -43,7 +43,7 @@ env BASE_PATH_APP_BASE_PATH=${HL_PREFIX}
 
 A variable named `<X>_BASE_PATH` in the compose file is mapped to `${HL_PREFIX}` by `hl add`
 itself ([Env hl fills in](../reference.md#env-hl-fills-in)), so there is nothing more to do here;
-`hl show base-path-app` lists it. If your app's variable has another name, `hl add` ends with a
+`hl status base-path-app` lists it. If your app's variable has another name, `hl add` ends with a
 hint instead; set it yourself (single quotes, so your shell leaves `${HL_PREFIX}` for hl):
 
 ```sh
@@ -57,7 +57,7 @@ file. They don't reach the container unless the compose file passes them on, as 
 
 ```sh
 hl up base-path-app
-hl show base-path-app --compose | grep BASE_PATH   # BASE_PATH: /base-path-app
+hl status base-path-app --compose | grep BASE_PATH   # BASE_PATH: /base-path-app
 curl -s http://localhost/base-path-app/ | grep -o 'href="[^"]*"'
 ```
 

@@ -373,9 +373,9 @@ func subnetFix(cfg *config.Config, used []*net.IPNet, nets []dockerNetwork) stri
 	}
 	used = append(used, hostSubnets()...)
 	if free := freeSubnet(used); free != "" {
-		return fmt.Sprintf("use a free one: `hl set proxy subnet=%s`, or let Docker pick: `hl unset proxy subnet`", free)
+		return fmt.Sprintf("use a free one: `hl set proxy subnet=%s`, or let Docker pick: `hl set proxy subnet=`", free)
 	}
-	return "use another: `hl set proxy subnet=<subnet>`, or let Docker pick: `hl unset proxy subnet`"
+	return "use another: `hl set proxy subnet=<subnet>`, or let Docker pick: `hl set proxy subnet=`"
 }
 
 // hostSubnets are the networks of this machine's interfaces; tests replace it.

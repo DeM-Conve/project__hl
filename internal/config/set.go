@@ -32,7 +32,7 @@ const (
 	OpRemove = "-"
 )
 
-// The scopes `hl set`/`hl unset` change besides an app: the settings shared by every app
+// The scopes `hl set` change besides an app: the settings shared by every app
 // (HomelabScope) and the proxy section. ProxyScope is the reserved app name, so no app has it.
 const (
 	HomelabScope = ""
@@ -95,7 +95,7 @@ func HasApp(dir, name string) bool {
 	return found
 }
 
-// UnknownError is a setting or app `hl set`/`hl unset` doesn't know: a usage mistake.
+// UnknownError is a setting or app `hl set` doesn't know: a usage mistake.
 type UnknownError struct{ msg string }
 
 func (e *UnknownError) Error() string { return e.msg }
@@ -121,7 +121,7 @@ func Edit(dir, scope string, changes []Change) error {
 		fields := proxyFields()
 		for k := range removedKeys {
 			if f, ok := strings.CutPrefix(k, "proxy."); ok {
-				fields[f] = reflect.TypeOf("") // only so hl unset can remove it; Check refuses it
+				fields[f] = reflect.TypeOf("") // only so hl set can= remove it; Check refuses it
 			}
 		}
 		return editScope(dir, "proxy.", changes, fields, func(root *yaml.Node) (*yaml.Node, error) {
@@ -149,7 +149,7 @@ func checkSharedBackupLocation(c Change) error {
 func EditApp(dir, name string, changes []Change) error {
 	fields := appFields()
 	for _, f := range removedAppKeys() {
-		fields[f] = reflect.TypeOf("") // only so hl unset can remove it; Check refuses it
+		fields[f] = reflect.TypeOf("") // only so hl set can= remove it; Check refuses it
 	}
 	return editScope(dir, "apps."+name+".", changes, fields, func(root *yaml.Node) (*yaml.Node, error) {
 		apps := lookup(root, "apps")
@@ -243,7 +243,7 @@ func editScope(dir, prefix string, changes []Change, fields map[string]reflect.T
 	if ps := Check(out); len(ps) > 0 {
 		orig, err := os.ReadFile(path)
 		if err == nil && allUnset(changes) && onlyOld(ps, Check(orig)) {
-			// hl unset on a broken hl.yml: one problem at a time may go, as long as none is added.
+			// hl set on= a broken hl.yml: one problem at a time may go, as long as none is added.
 			return writeKeepMode(path, out)
 		}
 		if err == nil && len(Check(orig)) == 0 {
@@ -284,7 +284,7 @@ func onlyOld(ps, old []Problem) bool {
 	return true
 }
 
-// ValueError is a value `hl set`/`hl unset` can't use (a usage mistake): each problem's key is
+// ValueError is a value `hl set` can't use (a usage mistake): each problem's key is
 // the full one (apps.my-app.routing), with no place in hl.yml, since hl.yml wasn't written.
 type ValueError struct{ Problems []Problem }
 
@@ -324,7 +324,7 @@ func applyChange(app *yaml.Node, fields map[string]reflect.Type, c Change) error
 	field, sub, hasSub := strings.Cut(c.Key, ".")
 	t, ok := fields[field]
 	if !ok && c.Unset && present(app, c.Key) {
-		// Not a setting, but in the file (a typo, or a key of another hl version): hl unset
+		// Not a setting, but in the file (a typo, or a key of another hl version): hl set key=
 		// removes it, so a file Check refuses can be fixed without an editor.
 		if !hasSub {
 			remove(app, field)
@@ -511,7 +511,7 @@ func present(m *yaml.Node, key string) bool {
 	return v.Kind == yaml.MappingNode && sub != "" && lookup(v, sub) != nil
 }
 
-// managedKeys are top-level keys hl.yml has that aren't homelab settings: hl unset never
+// managedKeys are top-level keys hl.yml has that aren't homelab settings: `hl set key=` never
 // removes them as a whole.
 var managedKeys = map[string]bool{"version": true, ProxyScope: true, "apps": true}
 

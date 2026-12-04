@@ -17,7 +17,7 @@ The apps' own folders (code, compose files, their `.env` with secrets, bind moun
 Copy the data while the apps are stopped, so databases are consistent on disk:
 
 ```sh
-HOMELAB=~/homelab                             # your homelab folder: hl show prints it
+HOMELAB=~/homelab                             # your homelab folder: hl status prints it
 hl down                                       # stops every app and the proxy
 cd "$HOMELAB/.."
 sudo tar -cpzf "homelab-$(date +%Y%m%d).tar.gz" \
@@ -72,7 +72,7 @@ keeps a copy on this machine as well; a drive only has the one. `hl status` show
 app's newest backup is and says so when they are all still on this disk.
 
 An app whose own `hl.yml` entry sets `env.BACKUP_LOCATION` keeps that value; remove it to use
-the homelab-wide one: `hl unset my-app env.BACKUP_LOCATION`.
+the homelab-wide one: `hl set my-app env.BACKUP_LOCATION=`.
 
 **On a new machine:** install hl, set up the homelab (`hl init`), run the same `hl set` line,
 then `hl up` and `hl restore <app> latest` for each app. The archives are plain `tar.gz` files
@@ -82,7 +82,7 @@ you can still open them by hand if you ever need to, without hl.
 ## Restore
 
 For an app that follows the backup contract, `hl restore <app> <backup|latest>` restores one of
-its backups (`hl backup --list <app>` lists them): it verifies the archive, asks, stops only the
+its backups (`hl restore <app>` lists them): it verifies the archive, asks, stops only the
 services that write the data, restores, and starts them again.
 
 For a copy of the whole homelab folder (see "A full backup"): put it back at the same path as

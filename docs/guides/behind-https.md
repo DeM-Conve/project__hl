@@ -15,7 +15,7 @@ hl set proxy bind=127.0.0.1 port=8080 domain=apps.example.com
 ```
 
 `bind=127.0.0.1` means only the front proxy (on this machine) talks to hl, and `port=8080` leaves
-80 and 443 to the front proxy; `hl show proxy` prints the settings. `domain` is the public name; with host routing apps are at `<app>.apps.example.com`, with path
+80 and 443 to the front proxy; `hl status proxy` prints the settings. `domain` is the public name; with host routing apps are at `<app>.apps.example.com`, with path
 routing at `apps.example.com/<app>/`. Restart: `hl down proxy && hl up`.
 
 ## 2. Front proxy

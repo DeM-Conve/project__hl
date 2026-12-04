@@ -19,7 +19,7 @@ internal/fsutil         atomic file writes (temp file + rename, mode and symlink
 internal/interrupt      Ctrl-C/SIGTERM while docker runs (Notify, Run, exit code 128+signal)
 internal/gen            writes the per-app override, the proxy's compose file and its Traefik
                         static config, and checks a user-supplied one (pure functions)
-internal/scan           finds apps in the `projects` folders and plans `hl sync` (no writes, no Docker)
+internal/scan           finds apps in the `projects` folders and plans `hl init` (no writes, no Docker)
 internal/version        version, commit, build date (ldflags, else Go build info)
 ```
 
@@ -61,7 +61,7 @@ Commands that start or stop apps first take one inventory of every compose conta
 `config_files` and `backup.contract` labels). It answers "is the proxy running", the HEALTH
 column, which apps have the backup contract (BACKUP column), and who owns
 a project: a project whose containers were started from another homelab's `.hl/` folder
-(`inventory.owner`) is never started, stopped or replaced - `up`/`restart`/`rebuild`/
+(`inventory.owner`) is never started, stopped or replaced - `up`/
 `remove` refuse with the fix, `down` leaves it out with a warning. If Docker can't be
 reached, that first call fails with docker's own message and a hint.
 
@@ -72,14 +72,14 @@ resolved model, so anything compose accepts (includes, extends, profiles, interp
 
 - App names match `^[a-z0-9][a-z0-9._-]*$` (dots allowed, e.g. `my-app.io`). `hl add` derives one
   from the folder name (`config.NameFor`: `My App` -> `my-app`), after `config.Stripped` drops the
-  first `strip_prefix` it starts with (`project__blog` -> `blog`); `scan.AppName` does the same for init/sync.
+  first `strip_prefix` it starts with (`project__blog` -> `blog`); `scan.AppName` does the same for init.
 - A homelab's optional top-level `name` prefixes its Docker names: projects `hl-<name>-<id>`,
   default proxy project and network `hl-<name>-proxy` (`Config.ProjectName`, `ProxyProject`).
   Without it they are `hl-<id>` and `hl-proxy` as before, so existing setups keep their names.
 - Reserved names: one list in `internal/config/reserved.go` (`IsReserved`, `ReservedAppNames`),
   compared by ID. It holds only `proxy` (`defaults.ReservedAppName`): its project would be the
   proxy's default `hl-proxy`, and commands take `proxy` to mean the proxy. `ValidName` (so
-  `Load` and `hl add`) and `scan` (init/sync skip such folders) use it. `Validate` also rejects an app whose
+  `Load` and `hl add`) and `scan` (init skips such folders) use it. `Validate` also rejects an app whose
   `hl-<id>` equals the proxy's project.
 - `config.ID` turns `.` and `_` into `-` for Docker and Traefik: compose project `hl-<id>` (two apps
   with the same ID are a config error),
@@ -126,7 +126,7 @@ and, with `proxy.debug`, `accessLog` (format `common`). There is no `api` sectio
 no file provider and no way to use a file of one's own: `proxy.config`, `proxy.dynamic`,
 `proxy.dashboard`, `proxy.dashboard_public`, `proxy.access_log` and `proxy.log_level` were removed
 on 2026-10-27; `config.removedKeys` makes `Check` report each as removed, with the
-`hl unset proxy <key>` that drops it (`config.Edit` accepts unsetting them). The same map holds
+`hl set proxy <key>=` that drops it (`config.Edit` accepts unsetting them). The same map holds
 `proxy.network`, `proxy.project` and the app keys `env_files` and `prefix` (as `apps.*.<key>`;
 `Check` looks keys up by their pattern, `EditApp` accepts unsetting them). Path routing serves
 every app at `/<app>` (`Config.Prefix`); only a rename changes it.
@@ -144,7 +144,7 @@ earlier versions wrote, so upgrading keeps the existing network and its subnet
 is no TLS entrypoint.
 
 **Upgrading from the flag-based proxy**: a running proxy keeps running until the next `hl up proxy`
-(or `hl down` and `hl up`), which recreates only the container; `hl show proxy` says when the
+(or `hl down` and `hl up`), which recreates only the container; `hl status proxy` says when the
 running proxy predates the current config (compose's `config-hash` label vs `docker compose config
 --hash traefik`).
 
@@ -160,9 +160,9 @@ without a terminal (`stdinTerminal`, `golang.org/x/term`) it takes `Exposed`'s p
 `service=` only when no service has a preferred name (or `port=` when the service publishes several). Settings given to
 `hl add` skip the question. `hl add <folder> key=value...` takes `hl set <app>`'s keys (applied to the new
 `config.App` by `config.ApplyApp`, the same parsing as `hl set`) plus `name`; `env.NAME=` with no value is
-left out of the mapped env. A routed service that fails `scan.LooksWeb` (what init/sync skip a
+left out of the mapped env. A routed service that fails `scan.LooksWeb` (what init skips a
 folder for) gets a warning naming `routing=none` instead of the base-path hint, which (one line,
-the same in `applyPlan` for init and sync) is shown only with path routing when no value maps
+the same in `applyPlan` for init) is shown only with path routing when no value maps
 `${HL_PREFIX}`.
 `hl add` writes the picked `service` and `port` into `hl.yml` so later changes to the app's compose
 file don't silently move the route; `prepared` only detects them when `hl.yml` leaves them empty.
@@ -184,7 +184,7 @@ after the `HL_*` values: `$TZ` (unless it names a file, `:...`), else the part a
 of `/etc/localtime`'s symlink target (Linux and macOS), else `/etc/timezone`. If none tells,
 no `TZ` is added. `config.HostTimeZone` is a variable so tests can fix it; the paths are in
 `internal/defaults`. `config.EnvVars` reports it with the source (`host ($TZ)`, ...), and
-`hl show` (no app) lists it with the shared env.
+`hl status --settings` (no app) lists it with the shared env.
 
 `defaults.EnvDefaults` (`BACKUP_LOCATION=${HL_DATA}/backups`, `config.envDefaults`) work the same
 way: added after `TZ` when neither the shared `env`, the app's `env` nor the app's `.env` sets
@@ -196,7 +196,7 @@ These are only interpolation variables: an app sees them in its containers only 
 file passes them through (e.g. `environment: BASE_PATH: ${MY_APP_BASE_PATH:-}`).
 
 **Auto-mapped env** (`scan.AutoEnv`, rules in `internal/defaults`: `EnvBasePathSuffix`,
-`EnvURLSuffix`, `EnvByName`): `hl add`, and `hl init`/`hl sync` for each new app
+`EnvURLSuffix`, `EnvByName`): `hl add`, and `hl init` for each new app
 (`scan.PlanAdds` with a `VarsFunc`), run `docker compose config --variables --format json`
 (`compose.Project.Variables`; only the names are used) and write the matching values into
 `apps.<app>.env`, where they are ordinary settings. `<X>_BASE_PATH` -> `${HL_PREFIX}` with path
@@ -212,31 +212,31 @@ warns. Kept apps are never re-mapped.
   exists, belongs to the proxy project; otherwise it stops with the fix (`hl set name=<name>`, which
   gives this homelab its own project and network, and `hl set proxy port=`), so a second homelab never stops or reconfigures the first one's
   proxy. Without Docker the check is skipped.
-- **The proxy as a pseudo-app**: `proxy` is the reserved app name, so `up`, `down`, `restart`,
-  `rebuild`, `logs` and `show` take it among their arguments (`splitProxy`); the proxy runs first,
+- **The proxy as a pseudo-app**: `proxy` is the reserved app name, so `up`, `down`, `logs` and
+  `status` take it among their arguments (`splitProxy`); the proxy runs first,
   then any apps named with it. `up proxy` (`upProxy`) starts it, or runs `up --detach` on a running
   one so compose recreates it only when its files changed. Before that, `moved` reads the
   running container's published address (`docker ps --format {{.Ports}}`); when the port
   differs from `proxy.port` (or the bind does and neither is a wildcard address), `checkPort`
   runs first and a busy address is refused with the running proxy left alone - compose would
   remove it and then fail to bind the new one. `statusAfter` prints a command's error before
-  the status table and exits 1. `rebuild proxy` adds
-  `--force-recreate`; `restart proxy` restarts its container (starting it when it isn't running);
+  the status table and exits 1. `up proxy --build` adds `--force-recreate`, and `--pull`
+  `--pull always` too (`--build` and `--pull` only recreate a proxy that is named);
   `down proxy` is `downProxy`; `logs proxy` runs `docker compose logs` on it. Other commands that
   take an app refuse it with a hint (`targets`). Completion offers `proxy` where it is accepted.
-- `show proxy` (`showProxy`): state and health of the proxy container, listen address, every
+- `status proxy` (`showProxy`): state and health of the proxy container, listen address, every
   `proxy.*` setting with its source (`config.Settings`) and the running image when it differs,
   the static config file, a clash, an image
   older than `config.TestedTraefikVersion`, and whether the running container predates the config
   (compose's `config-hash` label vs `docker compose config --hash traefik`).
 - `doctor` also checks the proxy config (as above), the project/network ownership, and warns (not a
   failure) when `proxy.image` is older than the tested Traefik or its version can't be told, and
-  when the running proxy predates hl.yml (`proxyBehind`, the same config-hash check as `show
+  when the running proxy predates hl.yml (`proxyBehind`, the same config-hash check as `status
   proxy`; the running hash from `docker ps --format {{.Label "com.docker.compose.config-hash"}}`).
 - `up` with no app runs the proxy's own `up` first (`upProxy`, as `hl up proxy`: compose
   recreates it only when its files changed, and a new address is checked before that), then
-  every app, so `hl set proxy ...` then `hl up` applies. `up <app>`, `rebuild` and `restart`
-  start the proxy first only if none of its containers runs (`ensureProxy`), because each
+  every app, so `hl set proxy ...` then `hl up` applies. `up <app>` (with or without `--build`)
+  starts the proxy first only if none of its containers runs (`ensureProxy`), because each
   override joins the proxy network as `external`; a running proxy is left alone, so one app
   doesn't drop every app's routes for a moment. Before
   starting it (`startProxy`, also `hl up proxy`): `checkPort` - something else on `bind:port`?
@@ -246,7 +246,7 @@ warns. Kept apps are never re-mapped.
   another Docker network or one of the machine's own, each with the fix (a free `172.x.0.0/16`).
 - Multi-app commands (`eachApp`) run every app even when one fails, print each failure as it
   happens and end with "n of m apps failed: ..." (exit 1). An interruption stops the loop.
-- `--wait` (`up`, `rebuild`) runs the command as usual (every service starts), then
+- `--wait` (`up`, with or without `--build`/`--pull`) runs the command as usual (every service starts), then
   `up --detach --wait --wait-timeout <s> <services>` (`defaults.WaitTimeout`, fixed; tests
   replace `waitTimeout`) for the routed service and its
   `depends_on`, followed through (`compose.Model.WithDeps`, from the model `prepare` already
@@ -269,7 +269,7 @@ warns. Kept apps are never re-mapped.
   characters escaped, to `ignore`; `hl add` removes an `ignore` entry that is exactly the
   folder's name),
   deletes it from `hl.yml` and `.hl/<app>/`, and keeps `data/<app>/`.
-- `rebuild --pull` per app (`pullAndRebuild`): no pull if `git status --porcelain` fails (not a repo) or shows changes; otherwise
+- `up --pull` per app (`pullAndRebuild`; `--pull` implies `--build`): no pull if `git status --porcelain` fails (not a repo) or shows changes; otherwise
   `git pull --ff-only` (a failed pull is a failure for that app; the folder is left as it was),
   then `up --detach --build` either way. It ends with the pulled apps and the ones rebuilt without a pull, and why.
 - `status`: STATE `down`, `up n/m` or `partial n/m`; HEALTH from the containers' status:
@@ -287,14 +287,12 @@ warns. Kept apps are never re-mapped.
 - `logs` with no app runs `docker compose logs` for every app that has containers at once, each
   line prefixed by its app; `--tail` (default `defaults.LogTail`) and `-f` apply to all. With
   none, it says nothing is running (exit 0).
-- `restart` leaves out apps with no containers (`runningApps`: "`<app>` isn't running - start it
-  with: `hl up <app>`", exit 0, like `logs`): compose's restart would do nothing for them, and
-  the proxy isn't started when no named app runs.
-- `show` (`internal/cli/show.go`) reads `hl.yml` and, only for an app whose `service` or `port`
+- `status <app|proxy>` (`statusCmd`; `showApp`/`showProxy`/`showHomelab` in
+  `internal/cli/show.go`) reads `hl.yml` and, only for an app whose `service` or `port`
   isn't pinned, the compose model (`docker compose config`, as `prepared` would; nothing is
   written or started). The env list comes from `config.EnvVars`: `AppEnv` with one entry per
   name, its source (`hl`, the shared `env`, the app's `env`), the value as written, and the
-  source it overrides. With no app it lists the homelab folder and its source (`homeSource`),
+  source it overrides. `--settings` (no app) lists the homelab folder and its source (`homeSource`),
   the `proxy.*` entries of `config.Settings` that `hl.yml` sets, the shared env with the `TZ`
   apps get (`config.HostTimeZone` when the shared env has none), the projects folders (and which
   are missing), `ignore` with the built-in patterns, `strip_prefix`, and the apps.
@@ -303,7 +301,7 @@ warns. Kept apps are never re-mapped.
   after two spaces, so one long path doesn't push every row; values hl works out itself, an
   app's `project` and `url`, have no source), except the homelab's app list, which is in
   columns (name, URL, folder), and paths inside the user's home
-  folder print as `~/...` (`tilde`, also in `hl status` and `hl show proxy`).
+  folder print as `~/...` (`tilde`, also in `hl status` and `hl status proxy`).
 - `backup` and `restore` (`internal/cli/backup.go`) drive an app's own `backup` service as
   [backup-contract.md](backup-contract.md) describes; nothing about it is in `hl.yml`.
   `loadBackupApp` reads the app's model first, without preparing it (`project` + `Model`), and
@@ -318,8 +316,8 @@ warns. Kept apps are never re-mapped.
   answer, and its stderr is shown as it comes). `backup` with no app loads every app first,
   then runs `create` for the running ones with the contract and lists the rest as skipped (a
   stopped one with the age of its newest backup, `backupAge` in `backupage.go`); with apps
-  named, one without the contract is a failure. `--list` prints `backup list`'s tab-separated
-  lines as a table (sizes made readable). `restore` refuses without a terminal unless `--yes`
+  named, one without the contract is a failure. `restore <app>` with no backup name prints
+  `backup list`'s tab-separated lines as a table (sizes made readable). `restore` refuses without a terminal unless `--yes`
   (before any docker call), needs a `backup.stop` label and a running app (the database must be
   up), resolves `latest` to the first line of `backup list` whose tag isn't `pre-restore` (going back
   to a safety backup is a choice made by name) so the name it verifies, shows and restores is the
@@ -332,8 +330,12 @@ warns. Kept apps are never re-mapped.
   services stopped, with a hint. Empty stdout after a successful restore means
   there was no data, so no safety backup (said so, not an error). hl exits with the contract's 3 and 4 itself (`codedError`,
   printed like any error, then `report` returns its code); any other failure is 1.
-- `open` prints the URL and only launches `xdg-open`/`open` on macOS or when `DISPLAY` or
-  `WAYLAND_DISPLAY` is set.
+- **Removed commands** (`removedCommands` in cli.go): cobra's `unknown command "<name>"` for
+  `rebuild`, `restart`, `show`, `unset`, `sync`, `version` or `open` becomes "hl <name> was
+  removed: use ..." (a usage error, exit 2). They aren't aliases or hidden commands. `help` and
+  `completion` stay but aren't listed (the usage template lists only available commands;
+  `CompletionOptions.HiddenDefaultCmd`). `--version` is cobra's `Version` field, set to
+  `version.Get().Full()`.
 - `shell` runs `bash` if the container has it, else `sh` (`defaults.Shell`, a fixed string; the
   service name is validated so it can't pass as a flag). Without a service it uses the pinned or
   detected one. It exits with the shell's own status. It checks the inventory first: a service
@@ -353,7 +355,7 @@ warns. Kept apps are never re-mapped.
   out apps already typed; `logs` and `shell` complete the app's services after the app name.
 - Output: colours only on a terminal (`golang.org/x/term`; `/dev/null` is not one) and never with
   `NO_COLOR` set. Commands write through `cli.stdout`/`stderr`, set from cobra's writers.
-- Errors (`cli.report`): hints that fix a setting name the `hl set`/`hl unset` command, not the
+- Errors (`cli.report`): hints that fix a setting name the `hl set` command, not the
   `hl.yml` key (`name`'s is `cli.nameHowTo`: `hl down` first). `error: <what failed>`, then `hint: <what to do>` when known - from a
   `hintError` the code attached, or read from docker's own error output (`dockerHint`: daemon
   down, permission, port allocated, old compose, pool overlap, missing network, name conflict,
@@ -363,8 +365,8 @@ warns. Kept apps are never re-mapped.
   SIGTERM. A running docker/git command (`compose.Exec` -> `interrupt.Run`) is waited for; SIGINT
   from a terminal already reached it, other signals are passed on; a second signal kills it. No
   further app is started, and hl exits 128+signal without an error line.
-- Windows: `supported` (the root's PersistentPreRunE) refuses every command but `version`,
-  `help` and `completion` with a friendly error suggesting WSL 2.
+- Windows: `supported` (the root's PersistentPreRunE) refuses every command but `--version`
+  (cobra prints it before PersistentPreRunE), `help` and `completion` with a friendly error suggesting WSL 2.
 
 ## Editing hl.yml
 
@@ -382,7 +384,7 @@ encoder's output (a blank line inside a block scalar), the encoder's output is w
 
 - `hl add`/`hl remove` (`config.AddApp`, `RemoveApp`) touch only the `apps:` mapping (`apps: {}`
   from the template is turned into a block mapping).
-- `hl set`/`hl unset` (`config.Edit`, `internal/config/set.go`) change keys of one scope: an
+- `hl set` (`config.Edit`, `internal/config/set.go`) change keys of one scope: an
   app (`config.EditApp`), the proxy (`config.ProxyScope`, i.e. `proxy`, the reserved app name,
   so never an app) or the homelab's own settings (`config.HomelabScope`, no first argument:
   `env`, `name`, `projects`, `ignore`, `strip_prefix`).
@@ -406,7 +408,7 @@ encoder's output (a blank line inside a block scalar), the encoder's output is w
   replaced value keeps the old one's comments. The new
   content is run through `config.Check` and written only if it has no problems, or, for an
   unset on a file that already has problems, if it has none the file didn't have (`onlyOld`, by
-  key and message), so a broken file can be fixed one `hl unset` at a time. `hl unset` also
+  key and message), so a broken file can be fixed one `hl set key=` at a time. `hl set key=` also
   removes a key that is no setting but is in the file at that scope (`config.Present`; at the
   top level not `version`, `proxy` or `apps`), and the CLI notes that it wasn't a known setting
   (`knownSetting`); a key neither known nor present stays an unknown key. An unknown key
@@ -422,14 +424,15 @@ encoder's output (a blank line inside a block scalar), the encoder's output is w
   `project` of the changed app must resolve, and the service be in its model when that can be
   read). The CLI tells
   the scopes apart without guessing: for `set`, a first argument with `=` can't be an app name,
-  so it is the shared scope; for `unset`, a homelab key (`env`/`env.NAME`, or any key hl.yml
-  has at the top) is the shared scope unless an app has that name (`config.HasApp`). It then
+  so it is the shared scope. `key=` with no value is a `Change` with `Unset` (`parseSettings`); at
+  the shared scope a key that isn't a setting may only be removed that way, when hl.yml has it
+  (`config.Present`). It then
   prints what applies the change (`applyCommand`:
   `hl up <app>`, `hl up proxy` for the proxy's `bind`, `image` and `debug`, `hl up` for the
   shared env, `name` and the proxy's `domain`, `routing` or `port` (they are in the apps' routes
-  or `HL_URL`; a bare `hl up` applies the proxy first), `hl sync` for the projects settings, or
+  or `HL_URL`; a bare `hl up` applies the proxy first), `hl init` for the projects settings, or
   `hl down` then `hl up` when the proxy's subnet changed).
-- There is no editor command: every key is reachable with `hl set`/`hl unset`. A file broken by
+- There is no editor command: every key is reachable with `hl set`. A file broken by
   hand fails `config.Load` with a `*config.ProblemsError` (each problem with file:line:column);
   `cli.load` adds the hint to fix those lines in an editor and re-check with `hl doctor`.
 
@@ -447,12 +450,12 @@ values with their lines.
 **Versions** (`defaults.ConfigVersion`): `version: 1`; no line means
 the format before versions (0), which loads as before. `config.Upgrade` adds the line (at the top,
 after any header comment) and the CLI prints a note; it runs before `add`/`remove` and after
-`set`/`unset`. `Validate` refuses a version above `defaults.ConfigVersion`.
+`set` (`key=` to remove). `Validate` refuses a version above `defaults.ConfigVersion`.
 
 There is no JSON Schema for hl.yml (removed 2026-10-27): `Check` walks the Go types, and
 nobody is meant to open the file.
 
-**Settings listing** (`config.Settings`, used by `hl show` and `hl show proxy`): the
+**Settings listing** (`config.Settings`, used by `hl status --settings` and `hl status proxy`): the
 homelab-wide fields of `Config` by reflection, the default taken by running `defaults()` on an
 empty config, the source `hl.yml` when the raw file sets it.
 
@@ -461,10 +464,10 @@ empty config, the source `hl.yml` when the raw file sets it.
 `internal/version` holds `Version`/`Commit`/`Date`, set by GoReleaser's `-ldflags -X`. Without them
 `Get` fills in from `runtime/debug` build info: the module version for `go install ...@vX`, and
 ``vcs.revision`/`vcs.time` for builds from a checkout (`-dirty` with `vcs.modified`). `String`
-omits commit and date when unknown; `Full` (what `hl version` prints) adds the Go
+omits commit and date when unknown; `Full` (what `hl --version` prints) adds the Go
 version and OS/architecture for bug reports.
 
-## Projects folders: `hl init` and `hl sync`
+## Projects folders: `hl init`
 
 hl.yml's `projects`, `ignore` and `strip_prefix` (a separate block in `config.Config`; edits in
 `config/projects.go`) drive both commands. Their defaults (`.hlignore`, the always-ignored name
@@ -508,8 +511,8 @@ patterns, the folders init suggests, init's fallback port and network bind) are 
   `config.EditApp` with the new `path` (name, settings, `data/<app>/` and `.hl/<app>/` stay). All edits keep
   hl.yml's comments.
 - **`hl status`** calls `syncHint`: `scan.Compare`, then, for new folders only, `scan.PlanAdds`
-  (one `docker compose config` each, as sync does), and prints one line when sync would add an
-  app or remove a gone one. Folders sync only skips are left out, so the hint doesn't stay
+  (one `docker compose config` each, as init does), and prints one line ("run hl init") when
+  init would add an app or remove a gone one. Folders init only skips are left out, so the hint doesn't stay
   forever. When another homelab runs the proxy project, the header says so instead of this
   homelab's address. The BACKUP column (`backupOf` in `backupage.go`, shared with `hl doctor`)
   reads the host folder of the app's `BACKUP_LOCATION` (`AppEnv`, else the app's `.env`; a
@@ -522,9 +525,12 @@ patterns, the folders init suggests, init's fallback port and network bind) are 
   folder on the same disk is a fine destination).
 - **`hl init`** sets up the folder given, else the one `config.Home` finds (so a second run adds
   new apps to it), else `~/homelab` (`defaults.HomelabDir`) - never the current folder by itself
-  (`initDir`). After recording the default it runs `config.Home` again and warns (`otherHome`)
-  when `--home`, `$HL_HOME` or an hl.yml above the working folder would still win; the plan has a
-  `default` line when another homelab was the default (`config.DefaultHome`). It plans first and writes nothing until it is confirmed: the settings come from `--projects`,
+  (`initDir`). It records the default (`config.SetDefaultHome`) only when none is recorded or
+  neither `--home` nor `$HL_HOME` was given (`defaultChange`), so a test or a second homelab
+  reached that way can't replace it; otherwise it says the default stays. After recording it
+  runs `config.Home` again and warns (`otherHome`) when `--home`, `$HL_HOME` or an hl.yml above
+  the working folder would still win; the plan has a `default` line when another homelab was the
+  default (`config.DefaultHome`). It plans first and writes nothing until it is confirmed: the settings come from `--projects`,
   `--strip-prefix` and defaults only (the proxy has no flags: path routing on `127.0.0.1`;
   `--projects`, else `defaults.CandidateProjects` that exist in the home folder;
   the default port, or the first of `defaults.AltPorts` that is free and unclaimed when that is
@@ -542,12 +548,12 @@ patterns, the folders init suggests, init's fallback port and network bind) are 
   the homelab in memory (with no `--strip-prefix`, `strip_prefix` is `scan.SharedPrefixes` of the
   new folders' names; `none` turns that off), `initPlan` runs `scan.Compare`/`scan.PlanAdds` on it (service, port,
   env, skips) and prints the plan with `printPlan`. Then, only when there is something to write and `--yes`
-  isn't given: without a terminal it stops ("pass --yes", like `hl sync`), else one `confirm`
+  isn't given: without a terminal it stops ("pass --yes", like `hl init`), else one `confirm`
   (`prompt.go`, plain bufio, Enter = yes); "no" writes nothing. On an existing homelab with
   nothing to write it says `nothing to change in hl.yml`; when only the default homelab would
   change and there is no terminal (and no `--yes`), it says so, keeps the default and exits 0. Pre-flight runs the
   doctor's docker checks; without a working docker it still writes hl.yml but leaves app
-  detection to `hl sync`. Port check: `net.Listen` on bind:port; only "address in use" counts
+  detection to `hl init`. Port check: `net.Listen` on bind:port; only "address in use" counts
   as busy (a normal user may not open port 80, Docker can). A new hl.yml is the short `Template`
   (header comment, `version`, `apps: {}`) plus, through the yaml node tree
   (`config.WriteNew`, `O_EXCL`, so it never overwrites), `projects`, `strip_prefix` and a
@@ -555,7 +561,8 @@ patterns, the folders init suggests, init's fallback port and network bind) are 
   folders are stored relative inside the homelab, with `~` inside the user's home, else
   absolute. On an existing hl.yml init only saves `projects`/`strip_prefix` when the flag is
   given and hl.yml has none (`initWhy.saveProjects`/`saveStrip`, a `+ ... (hl.yml updated)` plan
-  line) and adds the new apps; the usual projects folders (`candidateProjects`) are only named in
+  line) and applies the whole `scan.Plan` (what `hl sync` did until 2026-12-04): adds, moves,
+  removes and updates, each in the plan first; the usual projects folders (`candidateProjects`) are only named in
   the plan, and the `.gitignore` is written for a new homelab only. The plan's first line says
   `existing homelab <dir>`; a change of the default homelab is asked about like a write.
 

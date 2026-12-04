@@ -33,7 +33,7 @@ Replace `0.1.0` with the version you release.
    goreleaser release --snapshot --clean        # builds dist/ without publishing
    v=$(basename dist/hl_*_"$(go env GOOS)"_"$(go env GOARCH)".tar.gz | cut -d_ -f2)
    HL_DOWNLOAD_URL="file://$PWD/dist" sh install.sh --version "$v" --dir /tmp/hl-try
-   /tmp/hl-try/hl version
+   /tmp/hl-try/hl --version
    ```
 
    That installs the snapshot (version `<next patch>-next`) through the real install script and
@@ -78,7 +78,7 @@ Replace `0.1.0` with the version you release.
    ```sh
    gh release view v0.1.0
    curl -fsSL https://raw.githubusercontent.com/DeM-Conve/project__hl/main/install.sh | sh -s -- --dir /tmp/hl-check
-   /tmp/hl-check/hl version                      # hl v0.1.0 (commit ..., built ...)
+   /tmp/hl-check/hl --version                      # hl v0.1.0 (commit ..., built ...)
    go install github.com/DeM-Conve/project__hl/cmd/hl@v0.1.0
    ```
 

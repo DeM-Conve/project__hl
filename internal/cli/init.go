@@ -42,20 +42,31 @@ hl init works out a plan from its flags and defaults - the homelab folder, the
 projects folders (default: ` + strings.Join(defaults.CandidateProjects, ", ") + ` in your home, those that exist),
 the proxy, every app found with its service, port and env, and the folders it
 skips - shows it, and asks once before writing anything. --yes applies it
-without asking; without a terminal (a script, a pipe) --yes is required, as
-for hl sync. To change the plan, run it again with other flags.
+without asking; without a terminal (a script, a pipe) --yes is required. To
+change the plan, run it again with other flags.
 
 init picks the proxy itself: ` + config.ProxyDefaults().Routing + ` routing on ` + config.ProxyDefaults().Bind + ` (this machine only), port
 ` + fmt.Sprint(config.ProxyDefaults().Port) + `, or the first free of ` + joinInts(defaults.AltPorts) + ` when that one is in use or is
 another homelab's proxy port (the default homelab's, or one Docker has containers of).
 Change it afterwards with hl set proxy (bind=0.0.0.0, port=8080, routing=host).
-To leave out an app init adds, hl remove <app> afterwards (hl sync won't add it
+To leave out an app init adds, hl remove <app> afterwards (hl init won't add it
 back).
 
-On an existing homelab hl.yml is kept; init adds the apps that are new in its
-projects folders, and saves --projects or --strip-prefix if hl.yml has none.
-Nothing else is written into it: the usual projects folders are only named in
-the plan (hl init --projects ~/code saves one).`,
+On an existing homelab hl.yml is kept, and init makes it follow the projects
+folders:
+  + add     a new subfolder with a compose file (service, port and env detected like hl add)
+  ~ moved   an app whose folder is gone, when exactly one new folder routes the same
+            service and port (and has its data volumes): path changes, the app keeps its
+            name, settings and data
+  - remove  an app whose folder is gone; its data in data/<app> stays
+  ~ update  an app whose pinned service or port is no longer in its compose file
+Folders matching ignore: in hl.yml, hidden ones, and ones with a ` + defaults.IgnoreFile + ` file are
+skipped; apps outside the projects folders are left alone. It also saves --projects or
+--strip-prefix if hl.yml has none. Nothing else is written into it: the usual projects
+folders are only named in the plan (hl init --projects ~/code saves one).
+
+init makes the homelab the default (the one hl uses without --home), except that one
+reached through --home or $` + defaults.HomeEnv + ` doesn't replace a default already recorded.`,
 		Example: `  hl init                                   # plan for ~/homelab, then ask
   hl init ~/homelab --projects ~/code --yes # no question
   hl init --projects ~/code --strip-prefix project__
@@ -177,17 +188,20 @@ func runInit(in io.Reader, out io.Writer, args []string, o initOptions) error {
 	if err != nil {
 		return err
 	}
-	toAdd := 0
+	toAdd, changes := 0, 0
 	for _, a := range adds {
 		if a.Kind == scan.Add {
 			toAdd++
 		}
+		if a.Kind != scan.Skip {
+			changes++
+		}
 	}
 
 	// Ask once, when there is something to write (or the default homelab changes).
-	old := config.DefaultHome()
-	newDefault := old != "" && !samePath(old, dir)
-	nothing := existing && !saveProjects && !saveStrip && toAdd == 0
+	old, record := defaultChange(dir)
+	newDefault := record && old != "" && !samePath(old, dir)
+	nothing := existing && !saveProjects && !saveStrip && changes == 0
 	if nothing && newDefault && !o.yes && !stdinTerminal(in) {
 		// Only the default homelab would change: not worth an error without a terminal.
 		say("nothing to change in %s; the default homelab stays %s (hl init --yes %q makes this one the default)",
@@ -197,7 +211,7 @@ func runInit(in io.Reader, out io.Writer, args []string, o initOptions) error {
 	if nothing {
 		say("nothing to change in %s", config.FileName)
 	}
-	if !existing || saveProjects || saveStrip || toAdd > 0 || newDefault {
+	if !existing || saveProjects || saveStrip || changes > 0 || newDefault {
 		switch {
 		case o.yes:
 		case !stdinTerminal(in):
@@ -238,11 +252,15 @@ func runInit(in io.Reader, out io.Writer, args []string, o initOptions) error {
 	if err := os.MkdirAll(filepath.Join(dir, defaults.DataDir), defaults.DataDirMode); err != nil {
 		return err
 	}
-	if err := config.SetDefaultHome(dir); err != nil {
-		return err
+	if record {
+		if err := config.SetDefaultHome(dir); err != nil {
+			return err
+		}
+		say("default homelab: %s", dir)
+		otherHome(out, dir)
+	} else if !samePath(old, dir) {
+		say("the default homelab stays %s (this one was reached through --home or $%s)", old, defaults.HomeEnv)
 	}
-	say("default homelab: %s", dir)
-	otherHome(out, dir)
 
 	if cfg, err = config.Load(dir); err != nil {
 		return err
@@ -255,7 +273,7 @@ func runInit(in io.Reader, out io.Writer, args []string, o initOptions) error {
 	case len(cfg.Apps) > 0:
 		say("next: hl up")
 	case len(cfg.Projects) == 0:
-		say("next: hl set projects+=<folder> (then hl sync), or hl add <app folder>")
+		say("next: hl set projects+=<folder> (then hl init), or hl add <app folder>")
 	default:
 		say("next: hl add <app folder>")
 	}
@@ -279,8 +297,12 @@ func initPlan(out io.Writer, cfg *config.Config, o initOptions, dockerOK bool, w
 	} else {
 		w("homelab", "%s (new hl.yml, data/)", cfg.Dir)
 	}
-	if old := config.DefaultHome(); old != "" && !samePath(old, cfg.Dir) {
-		w("default", "this homelab becomes the default, instead of %s (hl --home %q ... still reaches that one)", old, old)
+	if old, record := defaultChange(cfg.Dir); old != "" && !samePath(old, cfg.Dir) {
+		if record {
+			w("default", "this homelab becomes the default, instead of %s (hl --home %q ... still reaches that one)", old, old)
+		} else {
+			w("default", "stays %s (this one is reached through --home or $%s)", old, defaults.HomeEnv)
+		}
 	}
 	switch {
 	case why.saveProjects:
@@ -334,31 +356,53 @@ func initPlan(out io.Writer, cfg *config.Config, o initOptions, dockerOK bool, w
 			fmt.Fprintf(out, "%swarning:%s projects folder %s not found\n", yellow, reset, r)
 		}
 		switch {
+		case existing && dockerOK:
+			// The whole plan: adds, moves, removes and updates.
+			plan = scan.Plan(cfg, d, modelFunc(cfg), varsFunc(cfg))
+			if len(plan) == 0 {
+				w("apps", "%s is in sync with %s", config.FileName, strings.Join(cfg.Projects, ", "))
+			}
 		case len(d.New) == 0:
 			w("apps", "no new apps in %s", strings.Join(cfg.Projects, ", "))
 		case !dockerOK:
-			w("apps", "found %s, but hl needs docker to read their compose files - fix the above, then run hl sync",
-				plural(len(d.New), "folder", "folders"))
+			w("apps", "found %s, but hl needs docker to read their compose files - fix the above, then run hl init again",
+				plural(len(d.New), "new folder", "new folders"))
 		default:
 			plan = scan.PlanAdds(cfg, d, modelFunc(cfg), varsFunc(cfg))
 		}
 	}
 
 	chosen := plan
-	// Adds first, then what is skipped and why.
-	sort.SliceStable(chosen, func(i, j int) bool { return chosen[i].Kind == scan.Add && chosen[j].Kind != scan.Add })
-	adds := 0
+	// Changes first, then what is skipped and why.
+	sort.SliceStable(chosen, func(i, j int) bool { return chosen[i].Kind != scan.Skip && chosen[j].Kind == scan.Skip })
+	counts := map[scan.Kind]int{}
 	for _, a := range chosen {
-		if a.Kind == scan.Add {
-			adds++
-		}
+		counts[a.Kind]++
 	}
 	if len(plan) > 0 {
-		w("apps", "%s to add", plural(adds, "app", "apps"))
+		summary := []string{plural(counts[scan.Add], "app", "apps") + " to add"}
+		for _, k := range []struct {
+			kind scan.Kind
+			what string
+		}{{scan.Move, "moved"}, {scan.Remove, "to remove"}, {scan.Update, "to update"}} {
+			if counts[k.kind] > 0 {
+				summary = append(summary, fmt.Sprintf("%d %s", counts[k.kind], k.what))
+			}
+		}
+		w("apps", "%s", strings.Join(summary, ", "))
 		printPlan(out, cfg, chosen)
 	}
 	fmt.Fprintln(out)
 	return chosen, nil
+}
+
+// defaultChange is the recorded default homelab and whether init may record dir in its place:
+// always when none is recorded yet, or when the homelab wasn't reached through --home or
+// $HL_HOME (a test or a second homelab must not take over the default by accident).
+func defaultChange(dir string) (old string, record bool) {
+	old = config.DefaultHome()
+	explicit := homeFlag != "" || os.Getenv(defaults.HomeEnv) != ""
+	return old, old == "" || !explicit
 }
 
 // initDir is the homelab folder init sets up: the one given; else the homelab hl already

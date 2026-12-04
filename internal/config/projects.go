@@ -1,6 +1,6 @@
 package config
 
-// The projects folders `hl init` and `hl sync` look in for apps, and the
+// The projects folders `hl init` looks in for apps, and the
 // comment-keeping hl.yml edits they need.
 
 import (
@@ -179,7 +179,7 @@ func PinApp(dir, name, service string, port int) error {
 }
 
 const projectsComment = `Folders with your projects: each subfolder with a compose file is an app.
-` + "`hl sync`" + ` adds new ones and removes apps whose folder is gone (their data stays).
+` + "`hl init`" + ` adds new ones and removes apps whose folder is gone (their data stays).
 Skip a folder with ignore: [pattern, ...] or a .hlignore file in it.`
 
 const stripPrefixComment = `Left out of app names: folder project__blog becomes app blog.`

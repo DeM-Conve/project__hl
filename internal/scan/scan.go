@@ -1,5 +1,5 @@
 // Package scan finds apps in the `projects` folders of hl.yml and works out
-// what `hl sync` (and `hl init`) would change. It never writes anything and
+// what `hl init` would change. It never writes anything and
 // never parses compose files: whether a folder has one is a file-name check,
 // and services and ports come from the model `docker compose config` resolves.
 package scan
@@ -47,7 +47,7 @@ func Ignored(cfg *config.Config, name string) bool {
 	return false
 }
 
-// InProjects reports whether dir is inside one of hl.yml's projects folders, where hl sync
+// InProjects reports whether dir is inside one of hl.yml's projects folders, where hl init
 // would find it.
 func InProjects(cfg *config.Config, dir string) bool { return inside(cfg.ProjectDirs(), dir) }
 

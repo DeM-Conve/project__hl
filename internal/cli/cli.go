@@ -18,6 +18,7 @@ import (
 	"github.com/DeM-Conve/project__hl/internal/config"
 	"github.com/DeM-Conve/project__hl/internal/defaults"
 	"github.com/DeM-Conve/project__hl/internal/interrupt"
+	"github.com/DeM-Conve/project__hl/internal/version"
 )
 
 // Exit codes. An interruption exits 128 + the signal (130 for Ctrl-C), and
@@ -59,6 +60,9 @@ func runCLI(ctx context.Context, args []string) int {
 	c.SetOut(stdout)
 	c.SetErr(stderr)
 	err := c.ExecuteContext(ctx)
+	if err != nil {
+		err = removedCommand(err)
+	}
 	if err == nil {
 		if ierr := interrupt.Err(ctx); ierr != nil {
 			return interrupt.ExitCode(ierr)
@@ -66,6 +70,32 @@ func runCLI(ctx context.Context, args []string) int {
 		return exitOK
 	}
 	return report(err)
+}
+
+// removedCommands are the commands hl had before 0.1.0 and what does their job now. They are
+// not aliases: hl says what to use and exits 2.
+var removedCommands = map[string]string{
+	"rebuild": "hl up --build (or --pull)",
+	"restart": "hl down <app> && hl up <app> (the data stays)",
+	"show":    "hl status <app|proxy> (--compose for the compose config)",
+	"unset":   "hl set [<app>|proxy] key= (an empty value removes the setting)",
+	"sync":    "hl init (on an existing homelab it shows the same plan)",
+	"version": "hl --version",
+	"open":    "hl status (it prints each app's URL)",
+}
+
+// removedCommand turns cobra's "unknown command" for a removed command into one that says
+// what to use instead.
+func removedCommand(err error) error {
+	var name string
+	if _, e := fmt.Sscanf(err.Error(), "unknown command %q", &name); e != nil {
+		return err
+	}
+	use, ok := removedCommands[name]
+	if !ok {
+		return err
+	}
+	return &usageError{err: withHint(fmt.Errorf("hl %s was removed: use %s", name, use), "`hl --help` lists the commands"), cmd: "hl"}
 }
 
 // report prints err (what failed, then what to do) and returns the exit code.
@@ -223,12 +253,18 @@ app's data (data/<app>/).
 		},
 	}
 	c.PersistentFlags().StringVar(&homeFlag, "home", "", "homelab folder (default: $"+defaults.HomeEnv+", the nearest folder with an hl.yml, or the one hl init set)")
-	c.AddCommand(initCmd(), addCmd(), removeCmd(), statusCmd(),
-		upCmd(), downCmd(), restartCmd(), rebuildCmd(),
-		logsCmd(), openCmd(), shellCmd(),
-		doctorCmd(), versionCmd(), syncCmd(),
-		setCmd(), unsetCmd(), showCmd(),
-		backupCmd(), restoreCmd())
+	// --version prints what `hl doctor` prints first (version, commit, build date, platform).
+	c.Version = version.Get().Full()
+	c.SetVersionTemplate("{{.Version}}\n")
+	c.Flags().Bool("version", false, "print hl's version, commit, build date and platform (for bug reports)")
+	c.AddCommand(initCmd(), addCmd(), removeCmd(),
+		upCmd(), downCmd(), statusCmd(),
+		logsCmd(), shellCmd(), setCmd(),
+		backupCmd(), restoreCmd(), doctorCmd())
+	// Still there (hl completion bash, hl help <command>), but not in the list.
+	c.CompletionOptions.HiddenDefaultCmd = true
+	// cobra's template lists help even when it isn't available; list only the real commands.
+	c.SetUsageTemplate(strings.ReplaceAll(c.UsageTemplate(), `(or .IsAvailableCommand (eq .Name "help"))`, `.IsAvailableCommand`))
 	c.SetFlagErrorFunc(func(cmd *cobra.Command, err error) error {
 		return &usageError{err: err, cmd: cmd.CommandPath()}
 	})
@@ -259,7 +295,7 @@ func supported(cmd *cobra.Command) error {
 		return nil
 	}
 	switch cmd.Name() {
-	case "version", "help", "completion":
+	case "help", "completion":
 		return nil
 	}
 	return withHint(errors.New("hl doesn't support Windows: it drives Docker's Linux containers with Unix paths and sockets"),
@@ -275,7 +311,7 @@ func load() (*config.Config, error) {
 	var pe *config.ProblemsError
 	if errors.As(err, &pe) {
 		// hl only writes hl.yml through checked changes, so these come from editing it by hand.
-		return nil, withHint(err, "fix those lines in %s with any editor (or `hl unset` a key that shouldn't be there); `hl doctor` checks it again", config.FileName)
+		return nil, withHint(err, "remove a key that shouldn't be there with `hl set [<app>|proxy] key=` (or fix those lines in %s by hand); `hl doctor` checks it again", config.FileName)
 	}
 	return cfg, err
 }
@@ -292,7 +328,7 @@ func targets(cfg *config.Config, args []string) ([]string, error) {
 	var names []string
 	for _, a := range args {
 		if a == proxyArg {
-			return nil, &usageError{err: withHint(errors.New("the proxy is not an app here"), "the proxy works with hl up, down, restart, rebuild, logs and show, e.g. `hl logs proxy`")}
+			return nil, &usageError{err: withHint(errors.New("the proxy is not an app here"), "the proxy works with hl up, down, logs and status, e.g. `hl logs proxy`")}
 		}
 		if _, err := appArg(cfg, a); err != nil {
 			return nil, err

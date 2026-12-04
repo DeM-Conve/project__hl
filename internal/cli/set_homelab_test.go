@@ -10,7 +10,7 @@ import (
 )
 
 // The homelab's own settings (projects, ignore, strip_prefix, name) through hl set
-// and hl unset: lists are replaced with =, changed with += and -=.
+// and key= removes: lists are replaced with =, changed with += and -=.
 func TestSetHomelabSettings(t *testing.T) {
 	f := newFake(t)
 	code := filepath.Join(f.home, "my code")
@@ -31,7 +31,7 @@ func TestSetHomelabSettings(t *testing.T) {
 	}
 
 	r := f.must("set", "projects="+code+",~/more")
-	contains(t, "set projects", r.out, "set projects = ~/my code,~/more", "apply it: hl sync")
+	contains(t, "set projects", r.out, "set projects = ~/my code,~/more", "apply it: hl init")
 	if got := strings.Join(load().Projects, "|"); got != "~/my code|~/more" {
 		t.Errorf("projects = %q", got)
 	}
@@ -68,11 +68,11 @@ func TestSetHomelabSettings(t *testing.T) {
 	if strings.Index(text, "strip_prefix") > strings.Index(text, "apps:") {
 		t.Errorf("new settings go above apps:\n%s", text)
 	}
-	r = f.must("show")
-	contains(t, "show", r.out, "~/my code", "scratch-*", "project__")
+	r = f.must("status", "--settings")
+	contains(t, "status", r.out, "~/my code", "scratch-*", "project__")
 
-	r = f.must("unset", "ignore", "strip_prefix")
-	contains(t, "unset", r.out, "unset ignore", "apply it: hl sync")
+	r = f.must("set", "ignore=", "strip_prefix=")
+	contains(t, "unset", r.out, "unset ignore", "apply it: hl init")
 	lacks(t, "hl.yml", f.read(filepath.Join(lab, config.FileName)), "ignore", "strip_prefix")
 }
 
@@ -81,8 +81,8 @@ func TestScanDepthIsRemoved(t *testing.T) {
 	f := newFake(t)
 	lab := f.lab("lab", "version: 1\nscan_depth: 2\napps: {}\n")
 	r := f.hl("status")
-	contains(t, "status", r.errOut, "scan_depth: removed from hl", "`hl set projects+=<folder>`", "`hl unset scan_depth`")
-	r = f.must("unset", "scan_depth")
+	contains(t, "status", r.errOut, "scan_depth: removed from hl", "`hl set projects+=<folder>`", "`hl set scan_depth=`")
+	r = f.must("set", "scan_depth=")
 	contains(t, "unset", r.out, "unset scan_depth", "note: scan_depth was not a known setting")
 	if got := f.read(filepath.Join(lab, config.FileName)); got != "version: 1\napps: {}\n" {
 		t.Errorf("hl.yml:\n%s", got)
@@ -148,13 +148,13 @@ func TestSetNameOnlyWhileNothingRuns(t *testing.T) {
 	if cfg, err := config.Load(lab); err != nil || cfg.Name != "lab2" || cfg.ProjectName("b") != "hl-lab2-b" {
 		t.Errorf("name: %v %+v", err, cfg)
 	}
-	f.must("unset", "name")
+	f.must("set", "name=")
 	lacks(t, "hl.yml", f.read(filepath.Join(lab, config.FileName)), "name:")
 }
 
 // Mistakes in hl set/unset: unknown keys and apps are usage errors (exit 2) naming the scope
 // that has the key; a missing folder or service is refused before hl.yml is written.
-func TestSetUnsetMistakes(t *testing.T) {
+func TestSetMistakes(t *testing.T) {
 	f := newFake(t)
 	a := f.app("a", webModel2)
 	lab := f.lab("lab", "version: 1\nproxy:\n  port: 8080\napps:\n  a: {path: '"+a+"'}\n")
@@ -164,15 +164,15 @@ func TestSetUnsetMistakes(t *testing.T) {
 		code int
 		want []string
 	}{
-		{[]string{"unset", "nosuchkey"}, 2, []string{`no app or homelab setting called "nosuchkey"`}},
+		{[]string{"set", "nosuchkey="}, 2, []string{`no app or homelab setting called "nosuchkey"`}},
 		{[]string{"set", "nosuch"}, 2, []string{`no app or homelab setting called "nosuch"`}},
 		{[]string{"set", "routing=host"}, 2, []string{"routing is a proxy setting", "hint: hl set proxy routing=host"}},
 		{[]string{"set", "host=x"}, 2, []string{"host is an app setting", "hint: hl set <app> host=x"}},
-		{[]string{"unset", "env", "port"}, 2, []string{"port is a proxy setting", "hint: hl unset proxy port"}},
+		{[]string{"set", "env=", "port="}, 2, []string{"port is a proxy setting", "hint: hl set proxy port="}},
 		{[]string{"set", "a", "prot=80"}, 2, []string{`unknown setting "prot" - did you mean "port"?`}},
 		{[]string{"set", "b", "port=80"}, 2, []string{`no app "b"`}},
-		{[]string{"unset", "a", "prot"}, 2, []string{`unknown setting "prot"`}},
-		{[]string{"set", "a", "port="}, 2, []string{"no value"}},
+		{[]string{"set", "a", "prot="}, 2, []string{`unknown setting "prot"`}},
+		{[]string{"set", "a", "compose+="}, 2, []string{`"compose+=": no value - compose+ takes the entries to add`}},
 		{[]string{"set", "env.FOO"}, 2, []string{"error: env.FOO needs a value\nhint: hl set env.FOO=<value>\n"}},
 		{[]string{"set", "scan_depth=2"}, 2, []string{`no app or homelab setting called "scan_depth"`}},
 		// A wrong value: the full key, the fix as the hint, no place in hl.yml.
@@ -202,7 +202,7 @@ func TestSetUnsetMistakes(t *testing.T) {
 	f.must("set", "a", "service=other")
 
 	// The last proxy setting gone: no empty proxy: left.
-	f.must("unset", "proxy", "port")
+	f.must("set", "proxy", "port=")
 	lacks(t, "hl.yml", f.read(filepath.Join(lab, config.FileName)), "proxy")
 }
 
@@ -262,20 +262,20 @@ func TestRenameApp(t *testing.T) {
 	}
 }
 
-// hl unset removes a key hl.yml has that isn't a setting (a typo, or one an older hl took), at
+// hl set key= removes a key hl.yml has that isn't a setting (a typo, or one an older hl took), at
 // any scope, so a file every command refuses can be fixed without an editor.
-func TestUnsetUnknownKeyInFile(t *testing.T) {
+func TestRemoveUnknownKeyInFile(t *testing.T) {
 	f := newFake(t)
 	dir := f.app("blog", `{"services":{"web":{"ports":[{"target":80}]}}}`)
 	lab := f.lab("lab", "# my lab\n\nversion: 1\nprojects_old: [x]\nenv: {TZ: UTC}\n\nproxy:\n  port: 8080\n  prot: 1\n\napps:\n  blog:\n    path: "+dir+"\n    servce: web\n")
 	if r := f.hl("status"); r.code != 1 || !strings.Contains(r.errOut, "prot") {
 		t.Fatalf("an unknown key should be refused: %s", r)
 	}
-	r := f.must("unset", "proxy", "prot")
+	r := f.must("set", "proxy", "prot=")
 	contains(t, "unset proxy prot", r.out, "unset proxy.prot", "note: proxy.prot was not a known setting; removed it from hl.yml")
-	r = f.must("unset", "blog", "servce")
+	r = f.must("set", "blog", "servce=")
 	contains(t, "unset blog servce", r.out, "note: apps.blog.servce was not a known setting")
-	r = f.must("unset", "projects_old")
+	r = f.must("set", "projects_old=")
 	contains(t, "unset projects_old", r.out, "note: projects_old was not a known setting")
 	if got := f.read(filepath.Join(lab, "hl.yml")); got != "# my lab\n\nversion: 1\nenv: {TZ: UTC}\n\nproxy:\n  port: 8080\n\napps:\n  blog:\n    path: "+dir+"\n" {
 		t.Errorf("hl.yml:\n%s", got)
@@ -283,12 +283,12 @@ func TestUnsetUnknownKeyInFile(t *testing.T) {
 	f.must("status")
 
 	// A key that is neither a setting nor in the file is still refused, and so is a key hl manages.
-	for _, args := range [][]string{{"unset", "proxy", "prot"}, {"unset", "blog", "servce"}, {"unset", "projects_old"}, {"unset", "apps"}, {"unset", "env.TZ", "version"}} {
+	for _, args := range [][]string{{"set", "proxy", "prot="}, {"set", "blog", "servce="}, {"set", "projects_old="}, {"set", "apps="}, {"set", "env.TZ=", "version="}} {
 		if r := f.hl(args...); r.code != 2 {
 			t.Errorf("%v: want a usage error: %s", args, r)
 		}
 	}
-	if r := f.must("unset", "proxy", "port"); strings.Contains(r.out, "note:") {
+	if r := f.must("set", "proxy", "port="); strings.Contains(r.out, "note:") {
 		t.Errorf("a known setting needs no note: %s", r)
 	}
 }

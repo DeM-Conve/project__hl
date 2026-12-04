@@ -39,7 +39,7 @@ const setScopesHelp = `What to change is the first argument:
   <app>    that app's settings. Keys: ` + "%s" + `
   proxy    the proxy (proxy: in hl.yml). Keys: ` + "%s" + `
   (none)   the homelab: the env every app gets (an app's own env wins), name, and where hl init
-           and hl sync look for apps. Keys: ` + "%s" + `
+           looks for apps. Keys: ` + "%s" + `
 env takes a name: env.TZ=UTC.`
 
 // setAppKeys are the keys `hl set <app>` takes: the app's settings, and name (a rename).
@@ -75,8 +75,10 @@ func scopesHelp() string {
 func setCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "set [<app>|proxy] key=value...",
-		Short: "Change settings of an app, the proxy or the homelab (keeps hl.yml's comments; checks the result first)",
+		Short: "Change or remove settings of an app, the proxy or the homelab (keeps hl.yml's comments; checks the result first)",
 		Long: `Change settings in hl.yml without opening it. ` + scopesHelp() + `
+key= with no value removes the setting, so its default applies again (env.NAME= removes one
+env setting, env= all of them; any key hl.yml has at that scope can be removed this way).
 Lists are comma-separated and replaced as a whole (projects=~/code,~/src); key+=value adds
 entries and key-=value removes them (ignore+=old, compose-=compose.dev.yml). Switches take true
 or false. A projects folder must exist; it is written like hl init does (~/..., or relative to
@@ -88,7 +90,9 @@ written if the result is valid; hl says which command applies the change.
   hl set my-app port=8080 env.TZ=UTC
   hl set proxy port=8080 bind=0.0.0.0
   hl set env.TZ=Europe/Berlin
-  hl set projects+=~/src ignore+='scratch-*'`,
+  hl set projects+=~/src ignore+='scratch-*'
+  hl set my-app routing= env.TZ=     # remove them: the defaults apply
+  hl set proxy port=`,
 		Args:              cobra.MinimumNArgs(1),
 		ValidArgsFunction: completeSetKeys(true),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -111,8 +115,10 @@ written if the result is valid; hl says which command applies the change.
 				return &usageError{err: err, cmd: cmd.CommandPath()}
 			}
 			if scope == config.HomelabScope {
+				home, _ := homeDir()
 				for i, c := range changes {
-					if !config.IsHomelabKey(c.Key) {
+					// key= also removes a key hl.yml has at the top that isn't a setting (to fix it).
+					if !config.IsHomelabKey(c.Key) && !(c.Unset && home != "" && config.Present(home, config.HomelabScope, c.Key)) {
 						return notHomelabKey("set", c.Key, kvs[i])
 					}
 				}
@@ -122,53 +128,7 @@ written if the result is valid; hl says which command applies the change.
 	}
 }
 
-func unsetCmd() *cobra.Command {
-	return &cobra.Command{
-		Use:   "unset [<app>|proxy] key...",
-		Short: "Remove settings of an app, the proxy or the homelab, back to their defaults",
-		Long: `Remove settings from hl.yml, so their defaults apply again (e.g. an app's
-routing falls back to proxy.routing). ` + scopesHelp() + `
-env.NAME removes one env setting, env removes them all.
-
-  hl unset my-app routing env.TZ
-  hl unset proxy port
-  hl unset env.TZ`,
-		Args:              cobra.MinimumNArgs(1),
-		ValidArgsFunction: completeSetKeys(false),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			home, err := homeDir()
-			if err != nil {
-				return err
-			}
-			scope, keys := args[0], args[1:]
-			// env and env.NAME without an app are the shared env - unless an app has that name.
-			// So is a key hl.yml has at the top that isn't a setting (hl unset it to fix the file).
-			homelab := func(k string) bool {
-				return config.IsHomelabKey(k) || config.Present(home, config.HomelabScope, k)
-			}
-			if homelab(scope) && !config.HasApp(home, scope) {
-				scope, keys = config.HomelabScope, args
-				for _, k := range keys {
-					if !homelab(k) {
-						return notHomelabKey("unset", k, k)
-					}
-				}
-			} else if len(keys) == 0 {
-				if scope != config.ProxyScope && !config.HasApp(home, scope) {
-					return unknownScope(home, "unset", scope, scope)
-				}
-				return &usageError{err: fmt.Errorf("nothing to unset for %q - name the keys, e.g. hl unset %s port", scope, scope), cmd: cmd.CommandPath()}
-			}
-			var changes []config.Change
-			for _, k := range keys {
-				changes = append(changes, config.Change{Key: k, Unset: true})
-			}
-			return editScope(cmd.Context(), scope, changes)
-		},
-	}
-}
-
-// unknownScope is the usage error for `hl set <x>` or `hl unset <x>` with nothing after it, where
+// unknownScope is the usage error for `hl set <x>` or `hl set <x>=` with nothing after it, where
 // x is neither an app nor the proxy: a setting of another scope says which (notHomelabKey), any
 // word close to an app's name is a mistyped app name, as for every command that takes an app.
 func unknownScope(home, verb, scope, arg string) error {
@@ -205,16 +165,8 @@ func notHomelabKey(verb, key, arg string) error {
 		"`hl status` lists the apps; homelab settings: %s; proxy settings: %s proxy <key>", strings.Join(config.HomelabKeys(), ", "), cmd), cmd: cmd}
 }
 
-// unsetCommand is the hl unset command line that removes key from scope.
-func unsetCommand(scope, key string) string {
-	if scope == config.HomelabScope {
-		return "hl unset " + key
-	}
-	return "hl unset " + scope + " " + key
-}
-
-// parseSettings turns key=value, key+=value and key-=value arguments into changes; unset names
-// the command that removes a setting given no value.
+// parseSettings turns key=value, key+=value and key-=value arguments into changes; key= with no
+// value removes the setting.
 func parseSettings(scope string, kvs []string) ([]config.Change, error) {
 	var changes []config.Change
 	for _, kv := range kvs {
@@ -227,7 +179,11 @@ func parseSettings(scope string, kvs []string) ([]config.Change, error) {
 			k, op = k[:len(k)-1], k[len(k)-1:]
 		}
 		if v == "" {
-			return nil, fmt.Errorf("%q: no value - to remove a setting use %s", kv, unsetCommand(scope, k))
+			if op != "" {
+				return nil, fmt.Errorf("%q: no value - %s%s takes the entries to %s", kv, k, op, map[string]string{config.OpAdd: "add", config.OpRemove: "remove"}[op])
+			}
+			changes = append(changes, config.Change{Key: k, Unset: true})
+			continue
 		}
 		changes = append(changes, config.Change{Key: k, Value: v, Op: op})
 	}
@@ -379,7 +335,7 @@ func editScope(ctx context.Context, scope string, changes []config.Change) error
 			}
 			return &usageError{err: err, cmd: "hl set"}
 		}
-		err = withHint(err, "`hl show` lists the apps and settings; `hl set --help` lists the keys")
+		err = withHint(err, "`hl status` lists the apps, `hl status --settings` the homelab's settings; `hl set --help` lists the keys")
 		var u *config.UnknownError
 		if errors.As(err, &u) {
 			return &usageError{err: err, cmd: "hl set"}
@@ -533,9 +489,9 @@ func applyCommand(scope string, changes []config.Change) string {
 		}
 		switch {
 		case scanned && env:
-			return "hl sync for the projects settings, hl up for the env"
+			return "hl init for the projects settings, hl up for the env"
 		case scanned:
-			return "hl sync (adds and removes apps to match)"
+			return "hl init (adds and removes apps to match)"
 		}
 		return "hl up (compose recreates the apps whose settings changed)"
 	case config.ProxyScope:

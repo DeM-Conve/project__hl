@@ -26,8 +26,8 @@ body:
   - type: textarea
     id: version
     attributes:
-      label: hl version
-      description: The output of `hl version`.
+      label: hl --version
+      description: The output of `hl --version`.
       placeholder: hl v0.1.0 (commit abc1234, built 2026-01-01T00:00:00Z)
       render: text
     validations:
@@ -62,5 +62,5 @@ body:
     id: more
     attributes:
       label: Anything else
-      description: Logs (`hl logs <app>`, `hl logs proxy`), `hl show <app> --compose` output, screenshots.
+      description: Logs (`hl logs <app>`, `hl logs proxy`), `hl status <app> --compose` output, screenshots.
       render: text

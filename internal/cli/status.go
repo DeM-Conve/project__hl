@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"sort"
@@ -17,22 +18,73 @@ import (
 )
 
 func statusCmd() *cobra.Command {
-	return &cobra.Command{
-		Use:   "status",
-		Short: "Apps, their state, health and URLs",
-		Args:  cobra.NoArgs,
+	var composeOut, settings bool
+	c := &cobra.Command{
+		Use:   "status [app|proxy]",
+		Short: "Apps, their state, health, newest backup and URLs; with an app or proxy, everything hl knows about it",
+		Long: `With no app: the proxy, then every app's state, health, newest backup, URL and folder.
+
+With an app: its folder and compose files, the service and port behind the proxy, routing,
+URL and host, the data folder, and every variable hl gives its compose files with where the
+value comes from (hl, hl default, the shared env or the app's env). With proxy: its state and
+health, where it listens, every proxy setting, and warnings (a running proxy that predates the
+config, an old image). --settings: the homelab folder, the proxy's settings that hl.yml sets,
+the shared env (with the time zone apps get), where hl init looks for apps, and the apps.
+
+Each value says where it comes from: hl.yml, default, or detected (from the app's compose
+config). Change them with hl set. hl status <app> --compose prints the app's whole compose
+config as hl runs it: its own files plus hl's override.`,
+		Args:              cobra.MaximumNArgs(1),
+		ValidArgsFunction: completeTarget,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg, err := load()
 			if err != nil {
 				return err
 			}
-			if err := printStatus(cmd.Context(), cfg); err != nil {
+			if len(args) == 0 {
+				switch {
+				case composeOut:
+					return &usageError{err: errors.New("--compose takes an app or proxy: hl status <app> --compose"), cmd: "hl status"}
+				case settings:
+					return showHomelab(cfg)
+				}
+				if err := printStatus(cmd.Context(), cfg); err != nil {
+					return err
+				}
+				syncHint(stdout, cfg)
+				return nil
+			}
+			if settings {
+				return &usageError{err: errors.New("--settings is the homelab's; with an app or proxy hl status shows its settings already"), cmd: "hl status"}
+			}
+			if args[0] == proxyArg {
+				if composeOut {
+					p, err := proxy(cfg)
+					if err != nil {
+						return err
+					}
+					return p.Run(cmd.Context(), "config")
+				}
+				return showProxy(cfg)
+			}
+			a, err := appArg(cfg, args[0])
+			if err != nil {
 				return err
 			}
-			syncHint(stdout, cfg)
+			if composeOut {
+				p, err := prepared(cmd.Context(), cfg, args[0])
+				if err != nil {
+					return err
+				}
+				return p.Run(cmd.Context(), "config")
+			}
+			showApp(cmd.Context(), cfg, args[0], a)
 			return nil
 		},
 	}
+	c.Flags().BoolVar(&composeOut, "compose", false, "with an app or proxy: print the whole compose config as hl runs it (the app's files plus hl's override)")
+	c.Flags().BoolVar(&settings, "settings", false, "the homelab's own settings: folder, proxy, shared env, projects folders, apps")
+	return c
 }
 
 func table() *tabwriter.Writer { return tabwriter.NewWriter(stdout, 0, 0, 2, ' ', 0) }

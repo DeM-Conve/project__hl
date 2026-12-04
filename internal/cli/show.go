@@ -10,69 +10,10 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/spf13/cobra"
-
 	"github.com/DeM-Conve/project__hl/internal/compose"
 	"github.com/DeM-Conve/project__hl/internal/config"
 	"github.com/DeM-Conve/project__hl/internal/defaults"
 )
-
-func showCmd() *cobra.Command {
-	var composeOut bool
-	c := &cobra.Command{
-		Use:   "show [app|proxy]",
-		Short: "What hl knows about an app (folder, route, URL, env and where each value comes from), the proxy, or the homelab",
-		Long: `Show what hl stores in hl.yml and works out from it, without opening the file.
-
-With an app: its folder and compose files, the service and port behind the proxy, routing,
-URL and host, the data folder, and every variable hl gives its compose files with
-where the value comes from (hl, the shared env or the app's env). With proxy: its state and
-health, where it listens, every proxy setting, and warnings (a running proxy that predates the
-config, an old image). With no app: the homelab folder, the proxy's settings that hl.yml sets,
-the shared env (with the time zone apps get), where hl init and hl sync look for apps, and the
-apps.
-
-Each value says where it comes from: hl.yml, default, or detected (from the app's compose
-config). Change them with hl set / hl unset. hl show <app> --compose prints the app's whole
-compose config as hl runs it: its own files plus hl's override.`,
-		Args:              cobra.MaximumNArgs(1),
-		ValidArgsFunction: completeTarget,
-		RunE: func(cmd *cobra.Command, args []string) error {
-			cfg, err := load()
-			if err != nil {
-				return err
-			}
-			if len(args) == 0 {
-				return showHomelab(cfg)
-			}
-			if args[0] == proxyArg {
-				if composeOut {
-					p, err := proxy(cfg)
-					if err != nil {
-						return err
-					}
-					return p.Run(cmd.Context(), "config")
-				}
-				return showProxy(cfg)
-			}
-			a, err := appArg(cfg, args[0])
-			if err != nil {
-				return err
-			}
-			if composeOut {
-				p, err := prepared(cmd.Context(), cfg, args[0])
-				if err != nil {
-					return err
-				}
-				return p.Run(cmd.Context(), "config")
-			}
-			showApp(cmd.Context(), cfg, args[0], a)
-			return nil
-		},
-	}
-	c.Flags().BoolVar(&composeOut, "compose", false, "print the whole compose config as hl runs it (the app's files plus hl's override)")
-	return c
-}
 
 // from formats where a value comes from, dimmed.
 func from(source string) string { return dim + source + reset }
@@ -221,11 +162,11 @@ func showHomelab(cfg *config.Config) error {
 	for _, s := range settings {
 		key, ok := strings.CutPrefix(s.Key, "proxy.")
 		if !ok || s.Source == "default" {
-			continue // hl show proxy lists every setting
+			continue // hl status proxy lists every setting
 		}
 		fmt.Fprintf(w, "  %s\t%s  %s\n", key, s.Value, from(s.Source))
 	}
-	fmt.Fprintf(w, "  listen\thttp://%s  %s\n", net.JoinHostPort(cfg.Proxy.Bind, strconv.Itoa(cfg.Proxy.Port)), from("hl show proxy: state and every setting"))
+	fmt.Fprintf(w, "  listen\thttp://%s  %s\n", net.JoinHostPort(cfg.Proxy.Bind, strconv.Itoa(cfg.Proxy.Port)), from("hl status proxy: state and every setting"))
 	_ = w.Flush()
 
 	say("%senv%s %s(every app; an app's own env wins)%s", bold, reset, dim, reset)
@@ -242,10 +183,10 @@ func showHomelab(cfg *config.Config) error {
 	}
 	_ = w.Flush()
 
-	say("%sprojects%s %s(where hl init and hl sync look for apps)%s", bold, reset, dim, reset)
+	say("%sprojects%s %s(where hl init looks for apps)%s", bold, reset, dim, reset)
 	w = table()
 	if len(cfg.Projects) == 0 {
-		fmt.Fprintf(w, "  folders\t-  %s\n", from("none: hl sync needs one"))
+		fmt.Fprintf(w, "  folders\t-  %s\n", from("none: hl init needs one"))
 	}
 	for i, p := range cfg.Projects {
 		note := config.FileName
@@ -281,7 +222,7 @@ func showHomelab(cfg *config.Config) error {
 		fmt.Fprintf(w, "  %s\t%s\t%s\n", n, u, from(tilde(cfg.AppDir(a))))
 	}
 	_ = w.Flush()
-	say("%shl show <app> for one app's details%s", dim, reset)
+	say("%shl status <app> for one app's details%s", dim, reset)
 	return nil
 }
 

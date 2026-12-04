@@ -42,7 +42,7 @@ type Config struct {
 	Env  map[string]string `yaml:"env,omitempty"`
 	Apps map[string]*App   `yaml:"apps"`
 
-	// --- projects folders for `hl init` / `hl sync` (see projects.go) ---
+	// --- projects folders for `hl init` (see projects.go) ---
 	// Folders whose subfolders with a compose file are apps.
 	Projects []string `yaml:"projects,omitempty"`
 	// Folder-name patterns sync skips, on top of defaults.DefaultIgnore.
@@ -523,7 +523,7 @@ func editApps(dir string, edit func(apps *yaml.Node) error) error {
 // Template is the start of the hl.yml `hl init` writes: only what every homelab needs. WriteNew
 // adds projects, strip_prefix and the proxy settings that differ from the defaults; every other
 // setting is in docs/reference.md, not here.
-const Template = `# hl homelab. hl commands change it (hl add, hl set, hl unset, ...); hl show shows them,
+const Template = `# hl homelab. hl commands change it (hl add, hl set, ...); hl status --settings shows them,
 # docs/reference.md lists every setting. hl reads it on every command.
 
 version: 1

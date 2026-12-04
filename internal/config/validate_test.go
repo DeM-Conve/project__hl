@@ -76,10 +76,10 @@ func TestCheckSyntaxAndShape(t *testing.T) {
 		"apps:\n  my-app: {pth: x}\n":                 `did you mean "path"?`,
 		"proxy: {log_level: debug}":                   "removed from hl - `hl set proxy debug=true`",
 		"proxy: {dashboard: true}":                    "removed from hl - the Traefik dashboard",
-		"proxy: {config: t.yml}":                      "`hl unset proxy config`",
+		"proxy: {config: t.yml}":                      "`hl set proxy config=`",
 		"proxy: {project: My_Proxy}":                  "removed from hl",
 		"apps:\n  a: {path: x, env_files: [s.env]}\n": "apps.a.env_files: removed from hl - keep secrets in the app's own .env",
-		"apps:\n  b: {path: x, env_files: [s.env]}\n": "`hl unset b env_files`",
+		"apps:\n  b: {path: x, env_files: [s.env]}\n": "`hl set b env_files=`",
 		"proxy: {debug: on}":                          "not true or false",
 	} {
 		ps := Check([]byte(body))

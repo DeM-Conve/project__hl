@@ -22,11 +22,11 @@ release differs from earlier builds of `main`.
   only the last folder, and only when the one above exists, so an unmounted drive gets a warning
   instead of a folder on this disk). A shared value without `${HL_APP}` is refused.
 
-- `hl backup [app...]` and `hl restore <app> <backup|latest>` for apps that follow the
+- `hl backup [app...]` and `hl restore <app> [backup|latest]` for apps that follow the
   [backup contract](docs/backup-contract.md): a `backup` service in the app's compose file
   labelled `backup.contract: "1"`. `hl backup` runs the app's own `backup create` (every app
-  that has the contract when none is named; the others are listed as skipped), `--tag` tags it
-  and `--list <app>` lists the app's backups. `hl restore` verifies the archive, asks (`--yes`
+  that has the contract when none is named; the others are listed as skipped), and
+  `hl restore <app>` lists the app's backups. `hl restore <app> <backup>` verifies the archive, asks (`--yes`
   doesn't; without a terminal `--yes` is required), stops the services the `backup.stop` label
   names while the database keeps running, restores (the app takes a safety backup first and
   rolls back on failure), starts them again and waits until they're healthy. `latest` is the
@@ -172,6 +172,26 @@ release differs from earlier builds of `main`.
 
 ### Changed
 
+- **Breaking:** twelve commands instead of 21, with nothing lost: `init`, `add`, `remove`, `up`,
+  `down`, `status`, `logs`, `shell`, `set`, `backup`, `restore`, `doctor`.
+  - `hl rebuild` is `hl up --build`; `hl rebuild --pull` is `hl up --pull` (same git rules);
+    `hl up proxy --pull` pulls and recreates the proxy.
+  - `hl restart <app>` is `hl down <app> && hl up <app>` (the data stays).
+  - `hl show <app|proxy>` is `hl status <app|proxy>` (`--compose` too); `hl show` with no app is
+    `hl status --settings`.
+  - `hl unset <scope> key` is `hl set <scope> key=`: an empty value removes the setting (`env=`
+    all env). On `hl add`, `env.NAME=` still leaves a variable hl would fill in out.
+  - `hl sync` is `hl init` on an existing homelab: the same plan (add, moved, remove, update),
+    with the same `--yes` and no-terminal rules.
+  - `hl version` is `hl --version` (same output); `hl doctor` still prints it first.
+  - `hl open` is gone: `hl status` prints each app's URL.
+  - `hl backup --list <app>` is `hl restore <app>`; `hl backup --tag` is gone (the app's own
+    `backup create --tag` stays, for scripts).
+  - `hl completion` and `hl help` work but aren't listed. A removed command says what replaced
+    it and exits 2.
+- `hl init` records the default homelab only when none is recorded yet, or when neither `--home`
+  nor `$HL_HOME` was given; otherwise it says the default stays.
+
 - Backup contract (still version 1): `BACKUP_SCHEDULE` defaults to `@hourly` (retention keeps
   the newest per day; a run missed while the machine slept is not made up, the next runs
   within the hour); archives are written `0600` and synced to disk before the rename; an archive
@@ -184,9 +204,9 @@ release differs from earlier builds of `main`.
   `hl doctor` warns about the same.
 
 - `hl add`, `hl init` and `hl sync` no longer write `BACKUP_LOCATION: ${HL_DATA}/backups` into an
-  app's env: hl gives that value as a default (`hl default` in `hl show <app>`) when neither the
+  app's env: hl gives that value as a default (`hl default` in `hl status <app>`) when neither the
   shared env, the app's env nor its `.env` sets it. Apps added earlier keep their own line, which
-  wins over a homelab-wide value; `hl unset <app> env.BACKUP_LOCATION` drops it.
+  wins over a homelab-wide value; `hl set <app> env.BACKUP_LOCATION=` drops it.
 - `hl backup` with no app named skips apps that aren't running (`<app>: not running, last backup
   <age>`) instead of waiting for them and failing; a named app is backed up as before.
 

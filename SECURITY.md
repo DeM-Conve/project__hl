@@ -15,7 +15,7 @@ Please don't report security problems in public issues.
 
 Report them privately through GitHub:
 [Security > Report a vulnerability](https://github.com/DeM-Conve/project__hl/security/advisories/new)
-on this repository. Include what you found, how to reproduce it, and the output of `hl version`
+on this repository. Include what you found, how to reproduce it, and the output of `hl --version`
 and `hl doctor`.
 
 The aim is to reply within a week and to publish a fix, with a GitHub security advisory, as soon
@@ -34,6 +34,6 @@ as it's ready. You'll be credited in the advisory unless you'd rather not be.
 - hl has no TLS in v0.1. To reach apps over an untrusted network, put hl behind your own HTTPS
   proxy ([guide](docs/guides/behind-https.md)).
 - hl reads apps' own `.env` files (where their secrets belong) but never writes or copies secrets;
-  `hl show <app> --compose` prints the resolved config, including those values - mind where you paste it.
+  `hl status <app> --compose` prints the resolved config, including those values - mind where you paste it.
 - Release archives come with `checksums.txt` (sha256), which `install.sh` checks, and an SPDX
   SBOM per archive.

@@ -134,7 +134,7 @@ func doctor(ctx context.Context) error {
 			case inv.owner(cfg, cfg.ProxyProject()) != "":
 				// Reported by doctorProxy above.
 			case inv.running(cfg.ProxyProject()):
-				// The same check as hl show proxy: compose's hash of the running container's config.
+				// The same check as hl status proxy: compose's hash of the running container's config.
 				if proxyBehind(cfg, runningProxyHash(ctx, cfg)) {
 					c.warn("proxy running, but behind "+config.FileName, "apply it: hl up")
 				} else {
@@ -257,16 +257,4 @@ func composeAtLeast(v string, major, minor int) bool {
 		return false
 	}
 	return ma > major || (ma == major && mi >= minor)
-}
-
-func versionCmd() *cobra.Command {
-	return &cobra.Command{
-		Use:   "version",
-		Short: "Print hl's version, commit, build date and platform (for bug reports)",
-		Args:  cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, args []string) error {
-			fmt.Fprintln(stdout, version.Get().Full())
-			return nil
-		},
-	}
 }

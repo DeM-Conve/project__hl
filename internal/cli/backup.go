@@ -9,7 +9,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -22,8 +21,6 @@ import (
 	"github.com/DeM-Conve/project__hl/internal/defaults"
 	"github.com/DeM-Conve/project__hl/internal/interrupt"
 )
-
-var backupTag = regexp.MustCompile(defaults.BackupTagPattern)
 
 // errNoContract is an app without the backup contract.
 var errNoContract = errors.New("no backup contract")
@@ -127,11 +124,9 @@ func lastLine(s string) string {
 }
 
 func backupCmd() *cobra.Command {
-	var tag string
-	var list bool
 	c := &cobra.Command{
 		Use:   "backup [app...]",
-		Short: "Back up apps that follow the backup contract (all of them by default); --list <app> lists an app's backups",
+		Short: "Back up apps that follow the backup contract (all running ones by default)",
 		Long: `Back up apps that follow the backup contract: their compose file has a
 "backup" service labelled backup.contract=1, which hl runs as the app's own
 "backup create". With no app, every app that has one; the others are listed
@@ -141,23 +136,16 @@ app's backup is consistent while it runs. Archives go to the app's
 BACKUP_LOCATION; point it off this machine with
 hl set 'env.BACKUP_LOCATION=<folder>/${HL_APP}'.
 
-  hl backup                   back up every app that can
-  hl backup my-app --tag v2   one app, tagged (retention never deletes it)
-  hl backup --list my-app     the app's backups, newest first
+  hl backup             back up every running app that can
+  hl backup my-app      one app
+  hl restore my-app     list the app's backups, newest first
+
+A tagged backup (retention never deletes it) is the app's own command:
+docker compose run --rm backup backup create --tag <tag>, in the app's folder.
 
 The contract: ` + defaults.BackupContractURL,
 		ValidArgsFunction: completeApps,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if list && len(args) != 1 {
-				return &usageError{err: errors.New("--list takes one app"), cmd: "hl backup"}
-			}
-			if list && tag != "" {
-				return &usageError{err: errors.New("--tag makes a backup; --list only lists them"), cmd: "hl backup"}
-			}
-			if tag != "" && (!backupTag.MatchString(tag) || tag == defaults.BackupReservedTag) {
-				return &usageError{err: withHint(fmt.Errorf("invalid tag %q", tag),
-					"a tag is lowercase letters, digits and dashes, and not %q (the safety backup's own)", defaults.BackupReservedTag)}
-			}
 			cfg, err := load()
 			if err != nil {
 				return err
@@ -166,20 +154,15 @@ The contract: ` + defaults.BackupContractURL,
 			if err != nil {
 				return err
 			}
-			if list {
-				return listBackups(cmd.Context(), cfg, names[0])
-			}
-			return backupApps(cmd.Context(), cfg, names, tag, len(args) == 0)
+			return backupApps(cmd.Context(), cfg, names, len(args) == 0)
 		},
 	}
-	c.Flags().StringVar(&tag, "tag", "", "tag the backups (lowercase letters, digits and dashes); retention never deletes a tagged one")
-	c.Flags().BoolVar(&list, "list", false, "list the app's backups instead of making one")
 	return c
 }
 
 // backupApps runs `backup create` for each app; with all, apps without the contract are
 // skipped and listed instead of failing.
-func backupApps(ctx context.Context, cfg *config.Config, names []string, tag string, all bool) error {
+func backupApps(ctx context.Context, cfg *config.Config, names []string, all bool) error {
 	inv, err := containers(ctx)
 	if err != nil {
 		return err
@@ -223,11 +206,7 @@ func backupApps(ctx context.Context, cfg *config.Config, names []string, tag str
 	var made []string
 	for _, ba := range apps {
 		step(ba.name())
-		args := []string{"create"}
-		if tag != "" {
-			args = append(args, "--tag", tag)
-		}
-		out, err := runBackup(ctx, ba.Project, args...)
+		out, err := runBackup(ctx, ba.Project, "create")
 		if errors.Is(err, interrupt.ErrInterrupted) {
 			return err
 		}
@@ -341,10 +320,11 @@ func humanSize(s string) string {
 func restoreCmd() *cobra.Command {
 	var yes bool
 	c := &cobra.Command{
-		Use:   "restore <app> <backup|latest>",
-		Short: "Restore an app from one of its backups (backup contract): verify, confirm, stop, restore, start",
+		Use:   "restore <app> [backup|latest]",
+		Short: "Restore an app from one of its backups (backup contract); with no backup, list them",
 		Long: `Restore an app that follows the backup contract from one of its backups
-(` + "`hl backup --list <app>`" + ` names them; latest is the newest):
+(` + "`hl restore <app>`" + ` lists them, newest first; latest is the newest that isn't a
+pre-restore safety backup):
 
   1. verify the archive; nothing changes if it is bad
   2. ask (--yes skips the question; without a terminal, --yes is required)
@@ -355,10 +335,10 @@ func restoreCmd() *cobra.Command {
 
 The app must be running (its database is needed). The contract: ` + defaults.BackupContractURL,
 		Args: func(cmd *cobra.Command, args []string) error {
-			if err := cobra.ExactArgs(2)(cmd, args); err != nil {
+			if err := cobra.RangeArgs(1, 2)(cmd, args); err != nil {
 				return err
 			}
-			if args[1] == "" || strings.HasPrefix(args[1], "-") {
+			if len(args) == 2 && (args[1] == "" || strings.HasPrefix(args[1], "-")) {
 				return fmt.Errorf("invalid backup name %q", args[1])
 			}
 			return nil
@@ -371,6 +351,9 @@ The app must be running (its database is needed). The contract: ` + defaults.Bac
 			}
 			if _, err := targets(cfg, args[:1]); err != nil {
 				return err
+			}
+			if len(args) == 1 {
+				return listBackups(cmd.Context(), cfg, args[0])
 			}
 			if !yes && !stdinTerminal(stdin) {
 				return withHint(fmt.Errorf("not a terminal, so hl can't ask before replacing %s's data; nothing changed", args[0]),
@@ -420,7 +403,7 @@ func restore(ctx context.Context, cfg *config.Config, name, backup string, yes b
 		}
 		if backup == "" {
 			return withHint(fmt.Errorf("%s has no backups (other than %s safety backups)", name, defaults.BackupReservedTag),
-				"make one with `hl backup %s`, or name a safety backup to go back to it (`hl backup --list %s`)", name, name)
+				"make one with `hl backup %s`, or name a safety backup to go back to it (`hl restore %s`)", name, name)
 		}
 	}
 
@@ -432,9 +415,9 @@ func restore(ctx context.Context, cfg *config.Config, name, backup string, yes b
 		}
 		if backupExit(err) == defaults.BackupExitVerifyFailed {
 			return &codedError{code: defaults.BackupExitVerifyFailed,
-				err: withHint(fmt.Errorf("%s: %s failed verification; nothing changed", name, backup), "pick another: `hl backup --list %s`", name)}
+				err: withHint(fmt.Errorf("%s: %s failed verification; nothing changed", name, backup), "pick another: `hl restore %s`", name)}
 		}
-		return withHint(fmt.Errorf("%s: verifying %s failed: %w; nothing changed", name, backup, err), "`hl backup --list %s` names the backups", name)
+		return withHint(fmt.Errorf("%s: verifying %s failed: %w; nothing changed", name, backup, err), "`hl restore %s` names the backups", name)
 	}
 
 	// 2. Confirm.
@@ -456,7 +439,7 @@ func restore(ctx context.Context, cfg *config.Config, name, backup string, yes b
 	// 4. Restore. The backup takes a pre-restore safety backup and rolls back on failure.
 	out, rerr := runBackup(ctx, p, "restore", backup)
 	if errors.Is(rerr, interrupt.ErrInterrupted) {
-		return withHint(rerr, "%s stay stopped: once the restore has ended, check `hl backup --list %s` and start them with `hl up %s`",
+		return withHint(rerr, "%s stay stopped: once the restore has ended, check `hl restore %s` and start them with `hl up %s`",
 			strings.Join(ba.stop, ", "), name, name)
 	}
 
@@ -482,10 +465,10 @@ func restore(ctx context.Context, cfg *config.Config, name, backup string, yes b
 	case code == defaults.BackupExitRolledBack:
 		rerr = &codedError{code: code, err: withHint(fmt.Errorf("%s: the restore failed and was rolled back; the old data is in place", name), "its messages are above")}
 	case code == defaults.BackupExitVerifyFailed:
-		rerr = &codedError{code: code, err: withHint(fmt.Errorf("%s: %s failed verification; nothing changed", name, backup), "pick another: `hl backup --list %s`", name)}
+		rerr = &codedError{code: code, err: withHint(fmt.Errorf("%s: %s failed verification; nothing changed", name, backup), "pick another: `hl restore %s`", name)}
 	default:
 		rerr = withHint(fmt.Errorf("%s: the restore failed: %w", name, rerr),
-			"its messages are above; the safety backup it took first (tag %s) is in `hl backup --list %s`", defaults.BackupReservedTag, name)
+			"its messages are above; the safety backup it took first (tag %s) is in `hl restore %s`", defaults.BackupReservedTag, name)
 	}
 	if serr != nil {
 		printErr(serr)

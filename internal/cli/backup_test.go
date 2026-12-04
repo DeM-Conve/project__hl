@@ -75,26 +75,18 @@ func TestBackupAll(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(lab, ".hl", "static")); err == nil {
 		t.Errorf("hl backup prepared an app without the contract")
 	}
-
-	// A tag goes to backup create.
-	f.reset()
-	f.must("backup", "notes", "--tag", "before-upgrade")
-	if len(f.find(runBackupArgs+" create --tag before-upgrade")) != 1 {
-		t.Errorf("tag not passed: %v", f.calls())
-	}
 }
 
 func TestBackupRefusals(t *testing.T) {
 	f, _ := backupLab(t)
 	for _, args := range [][]string{
-		{"backup", "--tag", "Not OK"},
-		{"backup", "--tag", "pre-restore"},
-		{"backup", "--list"},
-		{"backup", "--list", "notes", "static"},
-		{"backup", "--list", "notes", "--tag", "x"},
+		{"backup", "--tag", "x"}, // gone: the app's own backup create --tag makes one
+		{"backup", "--list", "notes"},
+		{"restore"},
+		{"restore", "notes", "latest", "static"},
 		{"backup", "nope"},
 		{"backup", "proxy"},
-		{"restore", "notes"},
+		{"restore", "nope"},
 		{"restore", "nope", "latest", "--yes"},
 	} {
 		if r := f.hl(args...); r.code != 2 {
@@ -149,12 +141,12 @@ func TestBackupNewerContract(t *testing.T) {
 
 func TestBackupList(t *testing.T) {
 	f, _ := backupLab(t)
-	r := f.must("backup", "--list", "notes")
+	r := f.must("restore", "notes")
 	contains(t, "empty list", r.out, "notes has no backups yet")
 
 	f.on(rule{Match: []string{runBackupArgs + " list"},
 		Stdout: newest + "\t1532000\t2026-11-23T03:00:00+00:00\t\n" + older + "\t812\t2026-11-22T03:00:00+00:00\tv2\n"})
-	r = f.must("backup", "--list", "notes")
+	r = f.must("restore", "notes")
 	contains(t, "list", r.out, "NAME", "SIZE", "CREATED", "TAG", newest, "1.5 MB", older, "812 B", "v2")
 	if strings.Index(r.out, newest) > strings.Index(r.out, older) {
 		t.Errorf("not in the backup's order:\n%s", r.out)
@@ -357,7 +349,7 @@ func TestBackupLocation(t *testing.T) {
 	if strings.Contains(f.read(filepath.Join(lab, "hl.yml")), "BACKUP_LOCATION") {
 		t.Errorf("the default was written to hl.yml")
 	}
-	if r := f.must("show", "notes"); !strings.Contains(r.out, "BACKUP_LOCATION="+filepath.Join(lab, "data", "notes", "backups")+"  hl default: ${HL_DATA}/backups") {
+	if r := f.must("status", "notes"); !strings.Contains(r.out, "BACKUP_LOCATION="+filepath.Join(lab, "data", "notes", "backups")+"  hl default: ${HL_DATA}/backups") {
 		t.Errorf("show doesn't say where the default comes from:\n%s", r.out)
 	}
 
@@ -380,7 +372,7 @@ func TestBackupLocation(t *testing.T) {
 	if got := location(); got != own || !isDir(own) {
 		t.Errorf("app env: BACKUP_LOCATION = %q, want %q", got, own)
 	}
-	f.must("unset", "notes", "env.BACKUP_LOCATION")
+	f.must("set", "notes", "env.BACKUP_LOCATION=")
 
 	// A drive that isn't mounted: a warning, and no folder made on this disk.
 	gone := filepath.Join(f.home, "unmounted")

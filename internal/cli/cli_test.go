@@ -181,7 +181,7 @@ func TestAddMapsEnv(t *testing.T) {
 	}
 	// The mapped values reach compose as interpolation variables.
 	f.reset()
-	f.must("show", "notes", "--compose")
+	f.must("status", "notes", "--compose")
 	c := f.find("config")[0]
 	if c.Env["HL_PREFIX"] != "/notes" {
 		t.Errorf("HL_* env = %v", c.Env)
@@ -348,37 +348,19 @@ func TestStatusShowsTheRunningProxyAddress(t *testing.T) {
 	lacks(t, "status", r.out, "note:")
 }
 
-func TestUpRestartRebuild(t *testing.T) {
+func TestUpBuild(t *testing.T) {
 	f := newFake(t)
 	a, b := f.app("a", webModel2), f.app("b", apiModel)
 	lab := f.lab("lab", "apps:\n  a: {path: '"+a+"'}\n  b: {path: '"+b+"'}\n")
 	proxyFile := filepath.Join(lab, ".hl", "proxy", "compose.yml")
 
-	// A stopped app isn't restarted (compose would do nothing): hl says so and starts nothing.
-	r := f.must("restart", "b")
-	contains(t, "restart of a stopped app", r.out, "b isn't running - start it with: hl up b")
-	lacks(t, "restart of a stopped app", r.out, "==> b")
-	if calls := f.find("docker compose"); len(calls) != 0 {
-		t.Errorf("restart of a stopped app ran compose: %v", calls)
-	}
-
-	f.containers(ctr("hl-b", "api", "running", "Up", filepath.Join(lab, ".hl", "b", "override.yml")))
-	f.reset()
-	f.must("restart", "b")
-	calls := f.find("docker compose --project-name")
-	if len(calls) < 2 || !strings.Contains(calls[0].String(), "hl-proxy") || !strings.Contains(calls[len(calls)-1].String(), "--project-name hl-b") ||
-		!strings.HasSuffix(calls[len(calls)-1].String(), " restart") {
-		t.Errorf("restart starts the proxy first, then restarts b only: %v", calls)
-	}
-
-	// With the proxy running, it is left alone; rebuild builds.
-	f.rules = nil
+	// With the proxy running, it is left alone; --build builds.
 	f.containers(ctr("hl-proxy", "traefik", "running", "Up", proxyFile))
 	f.reset()
-	f.must("rebuild", "a", "a")
-	calls = f.find("compose --project-name", "up")
+	f.must("up", "a", "a", "--build")
+	calls := f.find("compose --project-name", "up")
 	if len(calls) != 1 || !strings.HasSuffix(calls[0].String(), "up --detach --build") {
-		t.Errorf("rebuild once, the proxy untouched: %v", calls)
+		t.Errorf("build once, the proxy untouched: %v", calls)
 	}
 
 	// One broken app doesn't stop the others; the summary names it.
@@ -386,7 +368,7 @@ func TestUpRestartRebuild(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.reset()
-	r = f.hl("up")
+	r := f.hl("up")
 	if r.code != 1 {
 		t.Fatalf("want a failure: %s", r)
 	}
@@ -555,7 +537,7 @@ func TestUpWaitSkipsSidecars(t *testing.T) {
 		ctr("hl-a", "backup", "running", "Up (health: starting)", override),
 	)
 	f.on(rule{Match: []string{"--project-name hl-a ", "--wait", "api db web"}, Stderr: "container hl-a-db-1 is unhealthy\n", Exit: 1})
-	r = f.hl("rebuild", "a", "--wait")
+	r = f.hl("up", "a", "--wait", "--build")
 	if r.code != 1 {
 		t.Fatalf("want a failure: %s", r)
 	}
@@ -636,21 +618,21 @@ func TestUpWaitWaitsForTheRoute(t *testing.T) {
 	}
 }
 
-func TestShow(t *testing.T) {
+func TestStatusOfAnApp(t *testing.T) {
 	f := newFake(t)
 	a, b := f.app("a", webModel2), f.app("b", apiModel)
 	lab := f.lab("lab", "proxy: {port: 8082}\nenv: {TZ: UTC, LANG: C}\napps:\n"+
 		"  a:\n    path: '"+a+"'\n    env: {TZ: Europe/Berlin, A_BASE: '${HL_PREFIX}'}\n"+
 		"  b: {path: '"+b+"', routing: host, service: api, port: 3000}\n")
 
-	r := f.must("show")
-	contains(t, "show", r.out, "homelab", "folder  ~/lab  env ($HL_HOME)", "port", "8082", "hl.yml", "listen", "http://127.0.0.1:8082", "hl show proxy",
+	r := f.must("status", "--settings")
+	contains(t, "status", r.out, "homelab", "folder  ~/lab  env ($HL_HOME)", "port", "8082", "hl.yml", "listen", "http://127.0.0.1:8082", "hl status proxy",
 		"TZ=UTC", "LANG=C",
 		// The apps in columns: name, URL, folder.
 		"  a  http://localhost:8082/a/  ~/my code/a\n", "  b  http://b.localhost:8082/  ~/my code/b\n")
-	lacks(t, "show", r.out, "bind", "dashboard_public") // settings left at their default are in hl show proxy
+	lacks(t, "status", r.out, "bind", "dashboard_public") // settings left at their default are in hl status proxy
 
-	r = f.must("show", "a")
+	r = f.must("status", "a")
 	contains(t, "show a", r.out, "folder   ~/my code/a  hl.yml\n", "  project  hl-a\n", "  url      http://localhost:8082/a/\n", "compose.yml", "found in the folder",
 		"service", "web", "detected", "port", "80", "routing", "default (proxy.routing)", "http://localhost:8082/a/",
 		filepath.Join(lab, "data", "a"),
@@ -660,11 +642,11 @@ func TestShow(t *testing.T) {
 		t.Errorf("show started something: %v", f.calls())
 	}
 
-	r = f.must("show", "b")
+	r = f.must("status", "b")
 	contains(t, "show b", r.out, "api", "3000", "host", "b.localhost")
 	lacks(t, "show b", r.out, "detected", "prefix")
 
-	r = f.hl("show", "c")
+	r = f.hl("status", "c")
 	if r.code != 2 {
 		t.Fatalf("unknown app: %s", r)
 	}
@@ -672,7 +654,7 @@ func TestShow(t *testing.T) {
 
 	// An app whose compose config can't be read: hl.yml's values, and a note.
 	f.on(rule{Match: []string{"--project-name hl-a", "config"}, Stderr: "yaml: broken\n", Exit: 1})
-	r = f.must("show", "a")
+	r = f.must("status", "a")
 	contains(t, "show a (broken)", r.out, "detected when the app starts", "note:")
 }
 
@@ -688,22 +670,22 @@ func TestHostTimeZoneIsTheDefaultTZ(t *testing.T) {
 	if u := f.find("--project-name hl-b ", "up --detach"); len(u) != 1 || u[0].Env["TZ"] != "UTC" {
 		t.Errorf("b's own TZ wins: %v", u)
 	}
-	r := f.must("show")
-	contains(t, "show", r.out, "TZ=Asia/Kolkata", "host ($TZ)")
-	r = f.must("show", "a")
+	r := f.must("status", "--settings")
+	contains(t, "status", r.out, "TZ=Asia/Kolkata", "host ($TZ)")
+	r = f.must("status", "a")
 	contains(t, "show a", r.out, "TZ=Asia/Kolkata", "host ($TZ)")
 
 	// A shared TZ wins over the host's, everywhere.
 	f.lab("lab2", "env: {TZ: Europe/Paris}\napps:\n  a: {path: '"+a+"'}\n")
-	r = f.must("show")
-	contains(t, "show", r.out, "TZ=Europe/Paris")
-	lacks(t, "show", r.out, "Asia/Kolkata")
+	r = f.must("status", "--settings")
+	contains(t, "status", r.out, "TZ=Europe/Paris")
+	lacks(t, "status", r.out, "Asia/Kolkata")
 
 	// Unknown host zone: no TZ, and defaults says so.
 	config.HostTimeZone = func() (string, string) { return "", "" }
 	f.lab("lab3", "apps: {}\n")
-	r = f.must("show")
-	contains(t, "show", r.out, "none: the host's time zone can't be told")
+	r = f.must("status", "--settings")
+	contains(t, "status", r.out, "none: the host's time zone can't be told")
 }
 
 func TestDown(t *testing.T) {
@@ -739,7 +721,7 @@ func TestDown(t *testing.T) {
 	}
 }
 
-func TestRebuildPull(t *testing.T) {
+func TestUpPull(t *testing.T) {
 	f := newFake(t)
 	clean, dirty, plain, diverged := f.app("clean", apiModel), f.app("dirty", apiModel), f.app("plain", apiModel), f.app("diverged", apiModel)
 	f.lab("lab", "apps:\n  clean: {path: '"+clean+"'}\n  dirty: {path: '"+dirty+"'}\n  plain: {path: '"+plain+"'}\n  diverged: {path: '"+diverged+"'}\n")
@@ -747,7 +729,7 @@ func TestRebuildPull(t *testing.T) {
 	f.on(rule{Name: "git", Match: []string{plain, "status"}, Stderr: "fatal: not a git repository (or any of the parent directories): .git\n", Exit: 128})
 	f.on(rule{Name: "git", Match: []string{diverged, "pull"}, Stderr: "fatal: Not possible to fast-forward, aborting.\n", Exit: 128})
 
-	r := f.hl("rebuild", "--pull")
+	r := f.hl("up", "--pull")
 	if r.code != 1 {
 		t.Fatalf("a failed pull fails the command: %s", r)
 	}
@@ -763,7 +745,7 @@ func TestRebuildPull(t *testing.T) {
 			t.Errorf("==> %s printed %d times:\n%s", n, c, r.out)
 		}
 	}
-	contains(t, "rebuild --pull", r.errOut, "diverged: git pull --ff-only failed", "hl rebuild diverged --pull", "1 of 4 apps failed: diverged")
+	contains(t, "rebuild --pull", r.errOut, "diverged: git pull --ff-only failed", "hl up diverged --pull", "1 of 4 apps failed: diverged")
 	if p := f.find("-C "+dirty, "pull"); len(p) != 0 {
 		t.Errorf("pulled over uncommitted work: %v", p)
 	}
@@ -786,14 +768,14 @@ func TestRebuildPull(t *testing.T) {
 	if err := os.Remove(filepath.Join(f.bin, "git")); err != nil {
 		t.Fatal(err)
 	}
-	r = f.hl("rebuild", "clean", "--pull")
+	r = f.hl("up", "clean", "--pull")
 	if r.code != 1 || !strings.Contains(r.errOut, "git not found") {
 		t.Errorf("no git: %s", r)
 	}
 	// Without --pull, no git at all; the proxy's --pull pulls its image.
 	f.reset()
-	f.must("rebuild", "clean")
-	f.must("rebuild", "proxy", "--pull")
+	f.must("up", "clean", "--build")
+	f.must("up", "proxy", "--pull")
 	if u := f.find("--project-name hl-proxy", "up --detach --force-recreate --pull always"); len(u) != 1 {
 		t.Errorf("rebuild proxy --pull: %v", f.calls())
 	}
@@ -866,7 +848,7 @@ func TestLogs(t *testing.T) {
 	lacks(t, "proxy logs", r.out, "debug=true")
 }
 
-func TestShellOpenCompose(t *testing.T) {
+func TestShellAndCompose(t *testing.T) {
 	f := newFake(t)
 	a, db := f.app("a", webModel2), f.app("db", apiModel)
 	lab := f.lab("lab", "proxy: {port: 8080}\napps:\n  a: {path: '"+a+"'}\n  db: {path: '"+db+"', routing: none}\n")
@@ -899,38 +881,16 @@ func TestShellOpenCompose(t *testing.T) {
 		t.Errorf("routing none needs a service: %s", r)
 	}
 
-	r = f.must("open", "a")
-	if r.out != "http://localhost:8080/a/\n" {
-		t.Errorf("open: %q", r.out)
-	}
-	if r := f.hl("open", "db"); r.code != 1 || !strings.Contains(r.errOut, "not behind the proxy") {
-		t.Errorf("open db: %s", r)
-	}
-	// With a display, the browser is started (no shell).
-	if err := os.Symlink(filepath.Join(f.bin, "docker"), filepath.Join(f.bin, "xdg-open")); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("DISPLAY", ":0")
-	goos = "linux"
-	f.must("open", "a")
-	deadline := time.Now().Add(5 * time.Second)
-	for len(f.find("http://localhost:8080/a/")) == 0 && time.Now().Before(deadline) {
-		time.Sleep(20 * time.Millisecond)
-	}
-	if o := f.find("http://localhost:8080/a/"); len(o) != 1 || o[0].Name != "xdg-open" {
-		t.Errorf("browser: %v", f.calls())
-	}
-
 	f.reset()
-	f.must("show", "a", "--compose")
+	f.must("status", "a", "--compose")
 	if c := f.find("--project-name hl-a", " config"); len(c) < 2 || !strings.HasSuffix(c[len(c)-1].String(), " config") {
 		t.Errorf("show --compose: %v", c)
 	}
-	f.must("show", "proxy", "--compose")
+	f.must("status", "proxy", "--compose")
 	if c := f.find("--project-name hl-proxy", " config"); len(c) != 1 {
 		t.Errorf("show proxy --compose: %v", f.calls())
 	}
-	if r := f.hl("show", "aa", "--compose"); r.code != 2 || !strings.Contains(r.errOut, `did you mean "a"`) {
+	if r := f.hl("status", "aa", "--compose"); r.code != 2 || !strings.Contains(r.errOut, `did you mean "a"`) {
 		t.Errorf("close name: %s", r)
 	}
 	for _, gone := range []string{"ps", "path", "config", "update", "proxy"} {
@@ -949,7 +909,7 @@ func TestProxyIsAPseudoApp(t *testing.T) {
 	if r.code != 1 {
 		t.Fatalf("subnet clash: %s", r)
 	}
-	contains(t, "subnet clash", r.errOut, "proxy.subnet 172.29.0.0/16 overlaps Docker network mine (172.29.5.0/24)", "`hl set proxy subnet=172.31.0.0/16`", "`hl unset proxy subnet`")
+	contains(t, "subnet clash", r.errOut, "proxy.subnet 172.29.0.0/16 overlaps Docker network mine (172.29.5.0/24)", "`hl set proxy subnet=172.31.0.0/16`", "`hl set proxy subnet=`")
 
 	f.lab("lab", "proxy: {port: 8080}\napps: {}\n")
 	portInUse = func(bind string, port int) bool { return port == 8080 }
@@ -976,14 +936,14 @@ func TestProxyIsAPseudoApp(t *testing.T) {
 	f.containers(ctr("hl-proxy", "traefik", "running", "Up", filepath.Join(lab, ".hl", "proxy", "compose.yml")))
 	f.reset()
 	f.must("up", "proxy")
-	f.must("restart", "proxy")
-	f.must("rebuild", "proxy")
+	f.must("up", "proxy", "--build")
+	f.must("up", "proxy", "--pull")
 	f.must("logs", "proxy", "-f", "-n", "5")
 	f.must("down", "proxy")
 	for _, want := range [][]string{
 		{"--project-name hl-proxy", "up --detach"},
-		{"--project-name hl-proxy", "restart"},
 		{"--project-name hl-proxy", "up --detach --force-recreate"},
+		{"--project-name hl-proxy", "up --detach --force-recreate --pull always"},
 		{"--project-name hl-proxy", "logs --tail 5 --follow"},
 		{"--project-name hl-proxy", "down"},
 	} {
@@ -1019,9 +979,9 @@ func TestProxyIsAPseudoApp(t *testing.T) {
 	portInUse = func(string, int) bool { return false }
 	f.lab("lab", "proxy: {port: 8080}\napps: {}\n")
 
-	r = f.must("show", "proxy")
+	r = f.must("status", "proxy")
 	contains(t, "show proxy", r.out, "listen", "http://127.0.0.1:8080", "port", "8080", "hl.yml", "image", "default", "traefik config")
-	for _, args := range [][]string{{"proxy"}, {"proxy", "up"}, {"shell", "proxy"}, {"open", "proxy"}} {
+	for _, args := range [][]string{{"proxy"}, {"proxy", "up"}, {"shell", "proxy"}, {"restore", "proxy"}} {
 		if r := f.hl(args...); r.code == 0 {
 			t.Errorf("hl %v: want an error: %s", args, r)
 		}
@@ -1062,7 +1022,7 @@ func TestDoctor(t *testing.T) {
 }
 
 // A running proxy started from older settings (compose's config hash differs from hl.yml's):
-// hl doctor warns, like hl show proxy, and both say hl up applies it.
+// hl doctor warns, like hl status proxy, and both say hl up applies it.
 func TestDoctorWarnsAboutAProxyBehindHlYml(t *testing.T) {
 	f := newFake(t)
 	lab := f.lab("lab", "proxy: {debug: true}\napps: {}\n")
@@ -1072,7 +1032,7 @@ func TestDoctorWarnsAboutAProxyBehindHlYml(t *testing.T) {
 	f.on(rule{Match: []string{"ps -a --filter label=com.docker.compose.project=hl-proxy --format {{.State}}"}, Stdout: "running|Up|traefik:v3.6.25|old\n"})
 	r := f.must("doctor")
 	contains(t, "doctor", r.out, "! proxy running, but behind hl.yml", "apply it: hl up", "all good (1 warning)")
-	r = f.must("show", "proxy")
+	r = f.must("status", "proxy")
 	contains(t, "show proxy", r.out+r.errOut, "the running proxy predates the current config - apply it with: hl up")
 
 	// Up to date: no warning.
@@ -1094,10 +1054,10 @@ func TestHandBrokenHlYml(t *testing.T) {
 	if r.code != 1 {
 		t.Fatalf("want a failure: %s", r)
 	}
-	contains(t, "broken hl.yml", r.errOut, "hl.yml:1:15: proxy.port", "hint: fix those lines in hl.yml with any editor", "hl doctor")
+	contains(t, "broken hl.yml", r.errOut, "hl.yml:1:15: proxy.port", "hint: remove a key that shouldn't be there with `hl set [<app>|proxy] key=` (or fix those lines in hl.yml by hand)", "hl doctor")
 	f.lab("lab2", "apps: [\n")
 	r = f.hl("status")
-	contains(t, "unparsable hl.yml", r.errOut, "hl.yml", "hint: fix those lines")
+	contains(t, "unparsable hl.yml", r.errOut, "hl.yml", "(or fix those lines in hl.yml by hand)")
 	if r := f.hl("edit"); r.code != 2 {
 		t.Errorf("hl edit is gone: %s", r)
 	}
@@ -1167,7 +1127,7 @@ func TestErrors(t *testing.T) {
 		{[]string{"sideways"}, 2, []string{`unknown command "sideways"`, "hl --help"}},
 		{[]string{"up", "--nope"}, 2, []string{"unknown flag: --nope", "hint: see `hl up --help`"}},
 		{[]string{"up", "b"}, 2, []string{`no app "b"`, "hint: `hl status` lists the apps"}},
-		{[]string{"status", "x"}, 2, []string{"unknown command"}},
+		{[]string{"status", "x"}, 2, []string{`no app "x"`}}, {[]string{"status", "a", "b"}, 2, []string{"accepts at most 1 arg"}},
 	} {
 		r := f.hl(c.args...)
 		if r.code != c.code {
@@ -1179,18 +1139,18 @@ func TestErrors(t *testing.T) {
 	// Hints name the command that fixes a setting, not the file to edit.
 	f.lab("removed", "proxy: {dashboard: true}\napps: {}\n")
 	r = f.hl("status")
-	contains(t, "removed key", r.errOut, "proxy.dashboard: removed from hl", "`hl unset proxy dashboard`")
-	// proxy.network and proxy.project come from the homelab's name now; hl unset removes them.
+	contains(t, "removed key", r.errOut, "proxy.dashboard: removed from hl", "`hl set proxy dashboard=`")
+	// proxy.network and proxy.project come from the homelab's name now; hl set key= removes them.
 	f.lab("removed2", "proxy: {network: mine, project: mine-proxy}\napps: {}\n")
 	r = f.hl("status")
 	contains(t, "removed name keys", r.errOut, "proxy.network: removed from hl", "proxy.project: removed from hl", "hl set name=")
-	f.must("unset", "proxy", "network", "project")
+	f.must("set", "proxy", "network=", "project=")
 	f.must("status")
 	// env_files: secrets live in the app's own .env.
 	f.lab("removed3", "apps:\n  a: {path: '"+a+"', env_files: [secrets.env]}\n")
 	r = f.hl("status")
-	contains(t, "removed app key", r.errOut, "apps.a.env_files: removed from hl", "`hl unset a env_files`")
-	f.must("unset", "a", "env_files")
+	contains(t, "removed app key", r.errOut, "apps.a.env_files: removed from hl", "`hl set a env_files=`")
+	f.must("set", "a", "env_files=")
 	f.must("status")
 	if r := f.hl("set", "a", "env_files=x.env"); r.code == 0 {
 		t.Errorf("hl set a env_files= should be refused: %s", r)
@@ -1198,15 +1158,15 @@ func TestErrors(t *testing.T) {
 	// prefix is a removed key: the URL path is /<app>, and name= changes it.
 	f.lab("hints", "proxy: {bind: 127.0.0.1}\napps:\n  a: {path: '"+a+"', prefix: /x}\n")
 	r = f.hl("status")
-	contains(t, "removed prefix", r.errOut, "apps.a.prefix: removed from hl", "`hl set a name=<new>`", "`hl unset a prefix`")
-	f.must("unset", "a", "prefix")
+	contains(t, "removed prefix", r.errOut, "apps.a.prefix: removed from hl", "`hl set a name=<new>`", "`hl set a prefix=`")
+	f.must("set", "a", "prefix=")
 	f.must("status")
 	if r := f.hl("set", "a", "prefix=/x"); r.code != 2 {
 		t.Errorf("hl set a prefix= should be refused: %s", r)
 	}
 	f.lab("hints2", "apps:\n  gone: {path: /nowhere}\n  a: {path: '"+a+"', compose: [nope.yml]}\n")
 	r = f.hl("up")
-	contains(t, "app hints", r.errOut, "`hl set gone path=<folder>`", "`hl remove gone`", "`hl set a compose=<file>[,<file>...]`", "`hl unset a compose`")
+	contains(t, "app hints", r.errOut, "`hl set gone path=<folder>`", "`hl remove gone`", "`hl set a compose=<file>[,<file>...]`", "`hl set a compose=`")
 	lacks(t, "app hints", r.errOut, "in "+filepath.Join(f.home, "hints2", "hl.yml"))
 
 	// Docker's errors are explained.
@@ -1247,9 +1207,10 @@ func TestUnknownAppIsAUsageError(t *testing.T) {
 	a, b := f.app("blog", webModel2), f.app("wiki", apiModel)
 	f.lab("lab", "apps:\n  blog: {path: '"+a+"'}\n  wiki: {path: '"+b+"'}\n")
 	for _, args := range [][]string{
-		{"up", "blgo"}, {"down", "blgo"}, {"restart", "blgo"}, {"rebuild", "blgo"}, {"rebuild", "blgo", "--pull"},
-		{"logs", "blgo"}, {"logs", "blgo", "web"}, {"shell", "blgo"}, {"open", "blgo"}, {"show", "blgo"}, {"show", "blgo", "--compose"},
-		{"remove", "blgo"}, {"set", "blgo", "port=80"}, {"set", "blgo", "name=x"}, {"set", "blgo"}, {"unset", "blgo", "port"}, {"unset", "blgo"},
+		{"up", "blgo"}, {"down", "blgo"}, {"up", "blgo", "--build"}, {"up", "blgo", "--pull"},
+		{"logs", "blgo"}, {"logs", "blgo", "web"}, {"shell", "blgo"}, {"status", "blgo"}, {"status", "blgo", "--compose"},
+		{"remove", "blgo"}, {"set", "blgo", "port=80"}, {"set", "blgo", "name=x"}, {"set", "blgo"}, {"set", "blgo", "port="},
+		{"backup", "blgo"}, {"restore", "blgo"}, {"restore", "blgo", "latest", "--yes"},
 		{"up", "blog", "blgo"},
 	} {
 		r := f.hl(args...)
@@ -1258,10 +1219,34 @@ func TestUnknownAppIsAUsageError(t *testing.T) {
 		}
 		contains(t, fmt.Sprintf("hl %v", args), r.errOut, `no app "blgo" - did you mean "blog"?`, "hint: `hl status` lists the apps")
 	}
-	r := f.hl("show", "zzz")
+	r := f.hl("status", "zzz")
 	contains(t, "no close name", r.errOut, `no app "zzz" (apps: blog, wiki)`)
 	if len(f.find("compose")) != 0 {
 		t.Errorf("an unknown app ran compose: %v", f.find("compose"))
+	}
+}
+
+// The commands hl had before 0.1.0 say what replaced them and exit 2; none is an alias.
+func TestRemovedCommands(t *testing.T) {
+	f := newFake(t)
+	for name, want := range map[string]string{
+		"rebuild": "hl rebuild was removed: use hl up --build (or --pull)",
+		"restart": "hl restart was removed: use hl down <app> && hl up <app>",
+		"show":    "hl show was removed: use hl status <app|proxy>",
+		"unset":   "hl unset was removed: use hl set [<app>|proxy] key=",
+		"sync":    "hl sync was removed: use hl init",
+		"version": "hl version was removed: use hl --version",
+		"open":    "hl open was removed: use hl status",
+	} {
+		for _, args := range [][]string{{name}, {name, "x", "--pull"}, {"--home", f.home, name}} {
+			r := f.hl(args...)
+			if r.code != 2 || !strings.Contains(r.errOut, want) {
+				t.Errorf("hl %v: want exit 2 and %q: %s", args, want, r)
+			}
+		}
+	}
+	if len(f.calls()) != 0 {
+		t.Errorf("a removed command ran something: %v", f.calls())
 	}
 }
 
@@ -1272,19 +1257,24 @@ func TestWindowsIsUnsupported(t *testing.T) {
 	if r.code != 1 || !strings.Contains(r.errOut, "doesn't support Windows") || !strings.Contains(r.errOut, "WSL") {
 		t.Errorf("%s", r)
 	}
-	f.must("version")
+	f.must("--version")
 }
 
 func TestVersionAndCompletion(t *testing.T) {
 	f := newFake(t)
-	r := f.must("version")
+	r := f.must("--version")
 	contains(t, "version", r.out, "hl ", "go1.", "/")
-	// One way to ask: no aliases, no --version flag, no --short.
-	for _, args := range [][]string{{"--version"}, {"-v"}, {"version", "--short"}, {"ls"}, {"start"}, {"stop"}} {
+	// One way to ask: no version command, no -v, no aliases.
+	for _, args := range [][]string{{"-v"}, {"version"}, {"ls"}, {"start"}, {"stop"}} {
 		if r := f.hl(args...); r.code != 2 {
 			t.Errorf("hl %v: want a usage error, got %s", args, r)
 		}
 	}
+	// help and completion still work, but aren't listed.
+	r = f.must("--help")
+	lacks(t, "help", r.out, "\n  help ", "\n  completion ")
+	contains(t, "help lists", r.out, "  backup ", "  restore ", "  status ", "  set ")
+	contains(t, "help up", f.must("help", "up").out, "--build", "--pull")
 	for _, sh := range []string{"bash", "zsh", "fish", "powershell"} {
 		if r := f.must("completion", sh); len(r.out) < 100 {
 			t.Errorf("completion %s: %q", sh, r.out)
@@ -1297,8 +1287,9 @@ func TestVersionAndCompletion(t *testing.T) {
 	lacks(t, "complete up", r.out, "alpha")
 	r = f.must("__complete", "logs", "alpha", "")
 	contains(t, "complete services", r.out, "db\nweb\n")
-	r = f.must("__complete", "open", "alpha", "")
-	lacks(t, "complete open", r.out, "beta")
+	r = f.must("__complete", "shell", "alpha", "")
+	contains(t, "complete shell services", r.out, "db\nweb\n")
+	lacks(t, "complete shell", r.out, "beta")
 }
 
 func TestInterruptStopsCleanly(t *testing.T) {
@@ -1386,7 +1377,7 @@ func TestUpCreatesEnvDataFolders(t *testing.T) {
 	}
 }
 
-// An app removed from a projects folder is ignored, so hl sync doesn't add it back; adding it
+// An app removed from a projects folder is ignored, so hl init doesn't add it back; adding it
 // again by hand takes it out of ignore.
 func TestRemoveIgnoresAndAddUnignores(t *testing.T) {
 	f := newFake(t)
@@ -1418,13 +1409,13 @@ func TestProxyClashHints(t *testing.T) {
 	f := newFake(t)
 	f.lab("lab", "apps: {}\n")
 	f.on(rule{Match: []string{"ps -a --filter label=com.docker.compose.project=hl-proxy"}, Stdout: "hl-proxy-traefik-1|/elsewhere/.hl/proxy\n"})
-	r := f.hl("show", "proxy")
+	r := f.hl("status", "proxy")
 	contains(t, "proxy clash", r.out, "run by another homelab (/elsewhere)", "`hl set name=<name>`")
 	lacks(t, "proxy clash", r.out, "set proxy project", "set proxy network")
 
 	g := newFake(t)
 	g.lab("lab", "apps: {}\n")
 	g.on(rule{Match: []string{"network inspect --format"}, Stdout: "\n"})
-	r = g.hl("show", "proxy")
+	r = g.hl("status", "proxy")
 	contains(t, "network clash", r.out, "wasn't created by hl's proxy", "`hl set name=<name>`")
 }

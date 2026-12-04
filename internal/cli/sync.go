@@ -2,7 +2,6 @@ package cli
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -10,80 +9,10 @@ import (
 	"strings"
 	"text/tabwriter"
 
-	"github.com/spf13/cobra"
-
 	"github.com/DeM-Conve/project__hl/internal/compose"
 	"github.com/DeM-Conve/project__hl/internal/config"
-	"github.com/DeM-Conve/project__hl/internal/defaults"
 	"github.com/DeM-Conve/project__hl/internal/scan"
 )
-
-func syncCmd() *cobra.Command {
-	var yes bool
-	c := &cobra.Command{
-		Use:   "sync",
-		Short: "Make hl.yml follow your projects folders: add new apps, remove ones whose folder is gone",
-		Long: `Compare the projects folders in hl.yml (projects:) with its apps and show a plan:
-  + add     a new subfolder with a compose file (service, port and env detected like hl add)
-  ~ moved   an app whose folder is gone, when exactly one new folder routes the same
-            service and port (and has its data volumes): path changes, the app keeps its
-            name, settings and data
-  - remove  an app whose folder is gone; its data in data/<app> stays
-  ~ update  an app whose pinned service or port is no longer in its compose file
-Folders matching ignore: in hl.yml, hidden ones, and ones with a ` + defaults.IgnoreFile + ` file are
-skipped. Apps outside the projects folders are left alone.
-It asks before changing hl.yml; answer n to only see the plan. Without a terminal
-it shows the plan and writes only with --yes.`,
-		Args: cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, args []string) error {
-			cfg, err := load()
-			if err != nil {
-				return err
-			}
-			return runSync(cmd.InOrStdin(), cmd.OutOrStdout(), cfg, yes)
-		},
-	}
-	c.Flags().BoolVarP(&yes, "yes", "y", false, "apply the plan without asking")
-	return c
-}
-
-func runSync(in io.Reader, out io.Writer, cfg *config.Config, yes bool) error {
-	if len(cfg.Projects) == 0 {
-		return withHint(fmt.Errorf("no projects folders in %s", config.FileName), "add one with hl set projects+=<folder>, e.g. hl set projects+=~/code")
-	}
-	d, err := scan.Compare(cfg)
-	if err != nil {
-		return err
-	}
-	for _, r := range d.MissingRoots {
-		fmt.Fprintf(out, "%swarning:%s projects folder %s not found - its apps are left as they are\n", yellow, reset, r)
-	}
-	plan := scan.Plan(cfg, d, modelFunc(cfg), varsFunc(cfg))
-	changes := 0
-	for _, a := range plan {
-		if a.Kind != scan.Skip {
-			changes++
-		}
-	}
-	if len(plan) == 0 {
-		fmt.Fprintf(out, "%s is in sync with %s\n", config.FileName, strings.Join(cfg.Projects, ", "))
-		return nil
-	}
-	printPlan(out, cfg, plan)
-	if changes == 0 {
-		return nil
-	}
-	if !yes {
-		if !stdinTerminal(in) {
-			return withHint(errors.New("not a terminal, so nothing was written"), "pass --yes to apply the plan")
-		}
-		if !newPrompter(in, out).confirm(fmt.Sprintf("apply %s to %s?", plural(changes, "change", "changes"), config.FileName), false) {
-			fmt.Fprintln(out, "nothing changed")
-			return nil
-		}
-	}
-	return applyPlan(out, cfg, plan)
-}
 
 // modelFunc resolves an app's compose model the way hl add does.
 func modelFunc(cfg *config.Config) scan.ModelFunc {
@@ -230,10 +159,10 @@ func applyPlan(out io.Writer, cfg *config.Config, plan []scan.Action) error {
 	return nil
 }
 
-// syncHint tells `hl status` readers when hl sync has something to do: new folders it would
-// add (each new folder's compose model is read, as sync does, so one sync skips - not a web
-// app, a compose error - isn't counted and the hint doesn't stay forever) and apps whose
-// folder is gone. Skipped folders aren't mentioned; hl sync lists them with the reason.
+// syncHint tells `hl status` readers when hl init has something to do in the projects folders:
+// new folders it would add (each new folder's compose model is read, as init does, so one init
+// skips - not a web app, a compose error - isn't counted and the hint doesn't stay forever) and
+// apps whose folder is gone. Skipped folders aren't mentioned; hl init lists them with the reason.
 func syncHint(out io.Writer, cfg *config.Config) {
 	if len(cfg.Projects) == 0 {
 		return
@@ -260,7 +189,7 @@ func syncHint(out io.Writer, cfg *config.Config) {
 	if len(parts) == 0 {
 		return
 	}
-	fmt.Fprintf(out, "\n%s%s - run hl sync%s\n", yellow, strings.Join(parts, ", "), reset)
+	fmt.Fprintf(out, "\n%s%s - run hl init%s\n", yellow, strings.Join(parts, ", "), reset)
 }
 
 func plural(n int, one, many string) string {

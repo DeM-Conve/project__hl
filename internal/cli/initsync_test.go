@@ -117,7 +117,7 @@ func TestInitNonInteractive(t *testing.T) {
 	fakeApp(t, filepath.Join(code, "kv"), `{"services":{"kv":{"ports":[{"target":6380}]}}}`)
 	lab := filepath.Join(home, "homelab")
 
-	// Without a terminal, init shows the plan but writes only with --yes (like hl sync).
+	// Without a terminal, init shows the plan but writes only with --yes (like hl init).
 	out, err := runHL(t, "n\n", "init", lab, "--projects", code)
 	if err == nil || !strings.Contains(err.Error(), "not a terminal") || !strings.Contains(out, "+ add") {
 		t.Errorf("init without a terminal or --yes must refuse after the plan: %v\n%s", err, out)
@@ -190,9 +190,9 @@ func TestInitErrors(t *testing.T) {
 		{"init", filepath.Join(home, "c"), "--bind", "0.0.0.0"},
 		{"init", filepath.Join(home, "d"), "--port", "8081"},
 		{"init", filepath.Join(home, "e"), "--apps", "blog"},
-		// Mapped env is undone per variable: hl set <app> env.X= or hl unset <app> env.
+		// Mapped env is undone per variable: hl set <app> env.X= or hl set <app> env.=
 		{"init", filepath.Join(home, "f"), "--no-env"},
-		{"sync", "--home", filepath.Join(home, "g"), "--no-env"},
+		{"init", "--home", filepath.Join(home, "g"), "--no-env"},
 	} {
 		if out, err := runHL(t, "", args...); err == nil {
 			t.Errorf("%v: expected an error\n%s", args, out)
@@ -290,12 +290,12 @@ func TestInitWithoutDocker(t *testing.T) {
 	if err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
-	if !strings.Contains(out, "install Docker") || !strings.Contains(out, "run hl sync") {
+	if !strings.Contains(out, "install Docker") || !strings.Contains(out, "run hl init") {
 		t.Errorf("output:\n%s", out)
 	}
 }
 
-func TestSync(t *testing.T) {
+func TestInitFollowsProjects(t *testing.T) {
 	home := initSyncEnv(t)
 	code := filepath.Join(home, "my code")
 	lab := filepath.Join(home, "lab")
@@ -308,11 +308,11 @@ func TestSync(t *testing.T) {
 	dataFile(t, filepath.Join(lab, "data", "old", "db"))
 
 	// No changes yet.
-	out, err := runHL(t, "", "sync", "--home", lab)
+	out, err := runHL(t, "", "init", "--home", lab)
 	if err != nil || !strings.Contains(out, "in sync") {
 		t.Fatalf("%v\n%s", err, out)
 	}
-	if out, _ := runHL(t, "", "status", "--home", lab); strings.Contains(out, "hl sync") {
+	if out, _ := runHL(t, "", "status", "--home", lab); strings.Contains(out, "hl init") {
 		t.Errorf("no hint expected:\n%s", out)
 	}
 
@@ -332,11 +332,11 @@ func TestSync(t *testing.T) {
 	before := readFile(t, filepath.Join(lab, config.FileName))
 
 	out, _ = runHL(t, "", "status", "--home", lab)
-	if !strings.Contains(out, "1 new app in ~/my code, 1 app's folder is gone - run hl sync") {
+	if !strings.Contains(out, "1 new app in ~/my code, 1 app's folder is gone - run hl init") {
 		t.Errorf("status hint missing:\n%s", out)
 	}
 	// Without a terminal: the plan, nothing written, and the way to apply it.
-	out, err = runHL(t, "", "sync", "--home", lab)
+	out, err = runHL(t, "", "init", "--home", lab)
 	if err == nil || !strings.Contains(err.Error(), "nothing was written") || hintFor(err) != "pass --yes to apply the plan" {
 		t.Fatalf("%v\n%s", err, out)
 	}
@@ -352,16 +352,16 @@ func TestSync(t *testing.T) {
 	if readFile(t, filepath.Join(lab, config.FileName)) != before {
 		t.Error("sync without a terminal changed hl.yml")
 	}
-	if _, err := runHL(t, "", "sync", "--home", lab, "--dry-run"); err == nil || !strings.Contains(err.Error(), "unknown flag") {
+	if _, err := runHL(t, "", "init", "--home", lab, "--dry-run"); err == nil || !strings.Contains(err.Error(), "unknown flag") {
 		t.Errorf("--dry-run is gone, got %v", err)
 	}
 
 	// Interactive: "no" keeps hl.yml, "yes" applies.
 	stdinTerminal = func(io.Reader) bool { return true }
-	if out, err = runHL(t, "n\n", "sync", "--home", lab); err != nil || !strings.Contains(out, "nothing changed") {
+	if out, err = runHL(t, "n\n", "init", "--home", lab); err != nil || !strings.Contains(out, "nothing written") {
 		t.Fatalf("%v\n%s", err, out)
 	}
-	if out, err = runHL(t, "y\n", "sync", "--home", lab); err != nil {
+	if out, err = runHL(t, "y\n", "init", "--home", lab); err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
 	cfg, err := config.Load(lab)
@@ -380,23 +380,23 @@ func TestSync(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(lab, "data", "old", "db")); err != nil {
 		t.Errorf("sync must keep a removed app's data: %v", err)
 	}
-	if out, err = runHL(t, "", "sync", "--home", lab, "--yes"); err != nil || !strings.Contains(out, "in sync") {
+	if out, err = runHL(t, "", "init", "--home", lab, "--yes"); err != nil || !strings.Contains(out, "in sync") {
 		t.Errorf("%v\n%s", err, out)
 	}
 
 	// A folder sync would only skip (not a web app) is no reason to run it.
 	fakeApp(t, filepath.Join(code, "cache"), `{"services":{"cache":{"ports":[{"target":6380}]}}}`)
-	if out, _ = runHL(t, "", "status", "--home", lab); strings.Contains(out, "hl sync") {
-		t.Errorf("status should not send you to hl sync for a folder it skips:\n%s", out)
+	if out, _ = runHL(t, "", "status", "--home", lab); strings.Contains(out, "hl init") {
+		t.Errorf("status should not send you to hl init for a folder it skips:\n%s", out)
 	}
 	fakeApp(t, filepath.Join(code, "wiki"), webModel)
-	if out, _ = runHL(t, "", "status", "--home", lab); !strings.Contains(out, "1 new app in ~/my code - run hl sync") {
+	if out, _ = runHL(t, "", "status", "--home", lab); !strings.Contains(out, "1 new app in ~/my code - run hl init") {
 		t.Errorf("status hint missing:\n%s", out)
 	}
 }
 
 // A renamed app folder is a move: the app keeps its name, settings and data.
-func TestSyncMovedFolder(t *testing.T) {
+func TestInitMovedFolder(t *testing.T) {
 	home := initSyncEnv(t)
 	code := filepath.Join(home, "my code")
 	lab := filepath.Join(home, "lab")
@@ -412,7 +412,7 @@ func TestSyncMovedFolder(t *testing.T) {
 	if err := os.Rename(filepath.Join(code, "blog"), filepath.Join(code, "my-blog")); err != nil {
 		t.Fatal(err)
 	}
-	out, err := runHL(t, "", "sync", "--home", lab, "--yes")
+	out, err := runHL(t, "", "init", "--home", lab, "--yes")
 	if err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
@@ -431,7 +431,7 @@ func TestSyncMovedFolder(t *testing.T) {
 		t.Fatal(err)
 	}
 	fakeApp(t, filepath.Join(code, "other"), webModel)
-	if out, err = runHL(t, "", "sync", "--home", lab, "--yes"); err != nil {
+	if out, err = runHL(t, "", "init", "--home", lab, "--yes"); err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
 	contains(t, "sync", out, "+ add", "- remove")
@@ -481,7 +481,7 @@ func TestStripPrefix(t *testing.T) {
 
 	// sync and add name new folders the same way.
 	fakeApp(t, filepath.Join(code, "project__wiki"), webModel)
-	if out, err = runHL(t, "", "sync", "--home", lab, "--yes"); err != nil || !strings.Contains(out, "added wiki") {
+	if out, err = runHL(t, "", "init", "--home", lab, "--yes"); err != nil || !strings.Contains(out, "added wiki") {
 		t.Errorf("%v\n%s", err, out)
 	}
 	notes := filepath.Join(home, "elsewhere", "project__notes")
@@ -557,14 +557,16 @@ func TestShortPath(t *testing.T) {
 	}
 }
 
-func TestSyncWithoutProjects(t *testing.T) {
+// hl init on a homelab without projects folders has nothing to follow, and says how to add one.
+func TestInitAgainWithoutProjects(t *testing.T) {
 	home := initSyncEnv(t)
 	lab := filepath.Join(home, "lab")
 	if out, err := runHL(t, "", "init", "--yes", lab); err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
-	if _, err := runHL(t, "", "sync", "--home", lab); err == nil || !strings.Contains(err.Error(), "projects") {
-		t.Errorf("got %v", err)
+	out, err := runHL(t, "", "init", "--home", lab)
+	if err != nil || !strings.Contains(out, "projects+=<folder>") || !strings.Contains(out, "nothing to change") {
+		t.Errorf("%v\n%s", err, out)
 	}
 }
 
@@ -644,13 +646,28 @@ func TestInitOtherHome(t *testing.T) {
 		t.Fatalf("%v\n%s", err, out)
 	}
 
-	// $HL_HOME points at a: hl would keep using it.
+	// $HL_HOME (or --home) is set: a recorded default is never replaced, so a test or a second
+	// homelab can't take over the one hl uses by default.
 	t.Setenv("HL_HOME", a)
 	out, err := runHL(t, "", "init", b, "--yes")
-	if err != nil || !strings.Contains(out, "$HL_HOME is "+a+", so hl commands use that homelab, not "+b+" - unset HL_HOME, or set it to "+b) {
-		t.Errorf("%v\n%s", err, out)
+	if err != nil || !strings.Contains(out, "the default homelab stays "+a) || config.DefaultHome() != a {
+		t.Errorf("%v (default %s)\n%s", err, config.DefaultHome(), out)
 	}
 	t.Setenv("HL_HOME", "")
+	out, err = runHL(t, "", "init", "--home", b, "--yes")
+	if err != nil || !strings.Contains(out, "stays "+a) || config.DefaultHome() != a {
+		t.Errorf("--home: %v (default %s)\n%s", err, config.DefaultHome(), out)
+	}
+	// Nothing recorded yet: init records it, --home or not.
+	if err := os.Remove(filepath.Join(home, ".config", "hl", "home")); err != nil {
+		t.Fatal(err)
+	}
+	if out, err = runHL(t, "", "init", "--home", b, "--yes"); err != nil || config.DefaultHome() != b {
+		t.Errorf("first default: %v (default %s)\n%s", err, config.DefaultHome(), out)
+	}
+	if out, err = runHL(t, "", "init", a, "--yes"); err != nil || config.DefaultHome() != a {
+		t.Errorf("no --home: %v (default %s)\n%s", err, config.DefaultHome(), out)
+	}
 
 	// Inside homelab a, setting up c elsewhere.
 	chdir(t, a)
@@ -820,7 +837,7 @@ func TestHlYmlSpacing(t *testing.T) {
 		t.Errorf("new hl.yml's spacing:\n%s", fresh)
 	}
 	for i := 0; i < 3; i++ {
-		for _, args := range [][]string{{"set", "env.A=1"}, {"unset", "env.A"}, {"set", "proxy", "port=8080"}, {"unset", "proxy", "port"}, {"set", "blog", "routing=host"}, {"unset", "blog", "routing"}} {
+		for _, args := range [][]string{{"set", "env.A=1"}, {"set", "env.A="}, {"set", "proxy", "port=8080"}, {"set", "proxy", "port="}, {"set", "blog", "routing=host"}, {"set", "blog", "routing="}} {
 			if out, err := runHL(t, "", append(args, "--home", lab)...); err != nil {
 				t.Fatalf("%v: %v\n%s", args, err, out)
 			}
@@ -845,7 +862,7 @@ func dataFile(t *testing.T, dir string) {
 // An app whose env puts folders in its data folder (hl's default BACKUP_LOCATION,
 // ${HL_DATA}/backups; DATA_LOCATION=${HL_DATA}) next to its named volumes is still recognised
 // when it moves.
-func TestSyncMovedFolderWithEnvData(t *testing.T) {
+func TestInitMovedFolderWithEnvData(t *testing.T) {
 	home := initSyncEnv(t)
 	code := filepath.Join(home, "my code")
 	lab := filepath.Join(home, "lab")
@@ -877,7 +894,7 @@ func TestSyncMovedFolderWithEnvData(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	out, err := runHL(t, "", "sync", "--home", lab, "--yes")
+	out, err := runHL(t, "", "init", "--home", lab, "--yes")
 	if err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
@@ -889,7 +906,7 @@ func TestSyncMovedFolderWithEnvData(t *testing.T) {
 	if err := os.Rename(filepath.Join(code, "my-photos"), filepath.Join(code, "photos2")); err != nil {
 		t.Fatal(err)
 	}
-	if out, err = runHL(t, "", "sync", "--home", lab, "--yes"); err != nil {
+	if out, err = runHL(t, "", "init", "--home", lab, "--yes"); err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
 	contains(t, "sync", out, "+ add", "- remove")

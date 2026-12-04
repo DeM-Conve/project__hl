@@ -158,9 +158,9 @@ const (
 	InstallCommand = "curl -fsSL https://raw.githubusercontent.com/DeM-Conve/project__hl/main/install.sh | sh"
 )
 
-// Env auto-mapping: `hl add`, `hl init` and `hl sync` read the variables an app's compose
+// Env auto-mapping: `hl add` and `hl init` read the variables an app's compose
 // file uses (`docker compose config --variables`) and fill in apps.<app>.env for the ones that
-// follow the common self-hosting conventions (Immich, Paperless, linuxserver). An env.NAME= setting on hl add leaves one out; hl unset <app> env.NAME drops one later.
+// follow the common self-hosting conventions (Immich, Paperless, linuxserver). An env.NAME= setting on hl add leaves one out; hl set <app> env.NAME= drops one later.
 const (
 	// EnvBasePathSuffix: <X>_BASE_PATH gets EnvBasePathValue, with path routing only.
 	EnvBasePathSuffix = "_BASE_PATH"
@@ -171,7 +171,7 @@ const (
 	EnvURLValue  = "${HL_URL}"
 )
 
-// DataVar is the variable hl sets to an app's data folder (data/<app>); hl sync takes the
+// DataVar is the variable hl sets to an app's data folder (data/<app>); hl init takes the
 // folders an app's env (and EnvDefaults) puts under it (${HL_DATA}/backups) for the app's own
 // when it looks for a moved app's data.
 const DataVar = "HL_DATA"
@@ -197,7 +197,7 @@ var EnvDefaults = map[string]string{
 // apps don't share one folder.
 const AppVar = "HL_APP"
 
-// WebPorts are container ports `hl init` and `hl sync` take as a sign of a web app: a new folder
+// WebPorts are container ports `hl init` takes as a sign of a web app: a new folder
 // whose service has none of the ExposedServices names and whose port isn't one of these is
 // listed with the `hl add` command to use instead of being added (it may be a database or a
 // cache, which the HTTP proxy can't serve).
@@ -232,14 +232,11 @@ const (
 	ComposeMinMinor = 24
 	// Shell is what `hl shell` runs in the container: bash when it has it, else sh.
 	Shell = "command -v bash >/dev/null && exec bash || exec sh"
-	// OpenerLinux and OpenerMac open a URL in the browser (`hl open`).
-	OpenerLinux = "xdg-open"
-	OpenerMac   = "open"
 	// StderrTail is how much of a failed command's error output hl keeps to explain the failure.
 	StderrTail = 8 << 10
 )
 
-// `hl init` and `hl sync` (folded in from internal/scan). The compose file
+// `hl init` (folded in from internal/scan). The compose file
 // names searched are ComposeFiles, shared with `hl add`.
 const (
 	// IgnoreFile: a folder containing a file with this name is never picked up as an app.
@@ -291,8 +288,7 @@ const (
 	BackupCommand = "backup"
 	// BackupLatest stands for the newest archive in `hl restore <app> latest`.
 	BackupLatest = "latest"
-	// BackupTagPattern is what --tag accepts; BackupReservedTag is the safety backup's own tag.
-	BackupTagPattern  = `^[a-z0-9-]+$`
+	// BackupReservedTag is the safety backup's own tag.
 	BackupReservedTag = "pre-restore"
 	// Exit codes of the backup command: the archive failed verification (nothing changed), and
 	// a restore failed and was rolled back (the old data is in place).

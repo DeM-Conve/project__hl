@@ -62,13 +62,13 @@ hl doctor                 # checks Docker and compose
 
 hl init ~/homelab         # finds the apps in ~/code, ~/projects or ~/src, shows a plan, asks once
 hl up --wait              # starts the proxy, then every app; --wait waits for healthchecks
-hl open my-app            # http://localhost/my-app/
+hl status                 # the URLs: http://localhost/my-app/ ...
 ```
 
 `hl init ~/homelab --projects ~/work --yes` uses other folders and doesn't ask; `hl add
 ~/code/my-app` adds one app at a time. Folders named like `project__blog` become app `blog`
-(`--strip-prefix none` keeps whole names). Run again on an existing homelab, `hl init` adds the
-apps that are new in its projects folders and changes nothing else that its plan doesn't list.
+(`--strip-prefix none` keeps whole names). Run again on an existing homelab, `hl init` makes
+`hl.yml` follow the projects folders and changes nothing its plan doesn't list.
 No app of your own to try? Use the two in
 [examples/](examples/).
 
@@ -99,36 +99,32 @@ Shell completion (app names, services, setting keys): `source <(hl completion ba
 
 ## Everyday commands
 
-Commands that take `[app...]` act on every app when none is named; `up`, `down`, `restart`,
-`rebuild`, `logs` and `show` also take `proxy` for the proxy alone. Every command takes
+Twelve commands. Those that take `[app...]` act on every app when none is named; `up`, `down`,
+`logs` and `status` also take `proxy` for the proxy alone. Every command takes
 `--home <folder>`; `hl <command> --help` lists its flags.
 
 | Command | What it does |
 | --- | --- |
-| `hl init [folder]` | Set up a homelab folder (default `~/homelab`), find your apps, make it the default. Shows a plan and asks once; `--yes` doesn't ask. Flags: `--projects`, `--strip-prefix`; it picks the proxy itself (a free port), change it later with `hl set proxy`. |
+| `hl init [folder]` | Set up a homelab folder (default `~/homelab`), find your apps, make it the default. Shows a plan and asks once; `--yes` doesn't ask (without a terminal `--yes` is required). Flags: `--projects`, `--strip-prefix`; it picks the proxy itself (a free port), change it later with `hl set proxy`. Run again on an existing homelab, it makes `hl.yml` follow your projects folders: adds new apps, removes ones whose folder is gone (their data stays), follows a moved or renamed folder (the app keeps its name and data), updates a pinned service or port that is gone. A homelab reached through `--home` or `$HL_HOME` doesn't replace a default already recorded. |
 | `hl add <folder> [key=value...]` | Add an app: any folder with a compose file. Takes the [settings](#changing-settings) `hl set <app>` takes, plus `name=`. |
-| `hl up [app...]` | Start apps, the proxy first; with no app, also applies the proxy's changed settings (`hl up <app>` only starts a proxy that isn't running). Builds missing images, and rebuilds an image whose build args changed (a base path from `${HL_PREFIX}`, say). `--wait` waits (up to 2 minutes per app) until they're healthy and their URL answers through the proxy, and shows the logs of any that aren't. Ends with `hl status`. |
-| `hl down [app...]` | Stop and remove containers; with no app, also the proxy. Data stays. |
-| `hl restart [app...]` | Restart containers without rebuilding. An app that isn't running is left alone, with a note to `hl up` it. |
-| `hl rebuild [app...]` | Rebuild images from the apps' current code, then restart. `--pull` first runs `git pull --ff-only` in each folder (a folder with uncommitted changes, or not a git repo, is rebuilt without a pull); for the proxy it pulls the image. |
+| `hl remove <app>` | Stop the app and forget it. Its data stays; `hl init` won't add its folder back. |
+| `hl up [app...]` | Start apps, the proxy first; with no app, also applies the proxy's changed settings (`hl up <app>` only starts a proxy that isn't running). Builds missing images, and rebuilds an image whose build args changed (a base path from `${HL_PREFIX}`, say). `--build` rebuilds images from the apps' current code; `--pull` first runs `git pull --ff-only` in each folder (a folder with uncommitted changes, or not a git repo, is rebuilt without a pull), then rebuilds; `hl up proxy --pull` pulls the proxy's image and recreates it. `--wait` waits (up to 2 minutes per app) until they're healthy and their URL answers through the proxy, and shows the logs of any that aren't. Ends with `hl status`. |
+| `hl down [app...]` | Stop and remove containers; with no app, also the proxy. Data stays. To restart an app: `hl down my-app && hl up my-app`. |
+| `hl status [app\|proxy]` | With no app: the proxy, then each app's state, health, newest backup, URL and folder. BACKUP is the age of the newest archive in the app's `BACKUP_LOCATION` (`!` when older than a day, `none`, or `-` for an app without the backup contract); when every app's backups are inside the homelab's `data/`, a line says so and how to move them off this machine. When the running proxy still listens where it was started (after `hl set proxy port=` without `hl up`), it shows that address, URLs on the port that serves them, and a note on applying hl.yml's. Says when `hl init` has something to do. With an app or `proxy`: every setting in effect and where each comes from; `--compose` prints the compose config as hl runs it. `--settings`: the homelab's own settings (folder, proxy, shared env, projects folders). |
 | `hl logs [app] [service...]` | The last 200 lines (`-n`), `-f` to follow; with no app, every running app's, prefixed by its name. Says so when nothing is running. |
-| `hl status` | The proxy, then each app's state, health, newest backup, URL and folder. BACKUP is the age of the newest archive in the app's `BACKUP_LOCATION` (`!` when older than a day, `none`, or `-` for an app without the backup contract); when every app's backups are inside the homelab's `data/`, a line says so and how to move them off this machine. When the running proxy still listens where it was started (after `hl set proxy port=` without `hl up`), it shows that address, URLs on the port that serves them, and a note on applying hl.yml's. Says when `hl sync` has something to do. |
-| `hl open <app>` | Print the app's URL and open it in the browser. |
 | `hl shell <app> [service]` | A shell in a running container (default: the service behind the proxy). |
-| `hl show [app\|proxy]` | Settings in effect and where each comes from; `--compose` prints the compose config as hl runs it. |
-| `hl set` / `hl unset` | Change settings: see [Changing settings](#changing-settings). |
-| `hl backup [app...]` | Back up the apps that follow the [backup contract](docs/backup-contract.md) (a `backup` service labelled `backup.contract: "1"`) with their own `backup create`; with no app, every app that has it, the rest listed as skipped. `--tag <tag>` tags the backups (retention never deletes them); `--list <app>` lists an app's backups instead. |
-| `hl restore <app> <backup\|latest>` | Restore an app that follows the contract (`latest`: the newest backup that isn't a `pre-restore` safety backup): verify the archive, ask (`--yes` doesn't; without a terminal `--yes` is required), stop the services its `backup.stop` label names (the database keeps running), restore (the app takes a pre-restore safety backup and rolls back on failure), start them again and wait until they're healthy. The app must be running. Exits 3 when the archive fails verification (nothing changed), 4 when the restore was rolled back. |
-| `hl sync` | Make the homelab follow your projects folders: add new apps, remove ones whose folder is gone, follow a moved or renamed folder (the app keeps its name and data). Shows a plan and asks (n, or no terminal, only shows it); `--yes` applies it. |
-| `hl remove <app>` | Stop the app and forget it. Its data stays; `hl sync` won't add its folder back. |
-| `hl doctor` | Check Docker, compose, the settings, the proxy and every app; warns about an old Traefik or hl, a running proxy started before hl.yml's last change, an app whose newest backup is over a day old (or missing), and backups kept only on this disk. |
-| `hl version` | Version, commit and platform, for bug reports. |
-| `hl completion <shell>` | Shell completion script. |
+| `hl set [app\|proxy] key=value...` | Change settings; `key=` with no value removes one: see [Changing settings](#changing-settings). |
+| `hl backup [app...]` | Back up the apps that follow the [backup contract](docs/backup-contract.md) (a `backup` service labelled `backup.contract: "1"`) with their own `backup create`; with no app, every running app that has it (the others are listed as skipped, a stopped one with the age of its newest backup). |
+| `hl restore <app> [backup\|latest]` | With no backup: list the app's backups, newest first. With one, restore an app that follows the contract (`latest`: the newest backup that isn't a `pre-restore` safety backup): verify the archive, ask (`--yes` doesn't; without a terminal `--yes` is required), stop the services its `backup.stop` label names (the database keeps running), restore (the app takes a pre-restore safety backup and rolls back on failure), start them again and wait until they're healthy. The app must be running. Exits 3 when the archive fails verification (nothing changed), 4 when the restore was rolled back. |
+| `hl doctor` | Check Docker, compose, the settings, the proxy and every app; warns about an old Traefik or hl, a running proxy started before hl.yml's last change, an app whose newest backup is over a day old (or missing), and backups kept only on this disk. Starts with hl's version (`hl --version` prints only that). |
+
+`hl completion <shell>` and `hl help <command>` work too; they aren't listed. A command hl had
+before (`rebuild`, `restart`, `show`, `unset`, `sync`, `version`, `open`) says what replaced it.
 
 ## Changing settings
 
 hl keeps its settings in `hl.yml` in the homelab folder; you don't need to open it. `hl set`
-changes a setting, `hl unset` puts its default back, and `hl show [app|proxy]` prints what is in
+changes a setting, `hl set key=` puts its default back, and `hl status [app|proxy]` prints what is in
 effect and where each value comes from. The first argument says what to change:
 
 ```sh
@@ -136,8 +132,8 @@ hl set my-app routing=host               # an app (also on hl add <folder> routi
 hl set my-app env.TZ=Europe/Berlin       # a variable for that app's compose file
 hl set proxy port=8080                   # the proxy
 hl set env.TZ=UTC                        # env every app gets (an app's own wins)
-hl set projects+=~/src                   # where hl init and hl sync look for apps
-hl unset my-app routing                  # back to the default
+hl set projects+=~/src                   # where hl init looks for apps
+hl set my-app routing=                   # back to the default
 ```
 
 hl writes the change only if the result is valid, then says which command applies it (most
@@ -161,7 +157,7 @@ expanding `${...}`):
 hl set my-app 'env.MY_APP_BASE_PATH=${HL_PREFIX}' 'env.MY_APP_URL=${HL_URL}'
 ```
 
-`hl add`, `hl init` and `hl sync` map the common ones (`<X>_BASE_PATH`, `<X>_URL`,
+`hl add` and `hl init` map the common ones (`<X>_BASE_PATH`, `<X>_URL`,
 `DATA_LOCATION`, ...) on their own and say so. Details, and what host routing needs:
 [routing](docs/reference.md#routing); walkthrough:
 [an app that needs a base path](docs/guides/base-path-app.md).
@@ -216,8 +212,8 @@ Start with `hl doctor`. Every error says what failed and, on a `hint:` line, wha
 - **404 from the proxy.** Check `hl status` and the URL (`/my-app/`). `hl set proxy debug=true`,
   `hl up proxy`, then `hl logs proxy -f` shows each request Traefik gets.
 - **`hl.yml has 1 problem`** after editing it by hand. The error lists each problem as
-  `hl.yml:line:column`; fix those lines in any editor (or `hl unset` a key that shouldn't be
-  there, setting or not), then `hl doctor` checks it again. `hl set`/`hl unset` never break the file.
+  `hl.yml:line:column`; fix those lines in any editor (or `hl set key=` a key that shouldn't be
+  there, setting or not), then `hl doctor` checks it again. `hl set` never breaks the file.
 - **`hl add` can't tell which service to route to.** Pass `service=<name>` (and `port=<port>`).
 - **`... belongs to another homelab`.** Two homelabs on one Docker: give one a
   [`name`](docs/reference.md#several-homelabs-on-one-docker-name), or stop the other.

@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 
@@ -12,7 +11,6 @@ import (
 
 	"github.com/DeM-Conve/project__hl/internal/compose"
 	"github.com/DeM-Conve/project__hl/internal/config"
-	"github.com/DeM-Conve/project__hl/internal/defaults"
 	"github.com/DeM-Conve/project__hl/internal/scan"
 )
 
@@ -139,7 +137,7 @@ the mapped ones; env.NAME= with no value leaves that variable out.`,
 			if err := config.AddApp(cfg.Dir, name, &a); err != nil {
 				return err
 			}
-			// Added by hand after hl remove (or hl set ignore+=): hl sync may see it again.
+			// Added by hand after hl remove (or hl set ignore+=): hl init may see it again.
 			for _, e := range cfg.Ignore {
 				if ok, _ := filepath.Match(e, filepath.Base(dir)); ok && (e == filepath.Base(dir) || e == scan.IgnoreEntry(filepath.Base(dir))) {
 					if err := config.Edit(cfg.Dir, config.HomelabScope, []config.Change{{Key: "ignore", Value: e, Op: config.OpRemove}}); err != nil {
@@ -157,7 +155,7 @@ the mapped ones; env.NAME= with no value leaves that variable out.`,
 			}
 			printEnv(stdout, "", a.Env)
 			if cfg.Routing(&a) != config.RoutingNone && !scan.LooksWeb(a.Service, a.Port) {
-				// The heuristic hl init and hl sync skip such folders by.
+				// The heuristic hl init skips such folders by.
 				warn("not a web app? (service %s, port %d) - run it without the proxy: hl set %s routing=none", a.Service, a.Port, name)
 			} else if cfg.Routing(&a) == config.RoutingPath && !mapsBasePath(a.Env) {
 				say("%shint:%s if its links break under %s: hl set %s env.<BASE_PATH_VAR>='${HL_PREFIX}' (or routing=host)",
@@ -283,50 +281,13 @@ func removeCmd() *cobra.Command {
 			} else {
 				say("removed %s", name)
 			}
-			// In a projects folder, hl sync would add it straight back: ignore it.
+			// In a projects folder, hl init would add it straight back: ignore it.
 			if dir := cfg.AppDir(cfg.Apps[name]); exists(dir) && scan.InProjects(cfg, dir) && !scan.Ignored(cfg, filepath.Base(dir)) {
 				entry := scan.IgnoreEntry(filepath.Base(dir))
 				if err := config.Edit(cfg.Dir, config.HomelabScope, []config.Change{{Key: "ignore", Value: entry, Op: config.OpAdd}}); err != nil {
-					warn("hl sync may add it again: %v", err)
+					warn("hl init may add it again: %v", err)
 				} else {
-					say("added %s to ignore, so hl sync doesn't add it again (undo: hl set ignore-=%s)", entry, entry)
-				}
-			}
-			return nil
-		},
-	}
-}
-
-func openCmd() *cobra.Command {
-	return &cobra.Command{
-		Use:               "open <app>",
-		Short:             "Print an app's URL and open it in the browser",
-		Args:              cobra.ExactArgs(1),
-		ValidArgsFunction: completeApp,
-		RunE: func(cmd *cobra.Command, args []string) error {
-			cfg, err := load()
-			if err != nil {
-				return err
-			}
-			a, err := appArg(cfg, args[0])
-			if err != nil {
-				return err
-			}
-			u := cfg.URL(args[0], a)
-			if u == "" {
-				return withHint(fmt.Errorf("%s is not behind the proxy (routing: none)", args[0]), "its compose file publishes its own ports: `hl show %s --compose`", args[0])
-			}
-			u += "/"
-			fmt.Fprintln(stdout, u)
-			opener := defaults.OpenerLinux
-			if goos == "darwin" {
-				opener = defaults.OpenerMac
-			}
-			// Headless or over ssh: the printed URL is enough.
-			if _, err := exec.LookPath(opener); err == nil && (goos == "darwin" || os.Getenv("DISPLAY") != "" || os.Getenv("WAYLAND_DISPLAY") != "") {
-				o := exec.Command(opener, u)
-				if err := o.Start(); err == nil {
-					go func() { _ = o.Wait() }()
+					say("added %s to ignore, so hl init doesn't add it again (undo: hl set ignore-=%s)", entry, entry)
 				}
 			}
 			return nil

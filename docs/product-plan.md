@@ -15,7 +15,7 @@ hl init                      # asks a few questions, finds my apps, writes hl.ym
 hl up                        # everything starts, behind one proxy
 hl status                    # what runs where
 # ...later: a new project folder appears, or one is deleted
-hl sync                      # hl.yml follows my projects folder
+hl init                      # hl.yml follows my projects folder
 ```
 
 ## 0. Works for anyone, not one person's machine (P0, applies to every item below)
@@ -74,27 +74,27 @@ in hl may assume the maintainer's setup.
 - [x] **`projects:` in hl.yml**: one or more folders hl watches for apps (`projects: [~/code]`).
   An app is a direct subfolder with a compose file (`scan_depth` was cut in review round 4: a
   nested group folder goes into `projects` itself).
-- [x] **`hl sync`**: compares `projects` with `hl.yml` and shows a plan before changing anything:
+- [x] **`hl init`**: compares `projects` with `hl.yml` and shows a plan before changing anything:
   new folders with a compose file -> add (service and port detected like `hl add`); apps whose
   folder is gone -> remove from hl.yml (data kept, never deleted); apps whose compose changed
   (service/port no longer there) -> re-detect. `--yes` applies without asking; answering n (or no terminal) only
   shows.
 - [x] **Ignore list**: `ignore:` patterns in hl.yml, and a folder can opt out with a `.hlignore`
   file - so libraries/experiments aren't picked up.
-- [x] **`hl status` hints** when sync would change something ("2 new apps in ~/code - run hl
-  sync").
-- [ ] P2: `hl sync --watch` (re-sync on folder changes).
+- [x] **`hl status` hints** when init would change something ("2 new apps in ~/code - run hl
+  init").
+- [ ] P2: `hl init --watch` (re-sync on folder changes).
 
 ## 3. Easy config (P0)
 
 - [x] **`hl add` asks when it has to guess**: several services publishing ports, or several ports
   -> pick from a list (flags still win; non-terminal -> clear error naming the flag to pass).
-- [x] **`hl set <app> key=value` / `hl unset`** (routing, host, port, service, env.X; `prefix` cut in review round 4) -
+- [x] **`hl set <app> key=value` / `hl set key=`** (routing, host, port, service, env.X; `prefix` cut in review round 4) -
   edits hl.yml keeping its comments, validates first. Also `hl set proxy key=value` and
   `hl set env.X=value` (the shared env), so hl.yml never has to be opened.
 - [x] **hl.yml checking** (every command, and `hl doctor`; `hl config check` was dropped 2026-10-27): validates hl.yml with line numbers and a fix for
   each problem; unknown keys are errors with a "did you mean".
-- [ ] ~~**`hl edit`**~~: dropped 2026-10-27 - `hl set`/`hl unset` reach every key; a file
+- [ ] ~~**`hl edit`**~~: dropped 2026-10-27 - `hl set` reach every key; a file
   broken by hand gets its problem lines and a hint instead.
 - [x] **Versioned config**: `version: 1` at the top of hl.yml; older files keep working and are
   upgraded with a message, never silently.
@@ -105,7 +105,7 @@ in hl may assume the maintainer's setup.
 
 - [x] **One readable Traefik config file**: `.hl/proxy/traefik.yml` (static config: entrypoints,
   docker provider, logs) generated from hl.yml, instead of command-line flags hidden in
-  the proxy's compose file. `hl show proxy` names it.
+  the proxy's compose file. `hl status proxy` names it.
 - [x] ~~**Bring your own Traefik file**~~ (removed 2026-10-27, as were dynamic, dashboard and the log keys): `proxy.config: traefik.yml` (relative to the homelab)
   replaces the generated static config entirely - hl only checks it has the entrypoint and docker
   provider hl needs and says what's missing. One file, your choice, default generated.
@@ -115,7 +115,7 @@ in hl may assume the maintainer's setup.
   refused on a non-loopback bind unless `proxy.dashboard_public: true`.
 - [x] **Pinned Traefik version** with a tested default; `hl doctor` warns when the configured
   image is older than the tested one.
-- [x] Access log and INFO log with `proxy.debug` (was `proxy.access_log`/`log_level`), proxy healthcheck, `hl show proxy` (was `hl proxy status`).
+- [x] Access log and INFO log with `proxy.debug` (was `proxy.access_log`/`log_level`), proxy healthcheck, `hl status proxy` (was `hl proxy status`).
 - [ ] P2: HTTPS (local CA / ACME). v0.1 documents putting hl behind your own TLS proxy.
 
 ## 5. Running apps reliably (P0)
@@ -126,16 +126,16 @@ in hl may assume the maintainer's setup.
 - [x] **`hl up --wait`**: waits for healthchecks and reports which app is unhealthy and its last
   log lines.
 - [x] **`hl status` shows health** (healthy/unhealthy/starting), not only up/down counts.
-- [x] `hl restart` starts the proxy first like `up`.
+- [x] ~~restart starts the proxy first like `up`~~ (restart removed 2026-12-04: `hl down <app> && hl up <app>`).
 - [x] `hl logs` with no app: every app's logs, prefixed by app name.
 - [x] Ctrl-C during long docker commands stops cleanly.
-- [x] `hl rebuild --pull` (was `hl update`) never pulls over uncommitted work; says which apps it skipped and why.
+- [x] `hl up --pull` (was `hl update`) never pulls over uncommitted work; says which apps it skipped and why.
 
 ## 6. Data (P1)
 
 - [x] **`hl backup [app...]`**: runs the app's own `backup create` for apps that follow the
   [backup contract](backup-contract.md) (every one that has it by default; the rest listed as
-  skipped); `--tag`; `--list <app>`. Replaces the earlier sketch (hl archiving `data/<app>`
+  skipped); `hl restore <app>` lists them (`--tag` and `--list` were cut 2026-12-04). Replaces the earlier sketch (hl archiving `data/<app>`
   itself, `--all`): the app knows how to take a consistent backup of its database, hl doesn't.
 - [x] **`hl restore <app> <backup|latest>`**: the contract's restore - verify, confirm (`--yes`),
   stop the `backup.stop` services, restore with the database up (the app keeps a pre-restore
@@ -144,7 +144,7 @@ in hl may assume the maintainer's setup.
 
 ## 7. Scripting and output (P1)
 
-- [ ] `--json` for `status`, `ls`, `show`, `doctor` (stable, documented fields).
+- [ ] `--json` for `status`, `doctor` (stable, documented fields).
 - [ ] `--quiet` / `--no-color` / `NO_COLOR`; output that works in pipes.
 - [x] Shell completion includes app names (and an app's services where a command takes one).
 - [ ] Man page generated from cobra.
@@ -153,7 +153,7 @@ in hl may assume the maintainer's setup.
 
 - [x] Automated tests for every command with a fake `docker` (`internal/cli/fake_test.go`).
 - [ ] Optional end-to-end script (`make e2e` / `scripts/e2e.sh`) that runs a real tiny homelab
-  with Docker: init -> add two sample apps -> up -> curl both URLs -> sync -> down.
+  with Docker: init -> add two sample apps -> up -> curl both URLs -> init again -> down.
 - [x] Sample apps in `examples/` (a static site, an app needing a base path) used by docs and e2e.
 - [x] gofmt, vet, staticcheck and golangci-lint clean. No CI, by the maintainer's choice - all checks
   run locally before every release (`scripts/check.sh`).
@@ -168,9 +168,9 @@ in hl may assume the maintainer's setup.
 - [!] Tag and publish v0.1.0 - maintainer's go.
 - [!] Homebrew tap repo `DeM-Conve/homebrew-tap` - maintainer creates it, then the commented block
   in `.goreleaser.yaml` is enabled.
-- [ ] `hl version` tells you when a newer release exists (opt-out, no telemetry, one GitHub API
+- [ ] `hl --version` tells you when a newer release exists (opt-out, no telemetry, one GitHub API
   call at most once a day). Partly done 2026-10-27: `hl doctor` (run on purpose, so no opt-out
-  or daily limit needed) compares with the latest release; `hl version` doesn't yet.
+  or daily limit needed) compares with the latest release; `hl --version` doesn't yet.
 
 ## 10. Docs and community (P0)
 

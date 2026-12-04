@@ -117,7 +117,7 @@ func TestAddUpgradesOldFileWithAMessage(t *testing.T) {
 // Every command checks hl.yml and lists every problem with its line; there is no separate check.
 func TestEveryCommandChecksHlYml(t *testing.T) {
 	home, _ := homelab(t, "version: 1\nproxy:\n  bnd: 0.0.0.0\napps:\n  my-app: {path: ~/code/my-app, port: 0}\n")
-	out, err := run(t, "", "show")
+	out, err := run(t, "", "status", "--settings")
 	if err == nil {
 		t.Fatalf("want the problems:\n%s", out)
 	}
@@ -131,7 +131,7 @@ func TestEveryCommandChecksHlYml(t *testing.T) {
 	}
 }
 
-func TestSetAndUnset(t *testing.T) {
+func TestSetAndRemove(t *testing.T) {
 	home, _ := homelab(t, "# my homelab\napps:\n  my-app:\n    path: ~/code/my-app  # the folder\n")
 	out, err := run(t, "", "set", "my-app", "routing=host", "port=8080", "env.TZ=UTC")
 	if err != nil {
@@ -149,7 +149,7 @@ func TestSetAndUnset(t *testing.T) {
 		}
 	}
 
-	if out, err := run(t, "", "unset", "my-app", "port", "env.TZ"); err != nil || !strings.Contains(out, "unset apps.my-app.port") {
+	if out, err := run(t, "", "set", "my-app", "port=", "env.TZ="); err != nil || !strings.Contains(out, "unset apps.my-app.port") {
 		t.Fatalf("%v\n%s", err, out)
 	}
 	if got := hlYML(t, home); strings.Contains(got, "port:") || strings.Contains(got, "TZ") || !strings.Contains(got, "# the folder") {
@@ -160,9 +160,9 @@ func TestSetAndUnset(t *testing.T) {
 	for _, args := range [][]string{
 		{"set", "my-app", "routing=sideways"},
 		{"set", "my-app", "port"},
-		{"set", "my-app", "port="},
+		{"set", "my-app", "compose+="},
 		{"set", "nope", "port=1"},
-		{"unset", "my-app", "path"},
+		{"set", "my-app", "path="},
 	} {
 		if out, err := run(t, "", args...); err == nil {
 			t.Errorf("%v: expected an error\n%s", args, out)
@@ -196,16 +196,16 @@ func TestSetProxyAndSharedEnv(t *testing.T) {
 	}
 
 	// The port is in every app's HL_URL: the apps need hl up too; the bind isn't.
-	if out, err := run(t, "", "unset", "proxy", "port"); err != nil || !strings.Contains(out, "unset proxy.port") || !strings.Contains(out, "apply it: hl up (the proxy, then the apps") {
+	if out, err := run(t, "", "set", "proxy", "port="); err != nil || !strings.Contains(out, "unset proxy.port") || !strings.Contains(out, "apply it: hl up (the proxy, then the apps") {
 		t.Fatalf("%v\n%s", err, out)
 	}
 	if out, err := run(t, "", "set", "proxy", "bind=0.0.0.0"); err != nil || !strings.Contains(out, "apply it: hl up proxy\n") {
 		t.Fatalf("%v\n%s", err, out)
 	}
-	if out, err := run(t, "", "unset", "env.TZ"); err != nil || !strings.Contains(out, "unset env.TZ") {
+	if out, err := run(t, "", "set", "env.TZ="); err != nil || !strings.Contains(out, "unset env.TZ") {
 		t.Fatalf("%v\n%s", err, out)
 	}
-	if out, err := run(t, "", "unset", "env"); err != nil || !strings.Contains(out, "unset env") {
+	if out, err := run(t, "", "set", "env="); err != nil || !strings.Contains(out, "unset env") {
 		t.Fatalf("%v\n%s", err, out)
 	}
 	got = hlYML(t, home)
@@ -219,11 +219,11 @@ func TestSetProxyAndSharedEnv(t *testing.T) {
 		{"set", "proxy", "debug=maybe"},
 		{"set", "proxy", "dashboard=true"},
 		{"set", "proxy"},
-		{"set", "env.TZ="},
+		{"set", "projects+="},
 		{"set", "port=80"},
 		{"set", "my-app"},
-		{"unset", "proxy"},
-		{"unset", "port"},
+		{"set", "proxy"},
+		{"set", "port"},
 	} {
 		if out, err := run(t, "", args...); err == nil {
 			t.Errorf("%v: expected an error\n%s", args, out)
@@ -243,10 +243,6 @@ func TestSetProxyAndSharedEnv(t *testing.T) {
 	out, _ = run(t, "", "__complete", "set", "proxy", "")
 	if !strings.Contains(out, "subnet=\n") || strings.Contains(out, "prefix=") {
 		t.Errorf("complete set proxy:\n%s", out)
-	}
-	out, _ = run(t, "", "__complete", "unset", "my-app", "")
-	if !strings.Contains(out, "routing\n") || strings.Contains(out, "subnet") || strings.Contains(out, "prefix") {
-		t.Errorf("complete unset my-app:\n%s", out)
 	}
 	out, _ = run(t, "", "__complete", "set", "env.TZ=UTC", "")
 	if !strings.Contains(out, "env.\n") || strings.Contains(out, "port") {
@@ -296,9 +292,9 @@ func TestSetComposeAddKeepsTheDetectedFile(t *testing.T) {
 	}
 }
 
-func TestUnsetAppNamedLikeASharedKey(t *testing.T) {
+func TestRemoveFromAppNamedLikeASharedKey(t *testing.T) {
 	home, _ := homelab(t, "version: 1\nenv:\n  TZ: UTC\napps:\n  env.tz:\n    path: ~/code/my-app\n    prefix: /x\n")
-	if out, err := run(t, "", "unset", "env.tz", "prefix"); err != nil || !strings.Contains(out, "unset apps.env.tz.prefix") {
+	if out, err := run(t, "", "set", "env.tz", "prefix="); err != nil || !strings.Contains(out, "unset apps.env.tz.prefix") {
 		t.Fatalf("%v\n%s", err, out)
 	}
 	if got := hlYML(t, home); !strings.Contains(got, "TZ: UTC") || strings.Contains(got, "prefix") {
@@ -375,9 +371,9 @@ func TestAddWithoutTerminalNamesTheFlag(t *testing.T) {
 	}
 }
 
-func TestShowHomelabSettings(t *testing.T) {
+func TestStatusSettings(t *testing.T) {
 	home, _ := homelab(t, "proxy:\n  port: 8080\nprojects: [~/nowhere]\nignore: [old]\n")
-	out, err := run(t, "", "show")
+	out, err := run(t, "", "status", "--settings")
 	if err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
@@ -389,7 +385,7 @@ func TestShowHomelabSettings(t *testing.T) {
 			t.Errorf("show is missing %q:\n%s", want, out)
 		}
 	}
-	if out, err := run(t, "", "show", "--home", home); err != nil || !strings.Contains(out, "flag (--home)") {
+	if out, err := run(t, "", "status", "--settings", "--home", home); err != nil || !strings.Contains(out, "flag (--home)") {
 		t.Errorf("%v\n%s", err, out)
 	}
 }

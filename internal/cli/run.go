@@ -267,7 +267,7 @@ func uniq(s []string) []string {
 	return out
 }
 
-// splitProxy takes the proxy out of a command's arguments: up, down, restart, rebuild, logs and
+// splitProxy takes the proxy out of a command's arguments: up, down, logs and
 // show take it like an app (it is a reserved app name, so no app has it).
 func splitProxy(args []string) (withProxy bool, apps []string) {
 	for _, a := range args {
@@ -321,8 +321,19 @@ func proxyThenApps(withProxy bool, names []string, proxyRun, apps func() error) 
 
 func upCmd() *cobra.Command {
 	var w waitFlags
-	c := appsCmd("up", "Start apps (all by default), the proxy first; with no app, also applies the proxy's changed settings",
+	var build, pull bool
+	c := appsCmd("up", "Start apps (all by default), the proxy first; --build rebuilds images, --pull git pulls first",
 		func(ctx context.Context, cfg *config.Config, withProxy bool, names []string, all bool) error {
+			build = build || pull
+			// A proxy named with --build or --pull is recreated (and with --pull its image
+			// pulled first); a bare hl up only applies its changed settings.
+			var proxyArgs []string
+			if withProxy && build {
+				proxyArgs = append(proxyArgs, "--force-recreate")
+				if pull {
+					proxyArgs = append(proxyArgs, "--pull", "always")
+				}
+			}
 			// A bare hl up brings everything to what hl.yml says, the proxy included (compose
 			// recreates it only when its files changed); hl up <app> only starts a missing proxy,
 			// so one app doesn't take every other app's routes down for a moment.
@@ -330,69 +341,32 @@ func upCmd() *cobra.Command {
 				withProxy = true
 			}
 			err := proxyThenApps(withProxy, names,
-				func() error { return upProxy(ctx, cfg) },
-				func() error { return eachApp(ctx, cfg, names, !withProxy, &w, "up", "--detach") })
-			return statusAfter(ctx, cfg, err)
-		})
-	w.add(c)
-	return c
-}
-
-func rebuildCmd() *cobra.Command {
-	var w waitFlags
-	var pull bool
-	c := appsCmd("rebuild", "Rebuild apps' images from their folders' current code, then restart them; --pull git pulls first",
-		func(ctx context.Context, cfg *config.Config, withProxy bool, names []string, _ bool) error {
-			proxyArgs := []string{"--force-recreate"}
-			if pull {
-				proxyArgs = append(proxyArgs, "--pull", "always")
-			}
-			err := proxyThenApps(withProxy, names,
 				func() error { return upProxy(ctx, cfg, proxyArgs...) },
 				func() error {
-					if pull {
+					switch {
+					case pull:
 						return pullAndRebuild(ctx, cfg, names, &w)
+					case build:
+						return eachApp(ctx, cfg, names, !withProxy, &w, "up", "--detach", "--build")
 					}
-					return eachApp(ctx, cfg, names, true, &w, "up", "--detach", "--build")
+					return eachApp(ctx, cfg, names, !withProxy, &w, "up", "--detach")
 				})
 			return statusAfter(ctx, cfg, err)
 		})
+	c.Long = `Start apps (all by default), the proxy first. With no app it also applies the
+proxy's changed settings (hl up <app> only starts a proxy that isn't running). Missing
+images are built, and an image whose build args changed is rebuilt.
+
+  hl up                    everything
+  hl up my-app --build     rebuild my-app's images from its folder's code, then restart it
+  hl up --pull             git pull every app's folder (fast-forward only), rebuild, restart
+  hl up proxy --pull       pull the proxy's image and recreate it
+
+To restart an app without rebuilding: hl down my-app && hl up my-app (its data stays).`
 	w.add(c)
-	c.Flags().BoolVar(&pull, "pull", false, "first git pull each app's folder (fast-forward only; a folder that isn't a git repo or has uncommitted changes is rebuilt without a pull); for the proxy, pull its image")
+	c.Flags().BoolVar(&build, "build", false, "rebuild the apps' images from their folders' current code (a named proxy is recreated)")
+	c.Flags().BoolVar(&pull, "pull", false, "first git pull each app's folder (fast-forward only; a folder that isn't a git repo or has uncommitted changes is rebuilt without a pull), then rebuild; for a named proxy, pull its image; implies --build")
 	return c
-}
-
-func restartCmd() *cobra.Command {
-	return appsCmd("restart", "Restart apps' containers without rebuilding (the proxy first, like up)",
-		func(ctx context.Context, cfg *config.Config, withProxy bool, names []string, _ bool) error {
-			return proxyThenApps(withProxy, names,
-				func() error { return restartProxy(ctx, cfg) },
-				func() error {
-					if names = runningApps(ctx, cfg, names); len(names) == 0 {
-						return nil
-					}
-					return eachApp(ctx, cfg, names, true, nil, "restart")
-				})
-		})
-}
-
-// runningApps leaves out the apps that have no containers at all (compose restart would do
-// nothing for them) and says so for each; without Docker it keeps them all and lets compose
-// say what is wrong.
-func runningApps(ctx context.Context, cfg *config.Config, names []string) []string {
-	inv, err := containers(ctx)
-	if err != nil {
-		return names
-	}
-	var out []string
-	for _, n := range names {
-		if len(inv.of(cfg.ProjectName(n))) == 0 {
-			say("%s isn't running - start it with: hl up %s", n, n)
-			continue
-		}
-		out = append(out, n)
-	}
-	return out
 }
 
 // proxyRunning takes the inventory and returns the proxy's project, refusing a proxy another
@@ -481,22 +455,6 @@ func addrDiffers(cfg *config.Config, host string, port int) bool {
 func unspecified(host string) bool {
 	ip := net.ParseIP(strings.Trim(host, "[]"))
 	return ip != nil && ip.IsUnspecified()
-}
-
-// restartProxy restarts the proxy's container, or starts it when it isn't running.
-func restartProxy(ctx context.Context, cfg *config.Config) error {
-	p, running, err := proxyRunning(ctx, cfg)
-	if err != nil {
-		return err
-	}
-	if !running {
-		return startProxy(ctx, cfg, p)
-	}
-	step(proxyArg)
-	if err := p.Run(ctx, "restart"); err != nil {
-		return fmt.Errorf("restarting the proxy: %w", err)
-	}
-	return nil
 }
 
 // statusAfter prints the status table after a command that started apps. An error is printed
@@ -609,12 +567,12 @@ func downProxy(ctx context.Context, cfg *config.Config, inv *inventory) error {
 	return nil
 }
 
-// pullAndRebuild is rebuild --pull for apps: git pull --ff-only in each app's folder, then
+// pullAndRebuild is up --pull for apps: git pull --ff-only in each app's folder, then
 // rebuild it. A folder that isn't a git repo or has uncommitted changes isn't pulled but is
 // still rebuilt from the code it has; the summary says which and why.
 func pullAndRebuild(ctx context.Context, cfg *config.Config, names []string, w *waitFlags) error {
 	if _, err := exec.LookPath("git"); err != nil {
-		return withHint(errors.New("git not found on PATH"), "install git: --pull pulls each app's folder with it, or rebuild without --pull")
+		return withHint(errors.New("git not found on PATH"), "install git: --pull pulls each app's folder with it, or use --build without --pull")
 	}
 	inv, err := containers(ctx)
 	if err != nil {
@@ -637,7 +595,7 @@ func pullAndRebuild(ctx context.Context, cfg *config.Config, names []string, w *
 					return err
 				}
 				f.add(n, withHint(fmt.Errorf("%s: git pull --ff-only failed; the folder is left as it was", n),
-					"the branch may have diverged or have no upstream - sort it out in %s, then `hl rebuild %s --pull`", dir, n))
+					"the branch may have diverged or have no upstream - sort it out in %s, then `hl up %s --pull`", dir, n))
 				continue
 			}
 		}
@@ -666,7 +624,7 @@ func pullAndRebuild(ctx context.Context, cfg *config.Config, names []string, w *
 	return f.err()
 }
 
-// dirty is why rebuild --pull must not pull in dir, or "" when it may.
+// dirty is why up --pull must not pull in dir, or "" when it may.
 func dirty(ctx context.Context, dir string) string {
 	out, err := run2(ctx, "git", "-C", dir, "status", "--porcelain")
 	if err != nil {

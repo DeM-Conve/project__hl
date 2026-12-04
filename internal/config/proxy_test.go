@@ -30,10 +30,10 @@ func TestValidateProxy(t *testing.T) {
 	for body, want := range map[string]string{
 		// The homelab's name sets the proxy's project and network.
 		"proxy: {project: lab2-proxy}\n":    "proxy.project: removed from hl - the homelab's name",
-		"proxy: {network: lab2}\n":          "`hl unset proxy network`, then `hl set name=",
+		"proxy: {network: lab2}\n":          "`hl set proxy network=`, then `hl set name=",
 		"proxy: {access_log: true}\n":       "proxy.access_log: removed from hl",
 		"proxy: {dynamic: proxy/d.yml}\n":   "proxy.dynamic: removed from hl",
-		"proxy: {dashboard_public: true}\n": "`hl unset proxy dashboard_public`",
+		"proxy: {dashboard_public: true}\n": "`hl set proxy dashboard_public=`",
 	} {
 		_, err := Load(write(t, body))
 		if err == nil || !strings.Contains(err.Error(), want) {

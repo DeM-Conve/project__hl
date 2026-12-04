@@ -38,7 +38,7 @@ func project(cfg *config.Config, name string, a *config.App) (*compose.Project, 
 			f = filepath.Join(dir, f)
 			if _, err := os.Stat(f); err != nil {
 				return nil, withHint(fmt.Errorf("%s: compose file %s not found", name, f),
-					"fix the list: `hl set %s compose=<file>[,<file>...]` (relative to the app's folder), or `hl unset %s compose` for the default", name, name)
+					"fix the list: `hl set %s compose=<file>[,<file>...]` (relative to the app's folder), or `hl set %s compose=` for the default", name, name)
 			}
 			files = append(files, f)
 		}
@@ -121,7 +121,7 @@ func prepare(ctx context.Context, cfg *config.Config, name string) (*preparedApp
 	}
 	override, dirs, err := gen.Override(g, m)
 	if err != nil {
-		return nil, withHint(err, "pick one of the app's services: `hl set %s service=<service>` (`hl show %s --compose` lists them)", name, name)
+		return nil, withHint(err, "pick one of the app's services: `hl set %s service=<service>` (`hl status %s --compose` lists them)", name, name)
 	}
 	dirs = append(dirs, envDataDirs(p.Env, cfg.DataDir(name))...)
 	for _, d := range append(dirs, cfg.StateDir(name)) {
