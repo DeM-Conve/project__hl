@@ -172,6 +172,12 @@ release differs from earlier builds of `main`.
 
 ### Changed
 
+- Backup contract (still version 1): `BACKUP_SCHEDULE` defaults to `@hourly` (retention keeps
+  the newest per day; a run missed while the machine slept is not made up, the next runs
+  within the hour); archives are written `0600` and synced to disk before the rename; an archive
+  the backup uid can't read fails with exit 1 naming the owner and `PUID`, not exit 3; and
+  `BACKUP_LOCATION` may be any folder, a drive or a synced one.
+
 - `hl status` has a BACKUP column: how old each app's newest backup is (`3h ago`, `2d ago !` past
   a day, `none`, `-` without the backup contract), read from the backup folder without starting
   anything, and a line when every app's backups are only in the homelab's `data/`.

@@ -42,6 +42,9 @@ the image is **`backup`**.
 - `restore` refuses an archive whose `app` differs, or whose `format` is newer than it understands.
 - Exit codes: `0` ok, `1` failed, `2` usage error, `3` verify failed (archive bad, nothing changed),
   `4` restore failed and was rolled back (old data in place).
+- An archive the backup uid can't read fails `verify` and `restore` with exit `1` and a message
+  naming the owner and `PUID` (`<name> is not readable by uid <uid> - fix its owner or PUID`),
+  not exit `3`: the archive isn't bad, its permissions are.
 - `create`, retention and `restore` never run at the same time: each takes an exclusive lock on
   `/backups/.backup.lock` (`flock`) and waits for it. Otherwise a scheduled run during a restore can
   dump a half-swapped database, or retention can delete the archive being restored.
@@ -54,6 +57,9 @@ the image is **`backup`**.
 - Name: **`<app>-[<tag>-]YYYYmmdd-HHMMSS.tar.gz`** (UTC is not required; local time in `TZ`), directly in
   `BACKUP_LOCATION` (no daily/weekly subfolders). `<app>` is the app's fixed slug (e.g. `example.app`).
   Tags: `[a-z0-9-]+`; `pre-restore` is reserved for the safety backup.
+- Archives are written mode `0600` (`umask 077`) under a `.partial` name, synced to disk
+  (`sync -f`) and only then renamed to the final name, so a crash never leaves a half-written
+  archive that looks complete.
 - Contents:
   - `backup-info.txt` (the manifest), `key=value` lines:
     ```
@@ -73,10 +79,18 @@ the image is **`backup`**.
 
 ## 4. Settings (env, with defaults; old names keep working as fallbacks)
 
-`BACKUP_LOCATION` (./backups), `BACKUP_SCHEDULE` (@daily), `BACKUP_KEEP_DAYS` (7), `BACKUP_KEEP_WEEKS` (4),
+`BACKUP_LOCATION` (./backups), `BACKUP_SCHEDULE` (@hourly), `BACKUP_KEEP_DAYS` (7), `BACKUP_KEEP_WEEKS` (4),
 `BACKUP_KEEP_MONTHS` (6), `TZ`, `PUID`/`PGID` (the backup files are owned by the host user).
 Retention thins the flat folder to the newest per day / ISO week / month; tagged archives
 (`pre-restore` and any `--tag`) are never deleted by retention.
+
+- `BACKUP_SCHEDULE` defaults to `@hourly`: retention keeps the newest per day, so hourly runs
+  don't pile up. A run missed while the machine was off or asleep is not made up; the next one
+  runs within the hour.
+- `BACKUP_LOCATION` may be any folder, including an external drive or a synced folder
+  (Syncthing, Dropbox, a mounted share): every archive (scheduled, `create`, the pre-restore
+  safety backup) goes there, so pointing it off the machine keeps the backups when the machine
+  is lost.
 
 ## 5. Restore, end to end (what scripts/restore.sh and hl both do)
 
@@ -112,4 +126,4 @@ find the archives. Nothing else in the contract changes for this.
 
 ## Out of scope (v1)
 
-Off-site copies / encryption of archives, backing up `.env`, a shared base image across apps, restore across apps, an HTTP backup API in the apps.
+Encryption of archives (an off-machine copy is `BACKUP_LOCATION` pointed off the machine, §4), backing up `.env`, a shared base image across apps, restore across apps, an HTTP backup API in the apps.
