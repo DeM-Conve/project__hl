@@ -8,25 +8,36 @@ import (
 	"time"
 )
 
+// touch writes an empty file modified at t.
+func touch(t *testing.T, path string, at time.Time) {
+	t.Helper()
+	if err := os.WriteFile(path, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(path, at, at); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestNewestBackup(t *testing.T) {
 	dir := t.TempDir()
-	for _, n := range []string{
+	base := time.Date(2026, 11, 20, 1, 0, 0, 0, time.Local)
+	for i, n := range []string{
 		"my-app-20261120-010000.tar.gz",
-		"my-app-v2-20261122-010000.tar.gz",          // tagged: counts
+		"my-app-v2-20261101-010000.tar.gz",          // tagged: counts, by its file time, not its name
 		"my-app-pre-restore-20261125-010000.tar.gz", // safety backup: doesn't
 		"my-app-20261130-010000.sql.gz",             // an older format: ignored
 		"my-app-20261130-010000.tar.gz.partial",     // being written: ignored
+		"other-20261130-010000.tar.gz",              // another app's: ignored
 		"notes.txt",
 	} {
-		if err := os.WriteFile(filepath.Join(dir, n), nil, 0o600); err != nil {
-			t.Fatal(err)
-		}
+		touch(t, filepath.Join(dir, n), base.Add(time.Duration(i)*time.Hour))
 	}
-	got, ok := newestBackup(dir)
-	if want := time.Date(2026, 11, 22, 1, 0, 0, 0, time.Local); !ok || !got.Equal(want) {
+	got, ok := newestBackup(dir, "my-app")
+	if want := base.Add(time.Hour); !ok || !got.Equal(want) {
 		t.Errorf("newestBackup = %v %v, want %v", got, ok, want)
 	}
-	if _, ok := newestBackup(filepath.Join(dir, "missing")); ok {
+	if _, ok := newestBackup(filepath.Join(dir, "missing"), "my-app"); ok {
 		t.Errorf("a missing folder has a backup")
 	}
 }
@@ -38,6 +49,7 @@ func TestBackupAge(t *testing.T) {
 		want  string
 		stale bool
 	}{
+		{20 * time.Second, "just now", false},
 		{20 * time.Minute, "20m ago", false},
 		{3 * time.Hour, "3h ago", false},
 		{23 * time.Hour, "23h ago", false},
@@ -45,15 +57,13 @@ func TestBackupAge(t *testing.T) {
 		{50 * time.Hour, "2d ago !", true},
 	} {
 		dir := t.TempDir()
-		name := "a-" + now.Add(-c.ago).Format("20060102-150405") + ".tar.gz"
-		if err := os.WriteFile(filepath.Join(dir, name), nil, 0o600); err != nil {
-			t.Fatal(err)
-		}
-		if got, stale := backupAge(dir, now); got != c.want || stale != c.stale {
+		// The name's time is a week off: the file's time counts.
+		touch(t, filepath.Join(dir, "a-"+now.Add(-7*24*time.Hour).Format("20060102-150405")+".tar.gz"), now.Add(-c.ago))
+		if got, stale := backupAge(dir, "a", now); got != c.want || stale != c.stale {
 			t.Errorf("%v: %q %v, want %q %v", c.ago, got, stale, c.want, c.stale)
 		}
 	}
-	if got, stale := backupAge(t.TempDir(), now); got != "none" || !stale {
+	if got, stale := backupAge(t.TempDir(), "a", now); got != "none" || !stale {
 		t.Errorf("empty: %q %v", got, stale)
 	}
 }
@@ -80,10 +90,7 @@ func TestStatusShowsBackups(t *testing.T) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	old := filepath.Join(dir, "notes-"+time.Now().Add(-72*time.Hour).Format("20060102-150405")+".tar.gz")
-	if err := os.WriteFile(old, nil, 0o600); err != nil {
-		t.Fatal(err)
-	}
+	touch(t, filepath.Join(dir, "notes-20261101-030000.tar.gz"), time.Now().Add(-72*time.Hour))
 	if r = f.must("status"); !lineHas(r.out, "notes", "3d ago !") {
 		t.Errorf("stale backup:\n%s", r.out)
 	}
@@ -94,17 +101,17 @@ func TestStatusShowsBackups(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(drive, "notes"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	fresh := filepath.Join(drive, "notes", "notes-"+time.Now().Add(-2*time.Hour).Format("20060102-150405")+".tar.gz")
-	if err := os.WriteFile(fresh, nil, 0o600); err != nil {
-		t.Fatal(err)
-	}
+	touch(t, filepath.Join(drive, "notes", "notes-20261101-030000.tar.gz"), time.Now().Add(-2*time.Hour))
 	f.must("set", "env.BACKUP_LOCATION="+drive+"/${HL_APP}")
 	r = f.must("status")
 	lacks(t, "status", r.out, "only on this disk")
 	if !lineHas(r.out, "notes", "2h ago") {
 		t.Errorf("BACKUP column after set:\n%s", r.out)
 	}
-	lacks(t, "doctor", f.must("doctor").out, "only on this disk", "notes: newest backup is")
+	r = f.must("doctor")
+	lacks(t, "doctor", r.out, "only on this disk", "notes: newest backup is")
+	// The drive here is a folder on the same disk as data/: a note, not a warning.
+	contains(t, "doctor", r.out, "- notes backups are on the same disk as your data - fine only if ~/drive/notes is synced off this machine", "all good")
 }
 
 // A relative BACKUP_LOCATION (the app's own .env, as compose's ./backups default) is the app
@@ -118,10 +125,7 @@ func TestStatusRelativeBackupLocation(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(cfgDir, "backups"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	name := "notes-" + time.Now().Add(-5*time.Hour).Format("20060102-150405") + ".tar.gz"
-	if err := os.WriteFile(filepath.Join(cfgDir, "backups", name), nil, 0o600); err != nil {
-		t.Fatal(err)
-	}
+	touch(t, filepath.Join(cfgDir, "backups", "notes-20261101-030000.tar.gz"), time.Now().Add(-5*time.Hour))
 	r := f.must("status")
 	if !lineHas(r.out, "notes", "5h ago") {
 		t.Errorf("relative BACKUP_LOCATION:\n%s", r.out)
@@ -138,4 +142,63 @@ func lineHas(out, app, want string) bool {
 		}
 	}
 	return false
+}
+
+// A backup folder that can't take archives (a file in its place, a read-only folder; a
+// root-owned one, which Docker leaves for a drive that wasn't mounted, needs root to make) shows
+// as failing in hl status, fails hl doctor and gets a warning from hl up.
+func TestBadBackupFolder(t *testing.T) {
+	f, lab := backupLab(t,
+		ctr("hl-notes", "web", "running", "Up 1 minute", ""),
+		ctr("hl-notes", "backup", "running", "Up 1 minute", "")+"\t1",
+	)
+	dir := filepath.Join(lab, "data", "notes", "backups")
+	if err := os.MkdirAll(filepath.Dir(dir), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(dir, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r := f.must("status")
+	if !lineHas(r.out, "notes", "failing !") {
+		t.Errorf("BACKUP column:\n%s", r.out)
+	}
+	contains(t, "status", r.out, "notes: backup folder "+dir+" is a file, not a folder")
+	r = f.hl("doctor")
+	if r.code != 1 {
+		t.Errorf("doctor: want exit 1: %s", r)
+	}
+	contains(t, "doctor", r.out, "✗ app notes: backup folder "+dir+" is a file, not a folder", "then: hl up notes")
+	contains(t, "up", f.must("up", "notes").errOut, "warning: backup folder "+dir+" is a file, not a folder")
+
+	if os.Getuid() == 0 {
+		return // root may write anywhere
+	}
+	if err := os.Remove(dir); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(dir, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
+	contains(t, "doctor", f.hl("doctor").out, "✗ app notes: backup folder "+dir+" isn't writable")
+}
+
+// A backup service that keeps restarting, or is unhealthy, takes no backups: hl doctor fails it
+// and points at its logs.
+func TestDoctorBackupService(t *testing.T) {
+	for _, c := range []struct{ state, status, want string }{
+		{"restarting", "Restarting (1) 3 seconds ago", "restarting"},
+		{"running", "Up 1 minute (unhealthy)", "unhealthy"},
+	} {
+		f, _ := backupLab(t,
+			ctr("hl-notes", "web", "running", "Up 1 minute", ""),
+			ctr("hl-notes", "backup", c.state, c.status, "")+"\t1",
+		)
+		r := f.hl("doctor")
+		if r.code != 1 {
+			t.Errorf("%s: want exit 1: %s", c.want, r)
+		}
+		contains(t, "doctor", r.out, "✗ app notes: its backup service is "+c.want+", so it takes no backups", "see why: hl logs notes backup")
+	}
 }

@@ -68,8 +68,7 @@ func TestSetHomelabSettings(t *testing.T) {
 	if strings.Index(text, "strip_prefix") > strings.Index(text, "apps:") {
 		t.Errorf("new settings go above apps:\n%s", text)
 	}
-	r = f.must("status", "--settings")
-	contains(t, "status", r.out, "~/my code", "scratch-*", "project__")
+	contains(t, "hl.yml", text, "~/my code", "scratch-*", "project__")
 
 	r = f.must("set", "ignore=", "strip_prefix=")
 	contains(t, "unset", r.out, "unset ignore", "apply it: hl init")

@@ -77,14 +77,10 @@ func setCmd() *cobra.Command {
 		Use:   "set [<app>|proxy] key=value...",
 		Short: "Change or remove settings of an app, the proxy or the homelab (keeps hl.yml's comments; checks the result first)",
 		Long: `Change settings in hl.yml without opening it. ` + scopesHelp() + `
-key= with no value removes the setting, so its default applies again (env.NAME= removes one
-env setting, env= all of them; any key hl.yml has at that scope can be removed this way).
-Lists are comma-separated and replaced as a whole (projects=~/code,~/src); key+=value adds
-entries and key-=value removes them (ignore+=old, compose-=compose.dev.yml). Switches take true
-or false. A projects folder must exist; it is written like hl init does (~/..., or relative to
-the homelab). name renames every Docker project and network, so hl stops the change while any
-of this homelab's apps or its proxy runs. hl.yml keeps its comments and order, and is only
-written if the result is valid; hl says which command applies the change.
+key= removes a setting, so its default applies again. Lists are comma-separated; key+=value
+adds entries and key-=value removes them. hl.yml keeps its comments and is only written if
+the result is valid; hl then says which command applies the change. name renames every
+Docker project, so it needs this homelab's apps and proxy stopped.
 
   hl set my-app routing=host host=my-app.example.com
   hl set my-app port=8080 env.TZ=UTC
@@ -335,7 +331,7 @@ func editScope(ctx context.Context, scope string, changes []config.Change) error
 			}
 			return &usageError{err: err, cmd: "hl set"}
 		}
-		err = withHint(err, "`hl status` lists the apps, `hl status --settings` the homelab's settings; `hl set --help` lists the keys")
+		err = withHint(err, "`hl status` lists the apps; `hl set --help` lists the keys")
 		var u *config.UnknownError
 		if errors.As(err, &u) {
 			return &usageError{err: err, cmd: "hl set"}
@@ -364,7 +360,33 @@ func editScope(ctx context.Context, scope string, changes []config.Change) error
 		}
 	}
 	say("apply it: %s", applyCommand(scope, changes))
+	if scope == config.HomelabScope {
+		overriddenBackupLocation(home, changes)
+	}
 	return nil
+}
+
+// overriddenBackupLocation names the apps whose own BACKUP_LOCATION wins over a homelab-wide
+// one just set, with the command that drops each.
+func overriddenBackupLocation(home string, changes []config.Change) {
+	for _, c := range changes {
+		if c.Key != "env."+defaults.BackupLocationVar || c.Unset {
+			continue
+		}
+		cfg, err := config.Load(home)
+		if err != nil {
+			return
+		}
+		apps := ownBackupLocation(cfg)
+		if len(apps) == 0 {
+			return
+		}
+		say("%snote:%s these apps set their own %s, which wins over this one; to use this one:", yellow, reset, defaults.BackupLocationVar)
+		for _, a := range apps {
+			say("  %s", unsetOwnBackupLocation(a))
+		}
+		return
+	}
 }
 
 // checkAppChanges refuses an app's path, compose or service change that can't work: the folder
@@ -546,20 +568,4 @@ func completeSetKeys(setting bool) func(*cobra.Command, []string, string) ([]str
 		}
 		return keys(setAppKeys()), dir
 	}
-}
-
-// homeSource says where the homelab folder home came from, in config.Home's order.
-func homeSource(home string) string {
-	switch {
-	case homeFlag != "":
-		return "flag (--home)"
-	case os.Getenv("HL_HOME") != "":
-		return "env ($HL_HOME)"
-	}
-	if wd, err := os.Getwd(); err == nil {
-		if r, err := filepath.Rel(home, wd); err == nil && !strings.HasPrefix(r, "..") {
-			return "nearest " + config.FileName
-		}
-	}
-	return "default (hl init)"
 }

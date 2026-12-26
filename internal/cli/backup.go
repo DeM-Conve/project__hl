@@ -157,6 +157,10 @@ The contract: ` + defaults.BackupContractURL,
 			return backupApps(cmd.Context(), cfg, names, len(args) == 0)
 		},
 	}
+	removedFlags(c, map[string]removedFlag{
+		"list": {use: "hl restore <app>"},
+		"tag":  {hint: "a tagged backup is the app's own command, in its folder: docker compose run --rm " + defaults.BackupService + " " + defaults.BackupCommand + " create --tag <tag>"},
+	})
 	return c
 }
 
@@ -174,7 +178,7 @@ func backupApps(ctx context.Context, cfg *config.Config, names []string, all boo
 		ba, err := loadBackupApp(ctx, cfg, inv, n)
 		if err == nil && all && !inv.running(ba.Name) {
 			// Its data can't have changed since it stopped; a named app still gets backed up.
-			age, _ := backupAge(backupDir(cfg, n, cfg.Apps[n]), time.Now())
+			age, _ := backupAge(backupDir(cfg, n, cfg.Apps[n]), n, time.Now())
 			say("%s%s: not running, last backup %s%s", dim, n, age, reset)
 			stopped = append(stopped, n)
 			continue
@@ -395,15 +399,24 @@ func restore(ctx context.Context, cfg *config.Config, name, backup string, yes b
 		}
 		// The newest that isn't a safety backup: undoing a restore is a choice made by name.
 		backup = ""
-		for _, a := range archives(out) {
+		as := archives(out)
+		at := -1
+		for i, a := range as {
 			if a.tag != defaults.BackupReservedTag {
-				backup = a.name
+				backup, at = a.name, i
 				break
 			}
 		}
 		if backup == "" {
 			return withHint(fmt.Errorf("%s has no backups (other than %s safety backups)", name, defaults.BackupReservedTag),
 				"make one with `hl backup %s`, or name a safety backup to go back to it (`hl restore %s`)", name, name)
+		}
+		// An empty latest (a fresh install backed up before its data came back) would replace
+		// the data with nothing: restoring it is a choice made by name.
+		if older, err := emptyLatest(backupDir(cfg, name, cfg.Apps[name]), as, at); err != nil {
+			return &codedError{code: exitUsage, err: withHint(
+				fmt.Errorf("latest (%s) has no user data; the newest backup with data is %s - restore it by name", backup, older),
+				"hl restore %s %s", name, older)}
 		}
 	}
 

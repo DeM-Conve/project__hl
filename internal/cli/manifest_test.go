@@ -1,0 +1,145 @@
+package cli
+
+import (
+	"archive/tar"
+	"bytes"
+	"compress/gzip"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// writeArchive writes a tar.gz with these files, in this order (name, content).
+func writeArchive(t *testing.T, file string, entries ...string) {
+	t.Helper()
+	var buf bytes.Buffer
+	gz := gzip.NewWriter(&buf)
+	tw := tar.NewWriter(gz)
+	for i := 0; i+1 < len(entries); i += 2 {
+		if err := tw.WriteHeader(&tar.Header{Name: entries[i], Mode: 0o600, Size: int64(len(entries[i+1])), Typeflag: tar.TypeReg}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tw.Write([]byte(entries[i+1])); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := tw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := gz.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(file, buf.Bytes(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func manifest(rows string) string {
+	m := "format=1\napp=notes\ncreated=2026-12-04T03:00:00+00:00\ndb=postgres\ntag=\n"
+	if rows != "" {
+		m += "user_rows=" + rows + "\n"
+	}
+	return m + "sha256.db.sql=00\n"
+}
+
+func TestArchiveRows(t *testing.T) {
+	dir := t.TempDir()
+	for _, c := range []struct {
+		name    string
+		write   func(string)
+		want    rows
+		wantOK  bool
+		hasData bool
+	}{
+		{"empty", func(f string) { writeArchive(t, f, "backup-info.txt", manifest("0"), "db.sql", "x") }, rows{0, true}, true, false},
+		{"rows", func(f string) { writeArchive(t, f, "backup-info.txt", manifest("42"), "db.sql", "x") }, rows{42, true}, true, true},
+		{"no key", func(f string) { writeArchive(t, f, "backup-info.txt", manifest(""), "db.sql", "x") }, rows{}, true, true},
+		{"not a count", func(f string) { writeArchive(t, f, "backup-info.txt", manifest("lots"), "db.sql", "x") }, rows{}, true, true},
+		{"manifest second, ./ prefix", func(f string) { writeArchive(t, f, "db.sql", "x", "./backup-info.txt", manifest("7")) }, rows{7, true}, true, true},
+		{"no manifest", func(f string) { writeArchive(t, f, "db.sql", "x") }, rows{}, false, true},
+		{"manifest in a folder", func(f string) { writeArchive(t, f, "x/backup-info.txt", manifest("0")) }, rows{}, false, true},
+		{"not gzip", func(f string) { _ = os.WriteFile(f, []byte("-- a plain SQL dump\n"), 0o600) }, rows{}, false, true},
+		{"gzip, not tar", func(f string) {
+			var b bytes.Buffer
+			gz := gzip.NewWriter(&b)
+			_, _ = gz.Write([]byte(strings.Repeat("SELECT 1;\n", 100)))
+			_ = gz.Close()
+			_ = os.WriteFile(f, b.Bytes(), 0o600)
+		}, rows{}, false, true},
+		{"cut short", func(f string) {
+			writeArchive(t, f, "backup-info.txt", manifest("3"))
+			b, _ := os.ReadFile(f)
+			_ = os.WriteFile(f, b[:len(b)/3], 0o600)
+		}, rows{}, false, true},
+	} {
+		f := filepath.Join(dir, strings.ReplaceAll(c.name, " ", "_")+".tar.gz")
+		c.write(f)
+		got, ok := archiveRows(f)
+		if got != c.want || ok != c.wantOK || got.hasData() != c.hasData {
+			t.Errorf("%s: %+v %v (data %v), want %+v %v (data %v)", c.name, got, ok, got.hasData(), c.want, c.wantOK, c.hasData)
+		}
+	}
+	if _, ok := archiveRows(filepath.Join(dir, "missing.tar.gz")); ok {
+		t.Errorf("a missing file has a manifest")
+	}
+}
+
+// hl restore <app> latest refuses an empty latest when an older backup has data, and says which.
+func TestRestoreRefusesEmptyLatest(t *testing.T) {
+	f, lab := backupLab(t)
+	dir := filepath.Join(lab, "data", "notes", "backups")
+	const (
+		empty  = "notes-20261204-030000.tar.gz"
+		safety = "notes-pre-restore-20261203-030000.tar.gz"
+		data   = "notes-20261202-030000.tar.gz"
+	)
+	list := safety + "\t10\t2026-12-04T04:00:00+00:00\tpre-restore\n" + empty + "\t10\t2026-12-04T03:00:00+00:00\t\n" +
+		"notes-pre-restore-20261203-030000.tar.gz\t10\t2026-12-03T03:00:00+00:00\tpre-restore\n" +
+		data + "\t10\t2026-12-02T03:00:00+00:00\t\n"
+	f.on(rule{Match: []string{runBackupArgs + " list"}, Stdout: list})
+	f.on(rule{Match: []string{runBackupArgs + " restore"}, Stdout: "notes-pre-restore-20261204-050000.tar.gz\n"})
+	writeArchive(t, filepath.Join(dir, empty), "backup-info.txt", manifest("0"))
+	writeArchive(t, filepath.Join(dir, safety), "backup-info.txt", manifest("9")) // a safety backup isn't offered
+	writeArchive(t, filepath.Join(dir, data), "backup-info.txt", manifest("12"))
+
+	r := f.hl("restore", "notes", "latest", "--yes")
+	if r.code != 2 {
+		t.Fatalf("want exit 2: %s", r)
+	}
+	contains(t, "restore", r.errOut, "latest ("+empty+") has no user data; the newest backup with data is "+data+" - restore it by name",
+		"hint: hl restore notes "+data)
+	if len(f.find(runBackupArgs+" verify")) > 0 || len(f.find(runBackupArgs+" restore")) > 0 || len(f.find("stop web")) > 0 {
+		t.Errorf("went on after refusing: %v", f.calls())
+	}
+
+	// An archive from before user_rows counts as having data.
+	writeArchive(t, filepath.Join(dir, data), "backup-info.txt", manifest(""))
+	if r = f.hl("restore", "notes", "latest", "--yes"); r.code != 2 {
+		t.Errorf("older archive without user_rows: want exit 2: %s", r)
+	}
+
+	// By name it restores.
+	f.reset()
+	f.must("restore", "notes", empty, "--yes")
+
+	// Nothing older has data: latest restores, empty or not.
+	writeArchive(t, filepath.Join(dir, data), "backup-info.txt", manifest("0"))
+	f.must("restore", "notes", "latest", "--yes")
+	// latest has data.
+	writeArchive(t, filepath.Join(dir, empty), "backup-info.txt", manifest("1"))
+	writeArchive(t, filepath.Join(dir, data), "backup-info.txt", manifest("12"))
+	f.must("restore", "notes", "latest", "--yes")
+	// latest can't be read on the host (another folder, a permission): hl can't tell, and goes on.
+	if err := os.Remove(filepath.Join(dir, empty)); err != nil {
+		t.Fatal(err)
+	}
+	f.reset()
+	f.must("restore", "notes", "latest", "--yes")
+	if len(f.find(runBackupArgs+" restore "+empty)) != 1 {
+		t.Errorf("restore latest: %v", f.calls())
+	}
+}

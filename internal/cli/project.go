@@ -134,7 +134,10 @@ func prepare(ctx context.Context, cfg *config.Config, name string) (*preparedApp
 			return nil, fmt.Errorf("%s: %w", name, err)
 		}
 	}
-	if _, err := contract(name, m); !errors.Is(err, errNoContract) || explicitEnv(cfg, a, defaults.BackupLocationVar) {
+	// An app without the contract gets a folder only when its own env asks for one: a shared
+	// BACKUP_LOCATION is every app's, and an app that doesn't back up shouldn't get a folder
+	// (or a warning about one).
+	if _, err := contract(name, m); !errors.Is(err, errNoContract) || ownsEnv(a, defaults.BackupLocationVar) {
 		ensureBackupDir(cfg, name, p.Env)
 	}
 	f := cfg.OverrideFile(name)
@@ -168,11 +171,10 @@ func envDataDirs(env []string, dataDir string) []string {
 	return dirs
 }
 
-// explicitEnv reports whether the shared env or the app's env sets key.
-func explicitEnv(cfg *config.Config, a *config.App, key string) bool {
-	_, shared := cfg.Env[key]
+// ownsEnv reports whether the app's own env in hl.yml sets key.
+func ownsEnv(a *config.App, key string) bool {
 	_, own := a.Env[key]
-	return shared || own
+	return own
 }
 
 // ensureBackupDir creates the app's BACKUP_LOCATION folder as the user, wherever it points (for
@@ -186,10 +188,14 @@ func ensureBackupDir(cfg *config.Config, name string, env []string) {
 		return
 	}
 	dir = filepath.Clean(dir)
+	if p := backupFolderProblem(dir); p != "" {
+		warn("%s", p)
+		return
+	}
 	var err error
 	if root := cfg.DataRoot(); dir == root || strings.HasPrefix(dir, root+string(filepath.Separator)) {
 		err = os.MkdirAll(dir, defaults.DataDirMode)
-	} else if st, serr := os.Stat(dir); serr == nil && st.IsDir() {
+	} else if exists(dir) {
 		return
 	} else {
 		err = os.Mkdir(dir, defaults.DataDirMode)
@@ -200,6 +206,32 @@ func ensureBackupDir(cfg *config.Config, name string, env []string) {
 	if err != nil {
 		warn("backup folder %s can't be created (drive not mounted?); backups for %s will fail", dir, name)
 	}
+}
+
+// backupFolderProblem says what is wrong with an existing backup folder: it must be a folder
+// this user owns and may write to. "" when it is fine or doesn't exist (yet). A folder owned by
+// root is what Docker leaves when it mounted a missing path: the drive wasn't mounted, and the
+// archives went to this machine's disk, or nowhere.
+func backupFolderProblem(dir string) string {
+	st, err := os.Stat(dir)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return ""
+	case err != nil:
+		return fmt.Sprintf("backup folder %s can't be read: %v", dir, err)
+	case !st.IsDir():
+		return fmt.Sprintf("backup folder %s is a file, not a folder", dir)
+	}
+	if uid, ok := fsutil.Owner(st); ok && uid != os.Getuid() {
+		if uid == 0 {
+			return fmt.Sprintf("backup folder %s is owned by root - Docker made it while the drive was missing; remove it and mount the drive", dir)
+		}
+		return fmt.Sprintf("backup folder %s is owned by uid %d, not by you (uid %d) - give it to yourself: sudo chown %d %s", dir, uid, os.Getuid(), os.Getuid(), dir)
+	}
+	if !fsutil.Writable(dir) {
+		return fmt.Sprintf("backup folder %s isn't writable (a read-only drive?)", dir)
+	}
+	return ""
 }
 
 // envValue is the value of key in env (KEY=VALUE pairs; the last one wins), "" when unset.

@@ -21,7 +21,7 @@ here changes (a release, a pending item done, a question answered). Last reviewe
 - **Minimal surface** (2026-10-27): every command, flag and `hl.yml` key has to earn its
   place. Done so far: the proxy is a pseudo-app (`hl up|down|logs|status proxy`)
   instead of the `hl proxy` group; `hl config`, `hl ps`, `hl path` and `--wait-all` are gone
-  (`hl status <app> --compose`, `hl status --settings`, `hl status`); `hl update` is `hl up --pull`;
+  (`hl status <app> --compose`, `hl.yml` itself, `hl status`); `hl update` is `hl up --pull`;
   `hl projects`/`hl ignore`/`hl strip-prefix` are `hl set key+=`/`-=`, and `hl set` also takes
   `name` (`scan_depth` was cut in review round 4: projects folders are scanned one level deep); `hl add` takes `key=value` settings like `hl set` instead of flags;
   `hl remove` ignores an app's folder so `hl init` doesn't re-add it; the proxy keys are down to
@@ -62,21 +62,33 @@ here changes (a release, a pending item done, a question answered). Last reviewe
   `hl restore <app> <backup|latest> [--yes]` drive apps that follow the
   [backup contract](backup-contract.md) v1, read from their compose labels. Tested against the
   fake `docker` and once by hand with a throwaway app; open question 19 is about the contract.
+  Cycle 2 (2026-12-04): the contract has an optional `user_rows` manifest key, scheduled runs
+  skip an app with no user data, retention keeps the newest archive with data and
+  `BACKUP_KEEP_HOURS`; `hl restore <app> latest` refuses an empty latest when an older archive
+  has data (exit 2), reading the manifest from the archive on the host.
 - **Off-machine backups** (2026-12-04): `BACKUP_LOCATION` is the one setting for where backups
   go. hl no longer writes it into an app's env; it gives `${HL_DATA}/backups` as a default
-  (`hl default` in `hl status --settings`) unless the shared env, the app's env or its `.env` sets it, so
+  (`hl default` in `hl status <app>`) unless the shared env, the app's env or its `.env` sets it, so
   `hl set 'env.BACKUP_LOCATION=<folder>/${HL_APP}'` moves every app's backups to a drive or a
   synced folder. hl creates that folder (only the last one outside `data/`, and warns for an
   unmounted drive); `hl backup` with no app skips stopped apps. No copy step, no new command.
   Homelabs set up before this keep a per-app `BACKUP_LOCATION: ${HL_DATA}/backups`, which wins
-  over a homelab-wide value until removed (`hl set <app> env.BACKUP_LOCATION=`).
+  over a homelab-wide value until removed (`hl set <app> env.BACKUP_LOCATION=`); `hl set` of the
+  homelab-wide value, `hl status` and `hl doctor` name those apps (cycle 2). A homelab-wide value
+  makes folders only for apps with the contract or their own value (cycle 2: it used to make one,
+  or warn, for every app). `hl doctor` notes a folder outside `data/` on the same device.
+  Cycle 2 also: the override mounts `/backups` with `create_host_path: false` (an unmounted drive
+  stops the backup container instead of a root-owned folder appearing), a backup folder that
+  isn't a writable folder of the user's is reported (`hl up` warns, `hl status` `failing !`,
+  `hl doctor` fails), and `hl doctor` fails a restarting or unhealthy backup service.
 - **Backup age** (2026-12-04): `hl status` has a BACKUP column and a line when every app's
   backups are only on this disk; `hl doctor` warns about stale or missing backups and the same
-  line. Fixed 24h threshold, no notifications.
+  line. Fixed 24h threshold, no notifications. The age is the newest `<app>-*.tar.gz` file's
+  modification time (`just now` under a minute), not the time in its name.
 - **Twelve commands** (2026-12-04, the user's direction: "too many commands"): `init`, `add`,
   `remove`, `up`, `down`, `status`, `logs`, `shell`, `set`, `backup`, `restore`, `doctor`.
   `rebuild` is `hl up --build`/`--pull`, `restart` is `hl down <app> && hl up <app>`, `show` is
-  `hl status <app|proxy>` (`--settings` for the homelab's own), `unset` is `hl set key=`, `sync`
+  `hl status <app|proxy>` (`hl status --settings` was cut too, 2026-12-04 cycle 2: the homelab's own settings are in `hl.yml`), `unset` is `hl set key=`, `sync`
   is `hl init` on an existing homelab, `version` is `hl --version`, `open` is gone (status prints
   the URLs), `hl backup --list` is `hl restore <app>`, `hl backup --tag` is gone. A removed
   command prints what replaced it and exits 2. `hl init` no longer replaces a recorded default

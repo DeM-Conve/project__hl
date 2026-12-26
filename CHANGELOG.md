@@ -178,7 +178,8 @@ release differs from earlier builds of `main`.
     `hl up proxy --pull` pulls and recreates the proxy.
   - `hl restart <app>` is `hl down <app> && hl up <app>` (the data stays).
   - `hl show <app|proxy>` is `hl status <app|proxy>` (`--compose` too); `hl show` with no app is
-    `hl status --settings`.
+    gone (the homelab's own settings are in `hl.yml`; `hl status <app>` shows every value an app
+    gets and where it comes from). `hl status --settings` was removed too.
   - `hl unset <scope> key` is `hl set <scope> key=`: an empty value removes the setting (`env=`
     all env). On `hl add`, `env.NAME=` still leaves a variable hl would fill in out.
   - `hl sync` is `hl init` on an existing homelab: the same plan (add, moved, remove, update),
@@ -187,8 +188,10 @@ release differs from earlier builds of `main`.
   - `hl open` is gone: `hl status` prints each app's URL.
   - `hl backup --list <app>` is `hl restore <app>`; `hl backup --tag` is gone (the app's own
     `backup create --tag` stays, for scripts).
-  - `hl completion` and `hl help` work but aren't listed. A removed command says what replaced
-    it and exits 2.
+  - `hl completion` and `hl help` work but aren't listed. A removed command or flag
+    (`hl backup --list`, `--tag`, `hl status --settings`) says what replaced it and exits 2.
+  - The help of `hl init`, `hl set` and `hl status` is about ten lines plus examples; README.md
+    and docs/reference.md have the details.
 - `hl init` records the default homelab only when none is recorded yet, or when neither `--home`
   nor `$HL_HOME` was given; otherwise it says the default stays.
 
@@ -198,15 +201,37 @@ release differs from earlier builds of `main`.
   the backup uid can't read fails with exit 1 naming the owner and `PUID`, not exit 3; and
   `BACKUP_LOCATION` may be any folder, a drive or a synced one.
 
-- `hl status` has a BACKUP column: how old each app's newest backup is (`3h ago`, `2d ago !` past
-  a day, `none`, `-` without the backup contract), read from the backup folder without starting
-  anything, and a line when every app's backups are only in the homelab's `data/`.
+- `hl status` has a BACKUP column: how old each app's newest backup is (`just now`, `3h ago`,
+  `2d ago !` past a day, `none`, `-` without the backup contract), read from the backup folder
+  without starting anything, and a line when every app's backups are only in the homelab's `data/`.
+  The age is the archive file's modification time (not the time in its name, which is in the
+  app's `TZ`), and only files named `<app>-...tar.gz` count, so another app's archives in a
+  shared folder don't.
   `hl doctor` warns about the same.
 
 - `hl add`, `hl init` and `hl sync` no longer write `BACKUP_LOCATION: ${HL_DATA}/backups` into an
   app's env: hl gives that value as a default (`hl default` in `hl status <app>`) when neither the
   shared env, the app's env nor its `.env` sets it. Apps added earlier keep their own line, which
   wins over a homelab-wide value; `hl set <app> env.BACKUP_LOCATION=` drops it.
+- `hl restore <app> latest` refuses (exit 2) when `latest` has no user data (`user_rows=0` in
+  its manifest, which hl reads from the archive on the host) and an older backup has data:
+  `latest (<name>) has no user data; the newest backup with data is <name2> - restore it by
+  name`. An archive without `user_rows` counts as having data; one hl can't read is skipped.
+- An unmounted backup drive no longer ends up as a root-owned folder on this disk: hl's override
+  mounts an app's backup folder with `create_host_path: false`, so the backup container doesn't
+  start until the drive is back. An existing backup folder that isn't a folder, isn't yours (a
+  root-owned one: "Docker made it while the drive was missing; remove it and mount the drive")
+  or isn't writable gets a warning from `hl up`, `failing !` in `hl status` and a failure in
+  `hl doctor`.
+- `hl doctor` fails an app whose backup service is restarting or unhealthy, and points at
+  `hl logs <app> backup`.
+- A homelab-wide `BACKUP_LOCATION` makes backup folders only for apps with the backup contract
+  (or whose own env sets one); apps without it get no folder and no "drive not mounted" warning.
+- `hl set 'env.BACKUP_LOCATION=...'` lists the apps whose own `env.BACKUP_LOCATION` wins over
+  it, each with `hl set <app> env.BACKUP_LOCATION=`; the "only on this disk" line of `hl status`
+  and `hl doctor` names those apps instead of repeating the homelab-wide command.
+- `hl doctor` notes an app whose backup folder is outside `data/` but on the same disk (the same
+  device): fine only if that folder is synced off this machine. A note, not a warning.
 - `hl backup` with no app named skips apps that aren't running (`<app>: not running, last backup
   <age>`) instead of waiting for them and failing; a named app is backed up as before.
 

@@ -202,6 +202,16 @@ type Service struct {
 	Build json.RawMessage `json:"build"`
 	// Labels are the service's labels (compose resolves the list form to a map).
 	Labels map[string]string `json:"labels"`
+	// Volumes are its mounts, in compose's long form (sources resolved to absolute paths).
+	Volumes []Mount `json:"volumes"`
+}
+
+// Mount is one of a service's volumes: type bind or volume, its source and its path inside.
+type Mount struct {
+	Type     string `json:"type"`
+	Source   string `json:"source"`
+	Target   string `json:"target"`
+	ReadOnly bool   `json:"read_only"`
 }
 
 // BuildHashes is, for each service with a build section, a hash of that section as compose

@@ -31,42 +31,18 @@ func initCmd() *cobra.Command {
 	c := &cobra.Command{
 		Use:   "init [folder]",
 		Short: "Set up a homelab folder (default: ~/" + defaults.HomelabDir + "), find your apps, and make it the default",
-		Long: `Set up a homelab folder: write a short hl.yml, find the apps in your projects
-folders, and make it the default homelab.
+		Long: `Set up a homelab folder: write a short hl.yml, find the apps in your projects folders
+(default: ` + strings.Join(defaults.CandidateProjects, ", ") + ` in your home), and make it the default homelab.
+Without a folder it uses the homelab hl already uses, else ~/` + defaults.HomelabDir + `.
 
-Without a folder, init uses the homelab hl already uses (--home, $` + defaults.HomeEnv + `, an
-hl.yml at or above the current folder, or the default), else ~/` + defaults.HomelabDir + `.
-It never turns the current folder into a homelab unless you name it (hl init .).
+init shows a plan (folders, proxy, every app with its service, port and env) and asks once
+before writing anything; --yes skips the question (required without a terminal). The proxy
+gets ` + config.ProxyDefaults().Routing + ` routing on ` + config.ProxyDefaults().Bind + `:` + fmt.Sprint(config.ProxyDefaults().Port) + `, or the first free of ` + joinInts(defaults.AltPorts) + `.
 
-hl init works out a plan from its flags and defaults - the homelab folder, the
-projects folders (default: ` + strings.Join(defaults.CandidateProjects, ", ") + ` in your home, those that exist),
-the proxy, every app found with its service, port and env, and the folders it
-skips - shows it, and asks once before writing anything. --yes applies it
-without asking; without a terminal (a script, a pipe) --yes is required. To
-change the plan, run it again with other flags.
-
-init picks the proxy itself: ` + config.ProxyDefaults().Routing + ` routing on ` + config.ProxyDefaults().Bind + ` (this machine only), port
-` + fmt.Sprint(config.ProxyDefaults().Port) + `, or the first free of ` + joinInts(defaults.AltPorts) + ` when that one is in use or is
-another homelab's proxy port (the default homelab's, or one Docker has containers of).
-Change it afterwards with hl set proxy (bind=0.0.0.0, port=8080, routing=host).
-To leave out an app init adds, hl remove <app> afterwards (hl init won't add it
-back).
-
-On an existing homelab hl.yml is kept, and init makes it follow the projects
-folders:
-  + add     a new subfolder with a compose file (service, port and env detected like hl add)
-  ~ moved   an app whose folder is gone, when exactly one new folder routes the same
-            service and port (and has its data volumes): path changes, the app keeps its
-            name, settings and data
-  - remove  an app whose folder is gone; its data in data/<app> stays
-  ~ update  an app whose pinned service or port is no longer in its compose file
-Folders matching ignore: in hl.yml, hidden ones, and ones with a ` + defaults.IgnoreFile + ` file are
-skipped; apps outside the projects folders are left alone. It also saves --projects or
---strip-prefix if hl.yml has none. Nothing else is written into it: the usual projects
-folders are only named in the plan (hl init --projects ~/code saves one).
-
-init makes the homelab the default (the one hl uses without --home), except that one
-reached through --home or $` + defaults.HomeEnv + ` doesn't replace a default already recorded.`,
+On an existing homelab, init makes hl.yml follow the projects folders: it adds new
+folders, follows moved ones, removes apps whose folder is gone (their data stays), and
+updates a pinned service or port that is gone. Hidden folders, ignore: patterns and folders
+with a ` + defaults.IgnoreFile + ` file are skipped. hl remove <app> leaves an app out for good.`,
 		Example: `  hl init                                   # plan for ~/homelab, then ask
   hl init ~/homelab --projects ~/code --yes # no question
   hl init --projects ~/code --strip-prefix project__

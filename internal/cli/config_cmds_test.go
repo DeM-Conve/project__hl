@@ -119,7 +119,7 @@ func TestAddUpgradesOldFileWithAMessage(t *testing.T) {
 // Every command checks hl.yml and lists every problem with its line; there is no separate check.
 func TestEveryCommandChecksHlYml(t *testing.T) {
 	home, _ := homelab(t, "version: 1\nproxy:\n  bnd: 0.0.0.0\napps:\n  my-app: {path: ~/code/my-app, port: 0}\n")
-	out, err := run(t, "", "status", "--settings")
+	out, err := run(t, "", "status")
 	if err == nil {
 		t.Fatalf("want the problems:\n%s", out)
 	}
@@ -373,22 +373,27 @@ func TestAddWithoutTerminalNamesTheFlag(t *testing.T) {
 	}
 }
 
-func TestStatusSettings(t *testing.T) {
-	home, _ := homelab(t, "proxy:\n  port: 8080\nprojects: [~/nowhere]\nignore: [old]\n")
-	out, err := run(t, "", "status", "--settings")
-	if err != nil {
-		t.Fatalf("%v\n%s", err, out)
-	}
-	for _, want := range []string{
-		"folder  ~/homelab  env ($HL_HOME)", "port", "8080", "http://127.0.0.1:8080",
-		"~/nowhere", "not found", "ignore", "old", "always: .*",
+// Removed flags say so, and what replaced them, and exit 2.
+func TestRemovedFlags(t *testing.T) {
+	f := newFake(t)
+	f.lab("lab", "apps: {}\n")
+	for _, c := range []struct {
+		args []string
+		want []string
+	}{
+		{[]string{"status", "--settings"}, []string{"hl status --settings was removed", "hl.yml"}},
+		{[]string{"backup", "--list", "notes"}, []string{"hl backup --list was removed: use hl restore <app>"}},
+		{[]string{"backup", "--tag", "v2", "notes"}, []string{"hl backup --tag was removed", "create --tag <tag>"}},
+		{[]string{"backup", "--tag=v2"}, []string{"hl backup --tag was removed"}},
 	} {
-		if !strings.Contains(out, want) {
-			t.Errorf("show is missing %q:\n%s", want, out)
+		r := f.hl(c.args...)
+		if r.code != 2 {
+			t.Errorf("%v: want exit 2: %s", c.args, r)
 		}
+		contains(t, strings.Join(c.args, " "), r.errOut, c.want...)
 	}
-	if out, err := run(t, "", "status", "--settings", "--home", home); err != nil || !strings.Contains(out, "flag (--home)") {
-		t.Errorf("%v\n%s", err, out)
+	if r := f.hl("backup", "--nope"); r.code != 2 || !strings.Contains(r.errOut, "unknown flag: --nope") {
+		t.Errorf("an unknown flag: %s", r)
 	}
 }
 

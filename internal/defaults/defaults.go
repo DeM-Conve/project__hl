@@ -293,10 +293,19 @@ const (
 	BackupContractVersion = "1"
 	// BackupStopLabel lists the services (comma-separated) a restore stops and starts again.
 	BackupStopLabel = "backup.stop"
+	// BackupMount is where the backup service has BACKUP_LOCATION mounted. hl's override
+	// declares that bind mount again with create_host_path: false, so a missing folder (a drive
+	// that isn't mounted) stops the container instead of Docker making it, owned by root.
+	BackupMount = "/backups"
 	// BackupCommand is the executable inside the backup image.
 	BackupCommand = "backup"
 	// BackupLatest stands for the newest archive in `hl restore <app> latest`.
 	BackupLatest = "latest"
+	// BackupManifest is the manifest inside an archive, and BackupUserRowsKey its count of the
+	// app's user-data rows (contract §3): `hl restore <app> latest` refuses an empty latest when
+	// an older archive has data.
+	BackupManifest    = "backup-info.txt"
+	BackupUserRowsKey = "user_rows"
 	// BackupReservedTag is the safety backup's own tag.
 	BackupReservedTag = "pre-restore"
 	// Exit codes of the backup command: the archive failed verification (nothing changed), and
@@ -308,8 +317,6 @@ const (
 	// BackupStaleAfter: a newest backup older than this is flagged in `hl status` and
 	// `hl doctor` (fixed; there is no setting for it).
 	BackupStaleAfter = 24 * time.Hour
-	// BackupTimeLayout is the time in an archive's name (<app>-[<tag>-]YYYYmmdd-HHMMSS.tar.gz).
-	BackupTimeLayout = "20060102-150405"
 	// HealthPollInterval is how often `hl restore` asks Docker whether the services it started
 	// again are running and healthy (within WaitTimeout).
 	HealthPollInterval = time.Second
