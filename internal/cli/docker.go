@@ -137,6 +137,8 @@ func (inv *inventory) running(project string) bool {
 // owner is the homelab folder whose generated files a project was started
 // from, "" when it is this homelab's (or unknown).
 func (inv *inventory) owner(cfg *config.Config, project string) string {
+	// A prefix, not a substring: another homelab may live inside this one's folder, or in one
+	// whose path ends like this one's.
 	mine := []string{cfg.StateRoot() + string(filepath.Separator)}
 	if real, err := filepath.EvalSymlinks(cfg.Dir); err == nil {
 		mine = append(mine, filepath.Join(real, defaults.StateDir)+string(filepath.Separator))
@@ -146,9 +148,11 @@ func (inv *inventory) owner(cfg *config.Config, project string) string {
 			continue
 		}
 		ours := false
-		for _, m := range mine {
-			if strings.Contains(c.configFiles, m) {
-				ours = true
+		for _, f := range strings.Split(c.configFiles, ",") {
+			for _, m := range mine {
+				if strings.HasPrefix(f, m) {
+					ours = true
+				}
 			}
 		}
 		if !ours {

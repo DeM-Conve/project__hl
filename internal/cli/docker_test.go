@@ -116,3 +116,22 @@ func TestSubnets(t *testing.T) {
 		t.Errorf("no subnet: %v", err)
 	}
 }
+
+// A homelab nested inside another's folder, or whose path only ends like this one's, is not
+// this one; this one's generated file anywhere in the list is.
+func TestOwnerIsAPathPrefix(t *testing.T) {
+	cfg := &config.Config{Dir: "/srv/lab"}
+	for files, want := range map[string]string{
+		"/srv/lab/.hl/proxy/compose.yml":                                     "",
+		"/code/blog/compose.yml,/srv/lab/.hl/blog/override.yml":              "",
+		"/code/blog/compose.yml,/srv/lab/nest/srv/lab/.hl/blog/override.yml": "/srv/lab/nest/srv/lab",
+		"/mnt/srv/lab/.hl/proxy/compose.yml":                                 "/mnt/srv/lab",
+	} {
+		inv := &inventory{byProject: map[string][]container{"p": {{configFiles: files}}}}
+		got := inv.owner(cfg, "p")
+		// homelabOf reads the last .hl/ path out of the whole label.
+		if (want == "") != (got == "") || !strings.HasSuffix(got, want) {
+			t.Errorf("owner(%q) = %q, want %q", files, got, want)
+		}
+	}
+}

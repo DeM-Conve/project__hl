@@ -302,6 +302,8 @@ release differs from earlier builds of `main`.
 
 ### Fixed
 
+- A homelab nested inside another's folder no longer counts as it, so `hl down` in the outer one
+  leaves the inner one's apps alone.
 - A service with `network_mode` can't join the proxy's network: `hl add` and `hl up` say so and
   point at `routing=none`, instead of passing on compose's error.
 - A homelab in a folder with `$` in its path (`lab$USER`) mounts its own data folders and proxy
