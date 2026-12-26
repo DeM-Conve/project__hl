@@ -489,6 +489,10 @@ func RemoveApp(dir, name string) error {
 // RenameApp renames app old to new in <dir>/hl.yml, keeping its settings, comments and place.
 // The result is checked first (a name clash, a reserved name); on a problem hl.yml is unchanged.
 func RenameApp(dir, old, new string) error {
+	return locked(dir, func() error { return renameApp(dir, old, new) })
+}
+
+func renameApp(dir, old, new string) error {
 	path := filepath.Join(dir, FileName)
 	out, err := edited(path, func(root *yaml.Node) error {
 		apps := lookup(root, "apps")

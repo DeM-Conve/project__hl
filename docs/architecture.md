@@ -207,6 +207,9 @@ warns. Kept apps are never re-mapped.
 
 ## Command notes
 
+- Every read-modify-write of `hl.yml` and starting or replacing the proxy hold an exclusive lock
+  on `<homelab>/.hl/.lock` (`config.Locked`), so two hl processes don't lose each other's change
+  or start the proxy twice. Reading takes no lock.
 - Every command that touches the proxy (`proxy()` -> `proxyProject` in `internal/cli/proxy_cmds.go`)
   first checks that the proxy's compose project isn't run from another homelab's folder (the
   `com.docker.compose.project.working_dir` label of its containers) and that the proxy network, if it

@@ -245,7 +245,13 @@ func ensureProxy(ctx context.Context, cfg *config.Config, inv *inventory) error 
 	if inv.running(p.Name) {
 		return nil
 	}
-	return startProxy(ctx, cfg, p)
+	return config.Locked(ctx, cfg.Dir, func() error {
+		// Another hl may have started it while this one waited for the lock.
+		if fresh, err := containers(ctx); err == nil && fresh.running(p.Name) {
+			return nil
+		}
+		return startProxy(ctx, cfg, p)
+	})
 }
 
 // startProxy checks the port and the network, then starts the proxy; args go to compose up.

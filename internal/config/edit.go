@@ -2,6 +2,7 @@ package config
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -129,8 +130,27 @@ func splitLines(b []byte) []string {
 	return strings.Split(s, "\n")
 }
 
+// Locked runs fn holding the homelab's lock, so two hl processes never interleave a
+// read-modify-write of hl.yml (or start the proxy twice). Commands that only read don't take
+// it, and fn must not take it again.
+func Locked(ctx context.Context, dir string, fn func() error) error {
+	unlock, err := fsutil.Lock(ctx, filepath.Join(dir, defaults.StateDir, defaults.LockFile))
+	if err != nil {
+		return fmt.Errorf("locking the homelab: %w", err)
+	}
+	defer unlock()
+	return fn()
+}
+
+// locked is Locked for an edit of hl.yml, which is over in a moment.
+func locked(dir string, fn func() error) error { return Locked(context.Background(), dir, fn) }
+
 // editFile applies edit to <dir>/hl.yml and writes it back.
 func editFile(dir string, edit func(root *yaml.Node) error) error {
+	return locked(dir, func() error { return editFileLocked(dir, edit) })
+}
+
+func editFileLocked(dir string, edit func(root *yaml.Node) error) error {
 	path := filepath.Join(dir, FileName)
 	out, err := edited(path, edit)
 	if err != nil {

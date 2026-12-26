@@ -302,6 +302,8 @@ release differs from earlier builds of `main`.
 
 ### Fixed
 
+- Running several hl commands at once on one homelab no longer loses `hl.yml` changes or starts
+  the proxy twice.
 - Each homelab's proxy routes only its own apps. Two homelabs on one Docker used to route each
   other's containers, so apps with the same name answered at random. `hl up` recreates the proxy
   once; apps aren't recreated.

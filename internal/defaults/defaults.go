@@ -118,6 +118,11 @@ const (
 	DataDir = "data"
 	// StateDir holds the files hl generates: <homelab>/.hl/.
 	StateDir = ".hl"
+	// LockFile in <homelab>/.hl/ serialises hl.yml edits and starting the proxy between hl
+	// processes; LockRetry is how often a waiting one tries again. No app name starts with a
+	// dot, so it can't clash with an app's folder there.
+	LockFile  = ".lock"
+	LockRetry = 50 * time.Millisecond
 	// OverrideFile is the generated override in <homelab>/.hl/<app>/.
 	OverrideFile = "override.yml"
 	// BuildStateFile in <homelab>/.hl/<app>/ records, per service, a hash of the build

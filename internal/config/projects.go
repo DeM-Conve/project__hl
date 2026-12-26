@@ -92,6 +92,10 @@ const nameComment = "# Another homelab on this Docker uses the default names, so
 // and the proxy settings of s that differ from the defaults. It refuses to overwrite an
 // existing file. Its top-level sections are one blank line apart, like Template's.
 func WriteNew(dir string, s InitSettings) error {
+	return locked(dir, func() error { return writeNew(dir, s) })
+}
+
+func writeNew(dir string, s InitSettings) error {
 	path := filepath.Join(dir, FileName)
 	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
 	if err != nil {
@@ -192,6 +196,10 @@ func setProjects(root *yaml.Node, projects []string) {
 // an empty list removes the key. The result is checked first: on any problem hl.yml is left
 // as it was and the error lists them.
 func SetList(dir, key string, values []string) error {
+	return locked(dir, func() error { return setListLocked(dir, key, values) })
+}
+
+func setListLocked(dir, key string, values []string) error {
 	path := filepath.Join(dir, FileName)
 	out, err := edited(path, func(root *yaml.Node) error {
 		if len(values) == 0 {

@@ -27,6 +27,9 @@ func TestMain(m *testing.M) {
 	switch name := filepath.Base(os.Args[0]); name {
 	case "docker", "git", "lsof", "xdg-open":
 		os.Exit(fakeMain(name, os.Args[1:]))
+	case "hl":
+		// hl itself, for tests that need several processes at once.
+		os.Exit(Main(os.Args[1:]))
 	}
 	os.Exit(m.Run())
 }

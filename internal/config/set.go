@@ -207,6 +207,10 @@ func section(m *yaml.Node, key string) *yaml.Node {
 // editScope applies changes to the mapping find returns, checks the result and writes it.
 // prefix is the scope's part of a full key ("apps.my-app.", "proxy.", "").
 func editScope(dir, prefix string, changes []Change, fields map[string]reflect.Type, find func(root *yaml.Node) (*yaml.Node, error)) error {
+	return locked(dir, func() error { return editScopeLocked(dir, prefix, changes, fields, find) })
+}
+
+func editScopeLocked(dir, prefix string, changes []Change, fields map[string]reflect.Type, find func(root *yaml.Node) (*yaml.Node, error)) error {
 	path := filepath.Join(dir, FileName)
 	out, err := edited(path, func(root *yaml.Node) error {
 		target, err := find(root)
