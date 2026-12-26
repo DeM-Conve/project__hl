@@ -127,9 +127,13 @@ func TestGeneratedProxyEquivalentToLegacy(t *testing.T) {
 			}
 		}
 		// Anything else may only be a section that holds an old flag, or ping
-		// (healthcheck) and log (Traefik's default level, made explicit).
+		// (healthcheck), log (Traefik's default level, made explicit) and the constraint that
+		// keeps another homelab's apps out (it still takes the old containers on the network).
 		allowed := map[string]bool{"entrypoints.traefik": true, "entrypoints.traefik.address": true,
-			"ping": true, "ping.entrypoint": true, "log": true, "log.level": true}
+			"ping": true, "ping.entrypoint": true, "log": true, "log.level": true, "providers.docker.constraints": true}
+		if c := file["providers.docker.constraints"]; !strings.Contains(c, strings.ToLower("label(`traefik.docker.network`,`"+p.Network+"`)")) {
+			t.Errorf("the constraint drops the containers an older hl started: %s", c)
+		}
 		for k := range file {
 			if _, ok := flags[k]; ok || allowed[k] {
 				continue

@@ -102,6 +102,16 @@ const (
 	// its compose project would be the proxy's default one.
 	ReservedAppName = "proxy"
 
+	// HomelabLabel is on every container of every app hl starts, with the homelab's name
+	// (UnnamedHomelab for a homelab without one, which no name can be): each proxy only routes
+	// to containers with its own homelab's value (providers.docker.constraints), so two homelabs
+	// on one Docker never share routes.
+	HomelabLabel   = "hl.homelab"
+	UnnamedHomelab = "_default"
+	// TraefikNetworkLabel is the label that names the network the proxy reaches an app on; the
+	// proxy also routes to containers on its own network that lack HomelabLabel (started by an
+	// older hl), until `hl up` gives them the label.
+	TraefikNetworkLabel = "traefik.docker.network"
 	// StaticConfigLabel holds a hash of the static config on the proxy
 	// container, so a changed file recreates the container on `hl up proxy`.
 	StaticConfigLabel = "hl.static-config"

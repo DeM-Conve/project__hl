@@ -106,6 +106,8 @@ func prepare(ctx context.Context, cfg *config.Config, name string) (*preparedApp
 		Port:    a.Port,
 		Network: cfg.Proxy.Network,
 		DataDir: cfg.DataDir(name),
+		Homelab: cfg.Proxy.Homelab,
+		Project: cfg.ProjectName(name),
 	}
 	if g.Routing != config.RoutingNone {
 		if g.Service == "" {

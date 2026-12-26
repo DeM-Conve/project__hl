@@ -32,6 +32,11 @@ type App struct {
 	Port    int
 	Network string // the proxy's Docker network
 	DataDir string // volumes are bind-mounted below it
+	// Homelab is the value of defaults.HomelabLabel every service gets (config.Proxy.Homelab).
+	Homelab string
+	// Project is the app's compose project (hl-<app>, hl-<name>-<app>): its Traefik router,
+	// service and middleware names start with it, so they never match another homelab's.
+	Project string
 }
 
 // Override is the compose file layered on top of the app's own.
@@ -39,44 +44,43 @@ func Override(a App, m *compose.Model) (string, []string, error) {
 	var b strings.Builder
 	b.WriteString(header)
 
-	// services: the routed one, and the backup service's /backups mount.
-	var svcs strings.Builder
-	backup := backupMount(m)
 	if a.Routing != config.RoutingNone {
-		svc, ok := m.Services[a.Service]
-		if !ok {
+		if _, ok := m.Services[a.Service]; !ok {
 			return "", nil, fmt.Errorf("%s: no service %q in its compose files", a.Name, a.Service)
 		}
-		id := config.ID(a.Name)
-		fmt.Fprintf(&svcs, "  %s:\n", a.Service)
-		// Reached through the proxy only, so no host port of its own.
-		svcs.WriteString("    ports: !reset []\n")
-		svcs.WriteString("    networks:\n")
-		nets := sortedKeys(svc.Networks)
-		if len(nets) == 0 {
-			nets = []string{"default"}
-		}
-		// Listed again so adding the proxy network keeps the ones it already has.
-		for _, n := range nets {
-			fmt.Fprintf(&svcs, "      %s: {}\n", n)
-		}
-		fmt.Fprintf(&svcs, "      %s: {}\n", proxyNet)
-		svcs.WriteString("    labels:\n")
-		for _, l := range labels(id, a) {
-			fmt.Fprintf(&svcs, "      %s: %s\n", l[0], quote(l[1]))
-		}
-		if a.Service == defaults.BackupService && backup != nil {
-			writeBackupMount(&svcs, backup)
-			backup = nil
-		}
 	}
-	if backup != nil {
-		fmt.Fprintf(&svcs, "  %s:\n", defaults.BackupService)
-		writeBackupMount(&svcs, backup)
-	}
-	if svcs.Len() > 0 {
+	backup := backupMount(m)
+	if len(m.Services) > 0 {
 		b.WriteString("services:\n")
-		b.WriteString(svcs.String())
+	}
+	for _, name := range sortedKeys(m.Services) {
+		fmt.Fprintf(&b, "  %s:\n", name)
+		routed := a.Routing != config.RoutingNone && name == a.Service
+		if routed {
+			// Reached through the proxy only, so no host port of its own.
+			b.WriteString("    ports: !reset []\n")
+			b.WriteString("    networks:\n")
+			nets := sortedKeys(m.Services[name].Networks)
+			if len(nets) == 0 {
+				nets = []string{"default"}
+			}
+			// Listed again so adding the proxy network keeps the ones it already has.
+			for _, n := range nets {
+				fmt.Fprintf(&b, "      %s: {}\n", n)
+			}
+			fmt.Fprintf(&b, "      %s: {}\n", proxyNet)
+		}
+		// Every container says which homelab it is: a proxy routes only to its own.
+		b.WriteString("    labels:\n")
+		fmt.Fprintf(&b, "      %s: %s\n", defaults.HomelabLabel, quote(a.Homelab))
+		if routed {
+			for _, l := range labels(a) {
+				fmt.Fprintf(&b, "      %s: %s\n", l[0], quote(l[1]))
+			}
+		}
+		if name == defaults.BackupService && backup != nil {
+			writeBackupMount(&b, backup)
+		}
 	}
 	if a.Routing != config.RoutingNone {
 		fmt.Fprintf(&b, "networks:\n  %s:\n    name: %s\n    external: true\n", proxyNet, quote(a.Network))
@@ -132,30 +136,39 @@ func writeBackupMount(b *strings.Builder, v *compose.Mount) {
 	b.WriteString("        bind:\n          create_host_path: false\n")
 }
 
-func labels(id string, a App) [][2]string {
+// labels are the routed service's Traefik labels. Its router gets a priority one below Traefik's
+// default (the rule's length): this homelab's proxy sees only its own routers, so their order
+// among themselves is unchanged, but a proxy started by an older hl, which routes every
+// container on the Docker host, prefers its own router for the same path or host.
+func labels(a App) [][2]string {
+	id := a.Project
+	var rule string
 	l := [][2]string{
 		{"traefik.enable", "true"},
-		{"traefik.docker.network", a.Network},
+		{defaults.TraefikNetworkLabel, a.Network},
 		{"traefik.http.routers." + id + ".entrypoints", defaults.EntryPointWeb},
 		{"traefik.http.services." + id + ".loadbalancer.server.port", fmt.Sprint(a.Port)},
 	}
 	switch a.Routing {
 	case config.RoutingHost:
-		l = append(l, [2]string{"traefik.http.routers." + id + ".rule", "Host(`" + a.Host + "`)"})
+		rule = "Host(`" + a.Host + "`)"
 	case config.RoutingPath:
 		// /<prefix> redirects to /<prefix>/; the prefix is stripped before the
 		// request reaches the app and passed on as X-Forwarded-Prefix.
 		re := "^(https?://[^/]+" + regexp.QuoteMeta(a.Prefix) + ")$"
+		// No Host() match: the app answers on whatever name or address reaches the proxy.
+		rule = "Path(`" + a.Prefix + "`) || PathPrefix(`" + a.Prefix + "/`)"
 		l = append(l,
-			// No Host() match: the app answers on whatever name or address reaches the proxy.
-			[2]string{"traefik.http.routers." + id + ".rule", "Path(`" + a.Prefix + "`) || PathPrefix(`" + a.Prefix + "/`)"},
 			[2]string{"traefik.http.routers." + id + ".middlewares", id + "-slash," + id + "-strip"},
 			[2]string{"traefik.http.middlewares." + id + "-slash.redirectregex.regex", dollar(re)},
 			[2]string{"traefik.http.middlewares." + id + "-slash.redirectregex.replacement", dollar("${1}/")},
 			[2]string{"traefik.http.middlewares." + id + "-strip.stripprefix.prefixes", a.Prefix},
 		)
 	}
-	return l
+	return append(l,
+		[2]string{"traefik.http.routers." + id + ".rule", rule},
+		[2]string{"traefik.http.routers." + id + ".priority", fmt.Sprint(len(rule) - 1)},
+	)
 }
 
 // Proxy is the compose file for the Traefik container all apps sit behind.

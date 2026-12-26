@@ -10,7 +10,7 @@ import (
 
 func proxySettings() config.Proxy {
 	return config.Proxy{Bind: "127.0.0.1", Port: 80, Domain: "localhost", Routing: "path",
-		Network: defaults.DefaultProxyNetwork, Image: defaults.DefaultProxyImage, Project: defaults.DefaultProxyProject}
+		Network: defaults.DefaultProxyNetwork, Image: defaults.DefaultProxyImage, Project: defaults.DefaultProxyProject, Homelab: defaults.UnnamedHomelab}
 }
 
 func TestTraefikGenerated(t *testing.T) {
@@ -18,6 +18,7 @@ func TestTraefikGenerated(t *testing.T) {
 	for _, want := range []string{
 		"entryPoints:\n  web:", "address: ':80'",
 		"providers:\n  docker:", "exposedByDefault: false", "network: 'hl-proxy'",
+		"constraints: 'Label(`hl.homelab`,`_default`) || Label(`traefik.docker.network`,`hl-proxy`)'",
 		"ping:", "level: 'ERROR'",
 	} {
 		if !strings.Contains(out, want) {
@@ -43,11 +44,12 @@ func TestTraefikGenerated(t *testing.T) {
 // A setting changes every place that uses it.
 func TestProxySettingsReachEveryFile(t *testing.T) {
 	p := proxySettings()
-	p.Network, p.Project, p.Domain, p.Port, p.Bind = "lab2-net", "lab2-proxy", "lab2.example", 8081, "0.0.0.0"
+	p.Network, p.Project, p.Domain, p.Port, p.Bind, p.Homelab = "lab2-net", "lab2-proxy", "lab2.example", 8081, "0.0.0.0", "lab2"
 	static := Traefik(p)
 	comp := Proxy(p, ProxyFiles{Static: "/lab2/.hl/proxy/traefik.yml", Hash: Hash([]byte(static))})
 	for _, c := range []struct{ file, text, want string }{
 		{"traefik.yml", static, "network: 'lab2-net'"},
+		{"traefik.yml", static, "Label(`hl.homelab`,`lab2`) || Label(`traefik.docker.network`,`lab2-net`)"},
 		{"compose.yml", comp, "name: lab2-proxy\n"},
 		{"compose.yml", comp, "name: 'lab2-net'"},
 		{"compose.yml", comp, "'0.0.0.0:8081:80'"},

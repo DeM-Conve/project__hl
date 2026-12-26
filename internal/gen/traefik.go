@@ -38,6 +38,8 @@ func Traefik(p config.Proxy) string {
 	b.WriteString("\nproviders:\n  docker:             # apps, by the labels hl gives them\n")
 	b.WriteString("    exposedByDefault: false\n")
 	fmt.Fprintf(&b, "    network: %s\n", quote(p.Network))
+	fmt.Fprintf(&b, "    # only this homelab's apps: another homelab's proxy on this Docker routes to its own\n")
+	fmt.Fprintf(&b, "    constraints: %s\n", quote(Constraint(p)))
 
 	fmt.Fprintf(&b, "\nping:\n  entryPoint: %s\n", quote(defaults.EntryPointPing))
 
@@ -50,6 +52,12 @@ func Traefik(p config.Proxy) string {
 		fmt.Fprintf(&b, "\naccessLog:            # proxy.debug; see hl logs proxy\n  format: %s\n", quote(defaults.AccessLogFormat))
 	}
 	return b.String()
+}
+
+// Constraint is the proxy's providers.docker.constraints: containers labelled with this
+// homelab, and (for containers an older hl started, without that label) those on its network.
+func Constraint(p config.Proxy) string {
+	return "Label(`" + defaults.HomelabLabel + "`,`" + p.Homelab + "`) || Label(`" + defaults.TraefikNetworkLabel + "`,`" + p.Network + "`)"
 }
 
 // ImageOlder reports whether a Traefik image's tag is a version older than

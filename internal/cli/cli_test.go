@@ -1404,3 +1404,31 @@ func TestProxyClashHints(t *testing.T) {
 	r = g.hl("status", "proxy")
 	contains(t, "network clash", r.out, "wasn't created by hl's proxy", "`hl set name=<name>`")
 }
+
+// Two homelabs on one Docker don't share routes: every container is labelled with its homelab,
+// each proxy only routes to its own (and to containers an older hl started on its network),
+// and router names start with the app's project, so they never match another homelab's.
+func TestHomelabLabel(t *testing.T) {
+	f := newFake(t)
+	a := f.app("a", webModel2)
+	for _, c := range []struct{ name, label, project string }{{"", "_default", "hl-a"}, {"two", "two", "hl-two-a"}} {
+		hlyml := "apps:\n  a: {path: '" + a + "'}\n"
+		if c.name != "" {
+			hlyml = "name: " + c.name + "\n" + hlyml
+		}
+		lab := f.lab("lab-"+c.label, hlyml)
+		f.must("up")
+		override := f.read(filepath.Join(lab, ".hl", "a", "override.yml"))
+		if strings.Count(override, "hl.homelab: '"+c.label+"'") != 2 {
+			t.Errorf("%s: both services get the label:\n%s", c.label, override)
+		}
+		contains(t, "override", override, "traefik.http.routers."+c.project+".rule: 'Path(`/a`) || PathPrefix(`/a/`)'",
+			"traefik.http.services."+c.project+".loadbalancer.server.port: '80'")
+		net := "hl-proxy"
+		if c.name != "" {
+			net = "hl-" + c.name + "-proxy"
+		}
+		contains(t, "traefik.yml", f.read(filepath.Join(lab, ".hl", "proxy", "traefik.yml")),
+			"constraints: 'Label(`hl.homelab`,`"+c.label+"`) || Label(`traefik.docker.network`,`"+net+"`)'")
+	}
+}

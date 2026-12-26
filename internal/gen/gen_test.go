@@ -23,14 +23,21 @@ var model = &compose.Model{
 
 func TestOverridePath(t *testing.T) {
 	out, dirs, err := Override(App{Name: "my-app.io", Routing: config.RoutingPath, Prefix: "/my-app.io",
-		Host: "localhost", Service: "frontend", Port: 80, Network: "hl-proxy", DataDir: "/lab/data/my-app.io"}, model)
+		Host: "localhost", Service: "frontend", Port: 80, Network: "hl-proxy", DataDir: "/lab/data/my-app.io", Homelab: "lab", Project: "hl-lab-my-app-io"}, model)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, want := range []string{
 		"ports: !reset []",
 		"      default: {}\n      internal: {}\n      hl-proxy: {}\n",
-		"traefik.http.routers.my-app-io.rule: 'Path(`/my-app.io`) || PathPrefix(`/my-app.io/`)'",
+		"traefik.http.routers.hl-lab-my-app-io.rule: 'Path(`/my-app.io`) || PathPrefix(`/my-app.io/`)'",
+		// One below Traefik's default (the rule's length): a proxy of an older hl prefers its own route.
+		"traefik.http.routers.hl-lab-my-app-io.priority: '46'",
+		"traefik.http.routers.hl-lab-my-app-io.middlewares: 'hl-lab-my-app-io-slash,hl-lab-my-app-io-strip'",
+		"traefik.http.services.hl-lab-my-app-io.loadbalancer.server.port: '80'",
+		// Every service is labelled with the homelab, routed or not.
+		"  db:\n    labels:\n      hl.homelab: 'lab'\n",
+		"    labels:\n      hl.homelab: 'lab'\n      traefik.enable: 'true'\n",
 		`redirectregex.regex: '^(https?://[^/]+/my-app\.io)$$'`,
 		"redirectregex.replacement: '$${1}/'",
 		"stripprefix.prefixes: '/my-app.io'",
@@ -60,9 +67,10 @@ func TestOverrideHostAndNone(t *testing.T) {
 	if !strings.Contains(out, "loadbalancer.server.port: '8080'") {
 		t.Errorf("port label:\n%s", out)
 	}
-	out, _, _ = Override(App{Name: "db", Routing: config.RoutingNone, DataDir: "/d"}, model)
-	if strings.Contains(out, "services:") || strings.Contains(out, "traefik") {
-		t.Errorf("routing none must not touch services:\n%s", out)
+	out, _, _ = Override(App{Name: "db", Routing: config.RoutingNone, DataDir: "/d", Homelab: "_default"}, model)
+	if strings.Contains(out, "traefik") || strings.Contains(out, "ports:") || strings.Contains(out, "networks:") ||
+		strings.Count(out, "hl.homelab: '_default'") != 2 {
+		t.Errorf("routing none only labels the services:\n%s", out)
 	}
 	if _, _, err := Override(App{Name: "x", Routing: config.RoutingHost, Service: "missing"}, model); err == nil {
 		t.Error("a missing service should be an error")
@@ -99,7 +107,7 @@ func TestOverrideBackupMount(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		want := "  backup:\n    volumes:\n      - type: bind\n        source: '/media/drive/it''s/notes'\n        target: '/backups'\n" +
+		want := "  backup:\n    labels:\n      hl.homelab: ''\n    volumes:\n      - type: bind\n        source: '/media/drive/it''s/notes'\n        target: '/backups'\n" +
 			"        bind:\n          create_host_path: false\n"
 		if !strings.Contains(out, want) || strings.Count(out, "services:") != 1 {
 			t.Errorf("%s: override:\n%s", routing, out)
@@ -113,7 +121,7 @@ func TestOverrideBackupMount(t *testing.T) {
 	} {
 		m.Services["backup"] = svc
 		out, _, _ := Override(App{Name: "notes", Routing: config.RoutingNone}, m)
-		if strings.Contains(out, "create_host_path") || strings.Contains(out, "services:") {
+		if strings.Contains(out, "create_host_path") || strings.Contains(out, "volumes:\n      - ") {
 			t.Errorf("override:\n%s", out)
 		}
 	}

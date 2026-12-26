@@ -71,6 +71,9 @@ type Proxy struct {
 	// homelab's name. Load fills them in.
 	Network string `yaml:"-"`
 	Project string `yaml:"-"`
+	// Homelab is the value of defaults.HomelabLabel this homelab's apps get, and the only one its
+	// proxy routes to: the homelab's name, or defaults.UnnamedHomelab. Load fills it in.
+	Homelab string `yaml:"-"`
 	// Debug turns on Traefik's INFO log and its access log, on the proxy's output (hl logs proxy).
 	Debug bool `yaml:"debug,omitempty"`
 }
@@ -194,8 +197,9 @@ func (c *Config) defaults() {
 	if p.Routing == "" {
 		p.Routing = defaults.Routing
 	}
-	p.Network, p.Project = defaults.DefaultProxyNetwork, defaults.DefaultProxyProject
+	p.Network, p.Project, p.Homelab = defaults.DefaultProxyNetwork, defaults.DefaultProxyProject, defaults.UnnamedHomelab
 	if c.Name != "" {
+		p.Homelab = c.Name
 		p.Network = defaults.Prefix + c.Name + "-" + defaults.NetworkSuffix
 		p.Project = defaults.Prefix + c.Name + "-" + defaults.ProxyProjectSuffix
 	}
