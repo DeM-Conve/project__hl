@@ -127,9 +127,11 @@ func TestGeneratedProxyEquivalentToLegacy(t *testing.T) {
 			}
 		}
 		// Anything else may only be a section that holds an old flag, or ping
-		// (healthcheck) and log (Traefik's default level, made explicit).
+		// (healthcheck), log (Traefik's default level, made explicit) and the provider's
+		// constraint (route only this homelab's containers).
 		allowed := map[string]bool{"entrypoints.traefik": true, "entrypoints.traefik.address": true,
-			"ping": true, "ping.entrypoint": true, "log": true, "log.level": true}
+			"ping": true, "ping.entrypoint": true, "log": true, "log.level": true,
+			"providers.docker.constraints": true}
 		for k := range file {
 			if _, ok := flags[k]; ok || allowed[k] {
 				continue

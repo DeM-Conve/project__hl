@@ -64,6 +64,9 @@ const (
 	ProxyLogLevel      = "ERROR"
 	DebugProxyLogLevel = "INFO"
 
+	// TraefikNetworkLabel is on every routed app; the proxy routes only containers that have
+	// it with its own network.
+	TraefikNetworkLabel = "traefik.docker.network"
 	// ProxyStateDir is the proxy's folder under the homelab's generated folder.
 	ProxyStateDir = "proxy"
 	// ProxyComposeFile and TraefikStaticFile are the files hl writes there.

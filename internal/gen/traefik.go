@@ -38,6 +38,9 @@ func Traefik(p config.Proxy) string {
 	b.WriteString("\nproviders:\n  docker:             # apps, by the labels hl gives them\n")
 	b.WriteString("    exposedByDefault: false\n")
 	fmt.Fprintf(&b, "    network: %s\n", quote(p.Network))
+	// Several homelabs share one Docker: route only containers on this one's proxy network
+	// (every routed app carries the label), or apps with the same name collide.
+	fmt.Fprintf(&b, "    constraints: %s\n", quote("Label(`"+defaults.TraefikNetworkLabel+"`,`"+p.Network+"`)"))
 
 	fmt.Fprintf(&b, "\nping:\n  entryPoint: %s\n", quote(defaults.EntryPointPing))
 

@@ -302,6 +302,9 @@ release differs from earlier builds of `main`.
 
 ### Fixed
 
+- Each homelab's proxy routes only its own apps. Two homelabs on one Docker used to route each
+  other's containers, so apps with the same name answered at random. `hl up` recreates the proxy
+  once; apps aren't recreated.
 - A homelab nested inside another's folder no longer counts as it, so `hl down` in the outer one
   leaves the inner one's apps alone.
 - A service with `network_mode` can't join the proxy's network: `hl add` and `hl up` say so and

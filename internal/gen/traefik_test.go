@@ -18,6 +18,7 @@ func TestTraefikGenerated(t *testing.T) {
 	for _, want := range []string{
 		"entryPoints:\n  web:", "address: ':80'",
 		"providers:\n  docker:", "exposedByDefault: false", "network: 'hl-proxy'",
+		"constraints: 'Label(`traefik.docker.network`,`hl-proxy`)'",
 		"ping:", "level: 'ERROR'",
 	} {
 		if !strings.Contains(out, want) {

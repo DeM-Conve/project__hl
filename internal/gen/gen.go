@@ -88,7 +88,7 @@ func Override(a App, m *compose.Model) (string, []string, error) {
 func labels(id string, a App) [][2]string {
 	l := [][2]string{
 		{"traefik.enable", "true"},
-		{"traefik.docker.network", a.Network},
+		{defaults.TraefikNetworkLabel, a.Network},
 		{"traefik.http.routers." + id + ".entrypoints", defaults.EntryPointWeb},
 		{"traefik.http.services." + id + ".loadbalancer.server.port", fmt.Sprint(a.Port)},
 	}

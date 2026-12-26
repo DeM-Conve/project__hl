@@ -121,7 +121,8 @@ section is not stale either.
 no inline literals (every name, path and value is a constant in `internal/defaults` or an `hl.yml`
 setting): entrypoint `web` on `:80` (every app router uses it), entrypoint `traefik`
 on `:8080` for `ping` only (not published), the Docker provider with `exposedByDefault: false` on
-the proxy network, `ping`, `log.level` `ERROR` (Traefik's own default; `INFO` with `proxy.debug`)
+the proxy network, constrained to containers labelled with that network (so two homelabs on one
+Docker don't route each other's apps), `ping`, `log.level` `ERROR` (Traefik's own default; `INFO` with `proxy.debug`)
 and, with `proxy.debug`, `accessLog` (format `common`). There is no `api` section (no dashboard),
 no file provider and no way to use a file of one's own: `proxy.config`, `proxy.dynamic`,
 `proxy.dashboard`, `proxy.dashboard_public`, `proxy.access_log` and `proxy.log_level` were removed
