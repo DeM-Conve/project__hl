@@ -277,7 +277,8 @@ warns. Kept apps are never re-mapped.
 - `status`: STATE `down`, `up n/m` or `partial n/m`; HEALTH from the containers' status:
   `healthy` (every healthcheck passes), `starting: <services>`, `unhealthy: <services>` (also
   restarting or exited ones), `-` without healthchecks. Without Docker it still prints hl.yml's
-  apps, states `?`, and a warning with the hint.
+  apps, states `?`, then fails with the error and its hint (exit 1); `up` stops at the error
+  without printing the table.
   A running proxy that publishes another address than hl.yml's (`publishedAddr`, from `docker ps
   --format {{.Ports}}`, the same check `hl up proxy` uses before replacing it) is shown with that
   address, the URLs use its port, and a note says how to apply hl.yml's.

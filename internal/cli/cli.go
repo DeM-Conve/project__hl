@@ -211,6 +211,7 @@ func dockerHint(msg string) string {
 	case strings.Contains(m, "permission denied") && strings.Contains(m, "docker"):
 		return "your user may not use Docker - add it to the docker group (`sudo usermod -aG docker $USER`, then log in again)"
 	case strings.Contains(m, "cannot connect to the docker daemon"), strings.Contains(m, "is the docker daemon running"),
+		strings.Contains(m, "failed to connect to the docker api"), // Docker 29
 		strings.Contains(m, "error during connect"), strings.Contains(m, "docker.sock: connect"):
 		return "the Docker daemon isn't running - start Docker (Linux: `sudo systemctl start docker`; macOS: open Docker Desktop), then try again"
 	case strings.Contains(m, "port is already allocated"), strings.Contains(m, "address already in use"):

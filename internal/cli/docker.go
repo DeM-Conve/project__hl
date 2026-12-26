@@ -55,6 +55,13 @@ func lastLines(s string, n int) string {
 	return strings.Join(lines, " / ")
 }
 
+// unreachableError is Docker not answering hl's first question (daemon down,
+// no permission, docker missing), so nothing else can be asked either.
+type unreachableError struct{ err error }
+
+func (e *unreachableError) Error() string { return e.err.Error() }
+func (e *unreachableError) Unwrap() error { return e.err }
+
 // container is one container of a compose project, as `docker ps` sees it.
 type container struct {
 	project, service, state, status, configFiles, name string
@@ -79,7 +86,7 @@ func containers(ctx context.Context) (*inventory, error) {
 	}, "\t")
 	out, err := docker(ctx, "ps", "--all", "--filter", "label="+defaults.ComposeProjectLabel, "--format", format)
 	if err != nil {
-		return nil, err
+		return nil, &unreachableError{err}
 	}
 	inv := &inventory{byProject: map[string][]container{}}
 	for _, l := range strings.Split(strings.TrimSpace(out), "\n") {

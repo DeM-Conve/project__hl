@@ -302,6 +302,9 @@ release differs from earlier builds of `main`.
 
 ### Fixed
 
+- Docker 29's daemon-down message gets the "start Docker" hint. `hl status` exits 1 (after its
+  table) when Docker can't be asked, and `hl up` stops at that error instead of also printing a
+  table of question marks.
 - `hl up` (or `hl up proxy`) after `hl set proxy subnet=` while the proxy runs refuses with the
   fix and leaves the running proxy up. Compose used to remove the proxy, then fail to change the
   network, so every app lost its route.

@@ -464,7 +464,9 @@ func unspecified(host string) bool {
 // statusAfter prints the status table after a command that started apps. An error is printed
 // first, so it isn't lost above the table.
 func statusAfter(ctx context.Context, cfg *config.Config, err error) error {
-	if errors.Is(err, interrupt.ErrInterrupted) {
+	var down *unreachableError
+	if errors.Is(err, interrupt.ErrInterrupted) || errors.As(err, &down) {
+		// Without Docker the table would only be question marks.
 		return err
 	}
 	if err != nil {

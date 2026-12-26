@@ -90,14 +90,16 @@ config as hl runs it: its own files plus hl's override.`,
 func table() *tabwriter.Writer { return tabwriter.NewWriter(stdout, 0, 0, 2, ' ', 0) }
 
 func printStatus(ctx context.Context, cfg *config.Config) error {
-	inv, err := containers(ctx)
-	if err != nil {
-		// Still show what hl.yml says; the states are unknown.
-		warn("can't ask Docker for the apps' state: %v", err)
-		if h := hintFor(err); h != "" {
-			fmt.Fprintf(stderr, "%shint:%s %s\n", yellow, reset, h)
-		}
+	inv, dockerErr := containers(ctx)
+	// Without Docker, still show what hl.yml says (states unknown), then fail.
+	err := printTable(ctx, cfg, inv)
+	if dockerErr != nil {
+		return fmt.Errorf("can't ask Docker for the apps' state: %w", dockerErr)
 	}
+	return err
+}
+
+func printTable(ctx context.Context, cfg *config.Config, inv *inventory) error {
 	proxyState, note := red+"stopped"+reset, ""
 	switch {
 	case inv == nil:
