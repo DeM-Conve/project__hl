@@ -212,6 +212,8 @@ warns. Kept apps are never re-mapped.
   exists, belongs to the proxy project; otherwise it stops with the fix (`hl set name=<name>`, which
   gives this homelab its own project and network, and `hl set proxy port=`), so a second homelab never stops or reconfigures the first one's
   proxy. Without Docker the check is skipped.
+- Before compose replaces a running proxy, `upProxy` checks a new address (`checkPort`) and the
+  subnet (`checkNetwork`): compose would remove the proxy and then fail to apply the change.
 - **The proxy as a pseudo-app**: `proxy` is the reserved app name, so `up`, `down`, `logs` and
   `status` take it among their arguments (`splitProxy`); the proxy runs first,
   then any apps named with it. `up proxy` (`upProxy`) starts it, or runs `up --detach` on a running

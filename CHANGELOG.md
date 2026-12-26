@@ -302,6 +302,9 @@ release differs from earlier builds of `main`.
 
 ### Fixed
 
+- `hl up` (or `hl up proxy`) after `hl set proxy subnet=` while the proxy runs refuses with the
+  fix and leaves the running proxy up. Compose used to remove the proxy, then fail to change the
+  network, so every app lost its route.
 - `hl up` no longer fails with "proxy.subnet ... overlaps this machine's network" once the proxy
   network exists: the host-side bridge of a Docker network (the proxy's own included) is not
   counted as a clash.
