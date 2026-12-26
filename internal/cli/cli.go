@@ -53,6 +53,7 @@ func Main(args []string) int {
 
 func runCLI(ctx context.Context, args []string) int {
 	homeFlag = ""
+	config.LockContext = ctx
 	setColors(stdout)
 	c := root()
 	c.SetArgs(args)

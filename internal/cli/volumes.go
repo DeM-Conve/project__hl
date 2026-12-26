@@ -46,7 +46,7 @@ func staleVolumes(ctx context.Context, cfg *config.Config, inv *inventory, name 
 	for _, l := range strings.Split(strings.TrimSpace(out), "\n") {
 		n, device, _ := strings.Cut(l, "\t")
 		want := filepath.Join(cfg.DataDir(name), keys[n])
-		if keys[n] != "" && device != "" && filepath.Clean(device) != want {
+		if keys[n] != "" && device != "" && !sameFolder(device, want) {
 			stale = append(stale, move{n, device, want})
 		}
 	}
@@ -69,4 +69,20 @@ func staleVolumes(ctx context.Context, cfg *config.Config, inv *inventory, name 
 		say("%snote:%s %s: volume %s pointed to %s (the homelab moved?); it is re-created on %s", yellow, reset, name, mv.volume, mv.from, mv.to)
 	}
 	return nil
+}
+
+// sameFolder reports whether two paths lead to one folder, through any symlinks. The end of a
+// path need not exist: what does exist above it is resolved.
+func sameFolder(a, b string) bool { return resolved(a) == resolved(b) }
+
+func resolved(path string) string {
+	path = filepath.Clean(path)
+	if real, err := filepath.EvalSymlinks(path); err == nil {
+		return real
+	}
+	parent := filepath.Dir(path)
+	if parent == path {
+		return path
+	}
+	return filepath.Join(resolved(parent), filepath.Base(path))
 }

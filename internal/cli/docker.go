@@ -5,7 +5,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"net"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
@@ -147,16 +149,19 @@ func (inv *inventory) owner(cfg *config.Config, project string) string {
 		if c.configFiles == "" {
 			continue
 		}
+		// The label joins the files with commas, which a path may contain too: look for a file
+		// that starts with our folder rather than splitting.
 		ours := false
-		for _, f := range strings.Split(c.configFiles, ",") {
-			for _, m := range mine {
-				if strings.HasPrefix(f, m) {
-					ours = true
-				}
+		for _, m := range mine {
+			if strings.HasPrefix(c.configFiles, m) || strings.Contains(c.configFiles, ","+m) {
+				ours = true
 			}
 		}
 		if !ours {
-			return homelabOf(c.configFiles)
+			// Started through a symlink to this folder: still this homelab.
+			if other := homelabOf(c.configFiles); !sameFolder(other, cfg.Dir) {
+				return other
+			}
 		}
 	}
 	return ""
@@ -165,24 +170,39 @@ func (inv *inventory) owner(cfg *config.Config, project string) string {
 // homelabOf finds the homelab folder in a config_files label.
 func homelabOf(configFiles string) string {
 	marker := string(filepath.Separator) + defaults.StateDir + string(filepath.Separator)
-	for _, f := range strings.Split(configFiles, ",") {
-		if i := strings.LastIndex(f, marker); i >= 0 {
-			return f[:i]
-		}
+	i := strings.LastIndex(configFiles, marker)
+	if i < 0 {
+		return configFiles
 	}
-	return configFiles
+	// The file starts after the last comma that an absolute path follows.
+	start := strings.LastIndex(configFiles[:i], ","+string(filepath.Separator)) + 1
+	return configFiles[start:i]
 }
 
 // mine fails when another homelab runs the same compose project, so hl never
 // stops or replaces it.
 func (inv *inventory) mine(cfg *config.Config, project, what string) error {
 	other := inv.owner(cfg, project)
-	if other == "" {
+	if other == "" || inv.movedFrom(project, other) {
 		return nil
 	}
 	return withHint(fmt.Errorf("%s: Docker project %s belongs to another homelab (%s)", what, project, other),
 		"two homelabs on one Docker need different names: give this one a name (%s), "+
 			"or stop the other one (`hl --home %q down`)", nameHowTo, other)
+}
+
+// movedFrom reports whether the project's containers are leftovers of a homelab that is no
+// longer in other (it was moved): no hl.yml there, and none of them runs.
+func (inv *inventory) movedFrom(project, other string) bool {
+	if _, err := os.Stat(filepath.Join(other, config.FileName)); !errors.Is(err, fs.ErrNotExist) {
+		return false
+	}
+	for _, c := range inv.of(project) {
+		if c.state != "exited" && c.state != "created" && c.state != "dead" {
+			return false
+		}
+	}
+	return true
 }
 
 // checkPort fails when something else listens on the proxy's address.

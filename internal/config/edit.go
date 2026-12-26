@@ -143,7 +143,10 @@ func Locked(ctx context.Context, dir string, fn func() error) error {
 }
 
 // locked is Locked for an edit of hl.yml, which is over in a moment.
-func locked(dir string, fn func() error) error { return Locked(context.Background(), dir, fn) }
+func locked(dir string, fn func() error) error { return Locked(LockContext, dir, fn) }
+
+// LockContext ends an edit's wait for the lock; the command line sets it so Ctrl-C does.
+var LockContext = context.Background()
 
 // editFile applies edit to <dir>/hl.yml and writes it back.
 func editFile(dir string, edit func(root *yaml.Node) error) error {
