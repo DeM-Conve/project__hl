@@ -302,6 +302,8 @@ release differs from earlier builds of `main`.
 
 ### Fixed
 
+- With `proxy.bind` set to one address that `localhost` doesn't reach (`127.0.0.2`, a LAN IP) and
+  the default domain, path URLs (`hl status`, `HL_URL`, `HL_HOST`, `--wait`) name that address.
 - Docker 29's daemon-down message gets the "start Docker" hint. `hl status` exits 1 (after its
   table) when Docker can't be asked, and `hl up` stops at that error instead of also printing a
   table of question marks.

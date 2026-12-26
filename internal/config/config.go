@@ -265,7 +265,19 @@ func (c *Config) Host(name string, a *App) string {
 		}
 		return name + "." + c.Proxy.Domain
 	}
-	return c.Proxy.Domain
+	return c.pathHost()
+}
+
+// pathHost is the host in path-routed URLs: proxy.domain, except that the default domain
+// (localhost) can't reach a proxy bound to one other address (127.0.0.2, a LAN IP), so the
+// URL names that address instead. Path routes match any host, so it works as it is.
+func (c *Config) pathHost() string {
+	ip := net.ParseIP(c.Proxy.Bind)
+	if c.Proxy.Domain != defaults.Domain || ip == nil || ip.IsUnspecified() ||
+		ip.Equal(net.IPv4(127, 0, 0, 1)) || ip.Equal(net.IPv6loopback) {
+		return c.Proxy.Domain
+	}
+	return ip.String()
 }
 
 // URL is where the app is opened in a browser, without a trailing slash;
@@ -279,7 +291,10 @@ func (c *Config) URL(name string, a *App) string {
 
 func (c *Config) hostPort(host string) string {
 	if c.Proxy.Port != 80 {
-		host += ":" + strconv.Itoa(c.Proxy.Port)
+		return net.JoinHostPort(host, strconv.Itoa(c.Proxy.Port))
+	}
+	if strings.Contains(host, ":") {
+		return "[" + host + "]"
 	}
 	return host
 }

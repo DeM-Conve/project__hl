@@ -67,7 +67,8 @@ hl set env.TZ=
 Set it per app (`hl set my-app routing=host`) or for every app (`hl set proxy routing=host`). A
 proxy port other than 80 is added to the URLs (`http://localhost:8080/<app>/`). Path routing on
 plain `localhost` matters for OAuth: Google sign-in, for example, accepts plain-`http` redirect
-URIs only on exactly `localhost`.
+URIs only on exactly `localhost`. With the default `domain` and `proxy.bind` set to one address
+that `localhost` doesn't reach (not `127.0.0.1`, `::1` or a wildcard), path URLs name that address.
 
 **Path routing** sends `/<app>/...` to the app with the prefix stripped (and as
 `X-Forwarded-Prefix`); `/<app>` redirects to `/<app>/`. The app serves from `/`, but the links it
@@ -216,7 +217,7 @@ An app's `env` values (and its compose file, through them) can use these:
 | `HL_APP` | the app's name |
 | `HL_URL` | the app's URL without a trailing slash, e.g. `http://localhost/my-app` (empty for `routing: none`) |
 | `HL_PREFIX` | the path prefix, e.g. `/my-app`; empty unless routing is `path` |
-| `HL_HOST` | the host name: `<app>.<domain>` for host routing, else `domain` |
+| `HL_HOST` | the host name: `<app>.<domain>` for host routing, else `domain` (or `proxy.bind`, as below) |
 | `HL_DATA` | the app's data folder, `<homelab>/data/<app>` |
 | `TZ` | this machine's time zone (from `$TZ`, else what `/etc/localtime` points to, else `/etc/timezone`), so apps log in your local time - only when neither the shared env, the app's env nor the app's `.env` set `TZ`, and only when hl can tell the zone. `hl status --settings` shows it and where it came from; `hl set env.TZ=UTC` picks another for every app. |
 | `BACKUP_LOCATION` | `${HL_DATA}/backups`: the folder an app that follows the [backup contract](backup-contract.md) writes its archives to - only when neither the shared env, the app's env nor the app's `.env` set it. Nothing is written to `hl.yml`; `hl status <app>` shows it as `hl default`. Point every app off this machine with `hl set 'env.BACKUP_LOCATION=<folder>/${HL_APP}'` (single quotes; a shared value must contain `${HL_APP}`, or every app would share one folder). hl creates the folder as you: under `data/` the whole path, elsewhere only the last folder, inside one that exists (an unmounted drive gets a warning instead). |
