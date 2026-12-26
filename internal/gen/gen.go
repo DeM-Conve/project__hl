@@ -111,6 +111,16 @@ func labels(id string, a App) [][2]string {
 	return l
 }
 
+// Routable is nil when the service can be put behind the proxy. One with a
+// network_mode (host, service:..., container:..., none) can't join the
+// proxy's network: compose refuses network_mode together with networks.
+func Routable(m *compose.Model, service string) error {
+	if mode := m.Services[service].NetworkMode; mode != "" {
+		return fmt.Errorf("service %s uses network_mode: %s, so it can't join the proxy's network", service, mode)
+	}
+	return nil
+}
+
 // Proxy is the compose file for the Traefik container all apps sit behind.
 // Traefik's settings are in the static config file it mounts (see Traefik);
 // this file only runs the container.

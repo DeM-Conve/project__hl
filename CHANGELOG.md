@@ -302,6 +302,8 @@ release differs from earlier builds of `main`.
 
 ### Fixed
 
+- A service with `network_mode` can't join the proxy's network: `hl add` and `hl up` say so and
+  point at `routing=none`, instead of passing on compose's error.
 - A homelab in a folder with `$` in its path (`lab$USER`) mounts its own data folders and proxy
   config; compose used to read the `$` as a variable and mount another path.
 - With `proxy.bind` set to one address that `localhost` doesn't reach (`127.0.0.2`, a LAN IP) and

@@ -247,7 +247,7 @@ func PlanAdds(cfg *config.Config, d *Diff, model ModelFunc, vars VarsFunc) []Act
 			case svc != "" && !LooksWeb(svc, port):
 				act.Kind = Skip
 				act.Reason = fmt.Sprintf("not a web app? (service %s, port %d) - run it without the proxy: hl add %s routing=none, "+
-					"or skip it for good: hl set ignore+=%s", svc, port, dir, quote(filepath.Base(f.Dir)))
+					"or skip it for good: hl set ignore+=%s", svc, port, dir, ShellQuote(filepath.Base(f.Dir)))
 			}
 			act.Service, act.Port = svc, port
 			if act.Kind == Add && vars != nil {
@@ -341,13 +341,13 @@ func planUpdate(cfg *config.Config, name string, model ModelFunc) *Action {
 // short (~/code/blog), else the full path; quoted for a shell, leaving a leading ~/ to expand.
 func shellPath(f Folder) string {
 	if rest, ok := strings.CutPrefix(f.Path, "~/"); ok {
-		return "~/" + quote(rest)
+		return "~/" + ShellQuote(rest)
 	}
-	return quote(f.Dir)
+	return ShellQuote(f.Dir)
 }
 
-// quote makes a folder safe to paste into a shell.
-func quote(s string) string {
+// ShellQuote makes a folder safe to paste into a shell.
+func ShellQuote(s string) string {
 	if strings.ContainsAny(s, " \t'\"$\\`!*?[](){};&|<>#~") {
 		return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 	}

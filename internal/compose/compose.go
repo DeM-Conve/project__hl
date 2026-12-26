@@ -191,6 +191,8 @@ type Model struct {
 type Service struct {
 	Ports    []Port                     `json:"ports"`
 	Networks map[string]json.RawMessage `json:"networks"`
+	// NetworkMode: host, none, service:<name>, container:<name>, ...
+	NetworkMode string `json:"network_mode"`
 	// DependsOn: compose's resolved model always has the long (map) form.
 	DependsOn map[string]json.RawMessage `json:"depends_on"`
 	// Build is the resolved build section (context, dockerfile, args, ...), empty without one.

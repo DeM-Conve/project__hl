@@ -119,6 +119,12 @@ func prepare(ctx context.Context, cfg *config.Config, name string) (*preparedApp
 			}
 		}
 	}
+	if g.Routing != config.RoutingNone {
+		if err := gen.Routable(m, g.Service); err != nil {
+			return nil, withHint(fmt.Errorf("%s: %w", name, err),
+				"run it without the proxy, on its own ports: hl set %s routing=none", name)
+		}
+	}
 	override, dirs, err := gen.Override(g, m)
 	if err != nil {
 		return nil, withHint(err, "pick one of the app's services: `hl set %s service=<service>` (`hl status %s --compose` lists them)", name, name)

@@ -11,6 +11,7 @@ import (
 
 	"github.com/DeM-Conve/project__hl/internal/compose"
 	"github.com/DeM-Conve/project__hl/internal/config"
+	"github.com/DeM-Conve/project__hl/internal/gen"
 	"github.com/DeM-Conve/project__hl/internal/scan"
 )
 
@@ -115,6 +116,10 @@ the mapped ones; env.NAME= with no value leaves that variable out.`,
 				}
 				if err := pickServicePort(m, &a, stdin); err != nil {
 					return fmt.Errorf("%s: %w", name, err)
+				}
+				if err := gen.Routable(m, a.Service); err != nil {
+					return withHint(fmt.Errorf("%s: %w", name, err),
+						"add it without the proxy (it keeps its own ports): hl add %s routing=none", scan.ShellQuote(dir))
 				}
 			}
 			if vars, err := p.Variables(cmd.Context()); err != nil {
