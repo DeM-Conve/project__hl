@@ -121,6 +121,11 @@ func runApp(ctx context.Context, cfg *config.Config, inv *inventory, name string
 		step(name)
 	}
 	up := len(args) > 0 && args[0] == "up"
+	if up {
+		if err := staleVolumes(ctx, cfg, inv, name, p, pa.Model); err != nil {
+			return err
+		}
+	}
 	if up && !slices.Contains(args, "--build") {
 		// An image keeps the build args it was built with; rebuild the ones whose changed.
 		if stale := staleBuilds(cfg, name, pa.Model); len(stale) > 0 {
@@ -891,6 +896,7 @@ func shellCmd() *cobra.Command {
 			if inv, err := containers(ctx); err == nil && !serviceRunning(inv.of(p.Name), svc) {
 				return stopped
 			}
+			p.Stdin = stdin // the one interactive compose command
 			err = p.Run(ctx, "exec", svc, "sh", "-c", defaults.Shell)
 			var ce *compose.Error
 			if errors.As(err, &ce) && ce.Code > 0 {

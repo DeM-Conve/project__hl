@@ -302,6 +302,8 @@ release differs from earlier builds of `main`.
 
 ### Fixed
 
+- A moved homelab folder starts again: `hl up` re-creates the Docker volumes that still point at
+  the old path (data is untouched). Compose no longer waits for an answer on hl's terminal.
 - Running several hl commands at once on one homelab no longer loses `hl.yml` changes or starts
   the proxy twice.
 - Each homelab's proxy routes only its own apps. Two homelabs on one Docker used to route each

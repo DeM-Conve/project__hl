@@ -39,6 +39,7 @@ const (
 	// Labels docker compose sets on every container; hl reads them to find
 	// its projects and which homelab owns them.
 	ComposeProjectLabel     = "com.docker.compose.project"
+	ComposeVolumeLabel      = "com.docker.compose.volume"
 	ComposeConfigFilesLabel = "com.docker.compose.project.config_files"
 	ComposeServiceLabel     = "com.docker.compose.service"
 	ComposeWorkingDirLabel  = "com.docker.compose.project.working_dir"

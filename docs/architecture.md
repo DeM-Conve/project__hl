@@ -207,6 +207,10 @@ warns. Kept apps are never re-mapped.
 
 ## Command notes
 
+- Docker keeps the folder a bind volume was created with, so before an app's `up`, `staleVolumes`
+  removes the app's containers and any volume hl manages whose device isn't `data/<app>/<volume>`
+  (a moved homelab); `up` creates it again. Data is untouched. Compose gets no stdin (except
+  `hl shell`), so it can't wait on a question.
 - Every read-modify-write of `hl.yml` and starting or replacing the proxy hold an exclusive lock
   on `<homelab>/.hl/.lock` (`config.Locked`), so two hl processes don't lose each other's change
   or start the proxy twice. Reading takes no lock.

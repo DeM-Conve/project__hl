@@ -70,7 +70,7 @@ func Override(a App, m *compose.Model) (string, []string, error) {
 	var vols strings.Builder
 	for _, name := range sortedKeys(m.Volumes) {
 		v := m.Volumes[name]
-		if v.External || (v.Driver != "" && v.Driver != "local") || len(v.DriverOpts) > 0 {
+		if !Managed(v) {
 			continue // managed elsewhere: leave it as the app defines it
 		}
 		dir := filepath.Join(a.DataDir, name)
@@ -109,6 +109,12 @@ func labels(id string, a App) [][2]string {
 		)
 	}
 	return l
+}
+
+// Managed reports whether hl binds a named volume of the app to data/<app>/<volume>: not
+// an external one, nor one with another driver or driver_opts of its own.
+func Managed(v compose.Volume) bool {
+	return !v.External && (v.Driver == "" || v.Driver == "local") && len(v.DriverOpts) == 0
 }
 
 // Routable is nil when the service can be put behind the proxy. One with a

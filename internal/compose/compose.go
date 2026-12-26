@@ -43,7 +43,9 @@ type Project struct {
 	EnvFiles []string // read for interpolation, later ones win; the shell env wins over all
 	Env      []string // KEY=VALUE added to the environment
 
-	// Where Run attaches the command; nil means the process's own.
+	// Where Run attaches the command. A nil Stdin is the null device, so compose can never
+	// stop at a question (only `hl shell` gives it input); nil Stdout/Stderr are the
+	// process's own.
 	Stdin          io.Reader
 	Stdout, Stderr io.Writer
 }
@@ -69,11 +71,12 @@ func (p *Project) Command(args ...string) *exec.Cmd {
 	return cmd
 }
 
-// Run runs `docker compose <args>` attached to the terminal (or the
-// project's Stdin/Stdout/Stderr). Ctrl-C is handled as package interrupt describes.
+// Run runs `docker compose <args>` with its output on the terminal (or the project's
+// Stdout/Stderr) and input from p.Stdin, the null device when nil. Ctrl-C is handled as
+// package interrupt describes.
 func (p *Project) Run(ctx context.Context, args ...string) error {
 	cmd := p.Command(args...)
-	cmd.Stdin, cmd.Stdout, cmd.Stderr = or[io.Reader](p.Stdin, os.Stdin), or[io.Writer](p.Stdout, os.Stdout), or[io.Writer](p.Stderr, os.Stderr)
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = p.Stdin, or[io.Writer](p.Stdout, os.Stdout), or[io.Writer](p.Stderr, os.Stderr)
 	return Exec(ctx, cmd)
 }
 
