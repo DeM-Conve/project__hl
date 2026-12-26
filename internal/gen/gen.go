@@ -75,7 +75,8 @@ func Override(a App, m *compose.Model) (string, []string, error) {
 		}
 		dir := filepath.Join(a.DataDir, name)
 		dirs = append(dirs, dir)
-		fmt.Fprintf(&vols, "  %s:\n    driver: local\n    driver_opts:\n      type: none\n      o: bind\n      device: %s\n", name, quote(dir))
+		// Likewise here.
+		fmt.Fprintf(&vols, "  %s:\n    driver: local\n    driver_opts:\n      type: none\n      o: bind\n      device: %s\n", name, quote(dollar(dir)))
 	}
 	if vols.Len() > 0 {
 		b.WriteString("volumes:\n")
@@ -122,7 +123,8 @@ func Proxy(p config.Proxy, f ProxyFiles) string {
 	fmt.Fprintf(&b, "    ports:\n      - %s\n", quote(fmt.Sprintf("%s:%d", net.JoinHostPort(p.Bind, fmt.Sprint(p.Port)), defaults.ProxyContainerPort)))
 	b.WriteString("    volumes:\n")
 	fmt.Fprintf(&b, "      - %s:%s:ro\n", defaults.DockerSocket, defaults.DockerSocket)
-	fmt.Fprintf(&b, "      - %s\n", quote(f.Static+":"+defaults.TraefikStaticPath+":ro"))
+	// A $ in the homelab's path is a $, not a variable.
+	fmt.Fprintf(&b, "      - %s\n", quote(dollar(f.Static)+":"+defaults.TraefikStaticPath+":ro"))
 	b.WriteString("    healthcheck:\n      test: ['CMD', 'traefik', 'healthcheck', '--ping']\n")
 	fmt.Fprintf(&b, "      interval: %s\n      timeout: %s\n      retries: %d\n      start_period: %s\n",
 		defaults.ProxyHealthInterval, defaults.ProxyHealthTimeout, defaults.ProxyHealthRetries, defaults.ProxyHealthStartPeriod)

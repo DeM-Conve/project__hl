@@ -302,6 +302,8 @@ release differs from earlier builds of `main`.
 
 ### Fixed
 
+- A homelab in a folder with `$` in its path (`lab$USER`) mounts its own data folders and proxy
+  config; compose used to read the `$` as a variable and mount another path.
 - With `proxy.bind` set to one address that `localhost` doesn't reach (`127.0.0.2`, a LAN IP) and
   the default domain, path URLs (`hl status`, `HL_URL`, `HL_HOST`, `--wait`) name that address.
 - Docker 29's daemon-down message gets the "start Docker" hint. `hl status` exits 1 (after its

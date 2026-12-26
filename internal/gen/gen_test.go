@@ -85,3 +85,20 @@ func TestProxy(t *testing.T) {
 		t.Errorf("IPv6 bind needs brackets:\n%s", out)
 	}
 }
+
+// A homelab path with `$` (lab$USER) is mounted as it is, not interpolated by compose.
+func TestEscapesDollarInHomelabPaths(t *testing.T) {
+	out := Proxy(config.Proxy{Bind: "127.0.0.1", Port: 80, Network: "hl-proxy", Image: "traefik:v3.6", Project: "hl-proxy"},
+		ProxyFiles{Static: "/home/u/lab$USER/.hl/proxy/traefik.yml"})
+	if want := "'/home/u/lab$$USER/.hl/proxy/traefik.yml:/etc/traefik/traefik.yml:ro'"; !strings.Contains(out, want) {
+		t.Errorf("missing %q:\n%s", want, out)
+	}
+	m := &compose.Model{Volumes: map[string]compose.Volume{"db": {}}}
+	out, dirs, err := Override(App{Name: "a", Routing: config.RoutingNone, DataDir: "/home/u/lab$USER/data/a"}, m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "device: '/home/u/lab$$USER/data/a/db'"; !strings.Contains(out, want) || dirs[0] != "/home/u/lab$USER/data/a/db" {
+		t.Errorf("missing %q (dirs %v):\n%s", want, dirs, out)
+	}
+}
