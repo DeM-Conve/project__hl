@@ -570,7 +570,8 @@ func downProxy(ctx context.Context, cfg *config.Config, inv *inventory) error {
 		return nil
 	}
 	if len(inv.of(cfg.ProxyProject())) == 0 {
-		return nil
+		// Its network can outlive its containers.
+		return removeUnusedNetwork(ctx, cfg)
 	}
 	p, err := proxy(cfg)
 	if err != nil {

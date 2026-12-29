@@ -366,7 +366,7 @@ func checkNetwork(ctx context.Context, cfg *config.Config) error {
 		if n.name == cfg.Proxy.Network {
 			if len(n.subnets) > 0 && n.subnets[0].String() != want.String() {
 				return withHint(fmt.Errorf("network %s exists with subnet %s, but proxy.subnet is %s", n.name, n.subnets[0], want),
-					"stop everything with `hl down` (that removes the network), then `hl up`; or keep the network's: `hl set proxy subnet=%s`", n.subnets[0])
+					"%s", staleNetworkFix(ctx, cfg))
 			}
 			continue
 		}
@@ -396,6 +396,94 @@ func checkNetwork(ctx context.Context, cfg *config.Config) error {
 		}
 	}
 	return nil
+}
+
+// networkUsers are the containers on the proxy network, stopped ones too (`network
+// inspect` lists only running ones), and those of them this homelab doesn't run.
+func networkUsers(ctx context.Context, cfg *config.Config) (names, foreign []string, err error) {
+	out, err := docker(ctx, "ps", "--all", "--filter", "network="+cfg.Proxy.Network,
+		"--format", "{{.Names}}\t{{.Label \""+defaults.ComposeProjectLabel+"\"}}")
+	if err != nil {
+		return nil, nil, err
+	}
+	mine := map[string]bool{cfg.ProxyProject(): true}
+	for n := range cfg.Apps {
+		mine[cfg.ProjectName(n)] = true
+	}
+	for _, l := range strings.Split(strings.TrimSpace(out), "\n") {
+		name, project, _ := strings.Cut(l, "\t")
+		if name == "" {
+			continue
+		}
+		names = append(names, name)
+		if !mine[project] {
+			foreign = append(foreign, name)
+		}
+	}
+	return names, foreign, nil
+}
+
+// ownNetwork reports whether compose made the proxy network for this proxy project.
+func ownNetwork(ctx context.Context, cfg *config.Config) bool {
+	out, err := docker(ctx, "network", "inspect", "--format",
+		"{{index .Labels \""+defaults.ComposeProjectLabel+"\"}}", cfg.Proxy.Network)
+	return err == nil && strings.TrimSpace(out) == cfg.ProxyProject()
+}
+
+// removeUnusedNetwork removes the proxy network when hl's proxy made it and no
+// container uses it. Compose leaves such a network behind, and keeps its old subnet.
+func removeUnusedNetwork(ctx context.Context, cfg *config.Config) error {
+	if !ownNetwork(ctx, cfg) {
+		return nil
+	}
+	users, _, err := networkUsers(ctx, cfg)
+	if err != nil || len(users) > 0 {
+		return err
+	}
+	if _, err := docker(ctx, "network", "rm", cfg.Proxy.Network); err != nil {
+		return fmt.Errorf("removing the unused network %s: %w", cfg.Proxy.Network, err)
+	}
+	return nil
+}
+
+// replaceStaleNetwork removes an unused proxy network whose subnet isn't
+// proxy.subnet any more, so that compose creates it again.
+func replaceStaleNetwork(ctx context.Context, cfg *config.Config) error {
+	_, want, err := net.ParseCIDR(cfg.Proxy.Subnet)
+	if err != nil {
+		return nil // no subnet set, or a bad one: checkNetwork says so
+	}
+	nets, err := networks(ctx)
+	if err != nil {
+		return err
+	}
+	for _, n := range nets {
+		if n.name == cfg.Proxy.Network && len(n.subnets) > 0 && n.subnets[0].String() != want.String() {
+			return removeUnusedNetwork(ctx, cfg)
+		}
+	}
+	return nil
+}
+
+// staleNetworkFix is the one step that gets rid of a proxy network with the wrong subnet.
+func staleNetworkFix(ctx context.Context, cfg *config.Config) string {
+	rm := "`docker network rm " + cfg.Proxy.Network + "`, then `hl up`"
+	users, foreign, err := networkUsers(ctx, cfg)
+	switch {
+	case err != nil:
+		return "stop everything with `hl down`, then `hl up`"
+	case len(users) == 0 && ownNetwork(ctx, cfg):
+		return "nothing uses it: `hl up` replaces it"
+	case len(users) == 0:
+		return "hl didn't create it and nothing uses it: " + rm
+	case len(foreign) == 0:
+		return "stop everything with `hl down`, then `hl up`"
+	}
+	cmds := make([]string, len(foreign))
+	for i, c := range foreign {
+		cmds[i] = "docker network disconnect -f " + cfg.Proxy.Network + " " + c
+	}
+	return "containers hl doesn't run are on it; disconnect them: `" + strings.Join(cmds, " && ") + "`, then `hl down && hl up`"
 }
 
 func subnetFix(cfg *config.Config, used []*net.IPNet, nets []dockerNetwork) string {

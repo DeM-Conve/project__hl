@@ -1423,6 +1423,7 @@ func TestUpRefusesNewSubnetOfRunningProxy(t *testing.T) {
 	f.containers(ctr("hl-proxy", "traefik", "running", "Up", filepath.Join(lab, ".hl", "proxy", "compose.yml")))
 	f.on(rule{Match: []string{"network ls"}, Stdout: "n1\nn2\n"})
 	f.on(rule{Match: []string{"network inspect", "n1"}, Stdout: "bridge\t172.17.0.0/16 \nhl-proxy\t172.30.0.0/16 \n"})
+	f.on(rule{Match: []string{"ps --all", "network=hl-proxy"}, Stdout: "hl-proxy-traefik-1\thl-proxy\n"})
 	for _, args := range [][]string{{"up"}, {"up", "proxy"}} {
 		f.reset()
 		r := f.hl(args...)
@@ -1430,7 +1431,7 @@ func TestUpRefusesNewSubnetOfRunningProxy(t *testing.T) {
 			t.Fatalf("hl %v: want a refusal and no compose up: %s\n%v", args, r, f.calls())
 		}
 		contains(t, "new subnet", r.errOut, "network hl-proxy exists with subnet 172.30.0.0/16, but proxy.subnet is 10.200.0.0/16",
-			"the running proxy is left as it is", "`hl down`", "`hl set proxy subnet=172.30.0.0/16`")
+			"the running proxy is left as it is", "`hl down`")
 	}
 	// The network's own subnet: compose up runs.
 	f.lab("lab", "proxy: {subnet: 172.30.0.0/16}\napps:\n  a: {path: '"+a+"'}\n")
@@ -1438,6 +1439,17 @@ func TestUpRefusesNewSubnetOfRunningProxy(t *testing.T) {
 	f.must("up", "proxy")
 	if len(f.find("--project-name hl-proxy", "up --detach")) != 1 {
 		t.Errorf("same subnet: compose up expected: %v", f.calls())
+	}
+}
+
+// Compose can leave the proxy network behind with no container: down still removes it.
+func TestDownRemovesLeftoverProxyNetwork(t *testing.T) {
+	f := newFake(t)
+	f.lab("lab", "apps: {}\n")
+	f.on(rule{Match: []string{"network inspect", "Labels"}, Stdout: "hl-proxy\n"})
+	f.must("down")
+	if len(f.find("network rm hl-proxy")) != 1 {
+		t.Errorf("want the leftover network removed: %v", f.calls())
 	}
 }
 

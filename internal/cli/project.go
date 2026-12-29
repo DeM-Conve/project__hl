@@ -290,6 +290,9 @@ func startProxy(ctx context.Context, cfg *config.Config, p *compose.Project, arg
 	if err := checkPort(ctx, cfg); err != nil {
 		return err
 	}
+	if err := replaceStaleNetwork(ctx, cfg); err != nil {
+		return err
+	}
 	if err := checkNetwork(ctx, cfg); err != nil {
 		return err
 	}

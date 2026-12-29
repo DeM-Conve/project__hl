@@ -327,6 +327,9 @@ release differs from earlier builds of `main`.
 
 ### Fixed
 
+- After `proxy.subnet` changes, `hl up` replaces a proxy network that nothing uses, and `hl down`
+  removes one left behind with no containers. Before, both left it, and `hl up` kept failing. When
+  containers still use it, the error names the one step that frees it.
 - A moved homelab folder starts again: `hl up` re-creates the Docker volumes that still point at
   the old path (data is untouched). Compose no longer waits for an answer on hl's terminal.
 - Running several hl commands at once on one homelab no longer loses `hl.yml` changes or starts

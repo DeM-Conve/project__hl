@@ -82,9 +82,10 @@ func TestSubnets(t *testing.T) {
 	}
 
 	f := newFake(t)
-	cfg := &config.Config{Dir: f.home, Proxy: config.Proxy{Network: "hl-proxy", Subnet: "172.30.0.0/16"}}
+	cfg := &config.Config{Dir: f.home, Proxy: config.Proxy{Project: "hl-proxy", Network: "hl-proxy", Subnet: "172.30.0.0/16"}}
 	f.on(rule{Match: []string{"network ls"}, Stdout: "id1\n"})
 	f.on(rule{Match: []string{"network inspect", "id1"}, Stdout: "hl-proxy\t172.29.0.0/16 \n"})
+	f.on(rule{Match: []string{"ps --all", "network=hl-proxy"}, Stdout: "hl-proxy-traefik-1\thl-proxy\n"})
 	err := checkNetwork(context.Background(), cfg)
 	if err == nil || !strings.Contains(err.Error(), "exists with subnet 172.29.0.0/16") || !strings.Contains(hintFor(err), "hl down") {
 		t.Errorf("existing network with another subnet: %v / %s", err, hintFor(err))
@@ -114,6 +115,39 @@ func TestSubnets(t *testing.T) {
 	cfg.Proxy.Subnet = ""
 	if err := checkNetwork(context.Background(), cfg); err != nil {
 		t.Errorf("no subnet: %v", err)
+	}
+}
+
+// A proxy network left over with another subnet is replaced when nothing uses it, and
+// `down` removes it even with no proxy container left.
+func TestStaleProxyNetwork(t *testing.T) {
+	for _, tc := range []struct {
+		name, label, users, hint string
+		removed                  bool
+	}{
+		{"unused", "hl-proxy", "", "`hl up` replaces it", true},
+		{"not hl's", "", "", "`docker network rm hl-proxy`", false},
+		{"own containers", "hl-proxy", "hl-a-web-1\thl-a\n", "`hl down`", false},
+		{"foreign container", "hl-proxy", "other\t\n", "`docker network disconnect -f hl-proxy other`", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFake(t)
+			cfg := &config.Config{Dir: f.home, Apps: map[string]*config.App{"a": {}},
+				Proxy: config.Proxy{Project: "hl-proxy", Network: "hl-proxy", Subnet: "172.30.0.0/16"}}
+			f.on(rule{Match: []string{"network ls"}, Stdout: "id1\n"})
+			f.on(rule{Match: []string{"network inspect", "id1"}, Stdout: "hl-proxy\t172.31.0.0/16 \n"})
+			f.on(rule{Match: []string{"network inspect", "Labels"}, Stdout: tc.label + "\n"})
+			f.on(rule{Match: []string{"ps --all", "network=hl-proxy"}, Stdout: tc.users})
+			if h := staleNetworkFix(context.Background(), cfg); !strings.Contains(h, tc.hint) {
+				t.Errorf("hint = %q, want %q", h, tc.hint)
+			}
+			if err := replaceStaleNetwork(context.Background(), cfg); err != nil {
+				t.Fatal(err)
+			}
+			if got := len(f.find("network rm hl-proxy")) == 1; got != tc.removed {
+				t.Errorf("removed = %v, want %v", got, tc.removed)
+			}
+		})
 	}
 }
 
