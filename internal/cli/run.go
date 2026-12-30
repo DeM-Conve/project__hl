@@ -356,6 +356,11 @@ func upCmd() *cobra.Command {
 					}
 					return eachApp(ctx, cfg, names, !withProxy, &w, "up", "--detach")
 				})
+			if len(names) > 0 && !errors.Is(err, interrupt.ErrInterrupted) {
+				if rerr := syncRotation(ctx, cfg); rerr != nil {
+					return rerr
+				}
+			}
 			return statusAfter(ctx, cfg, err)
 		})
 	c.Long = `Start apps (all by default), the proxy first. With no app it also applies the
@@ -528,6 +533,18 @@ func downCmd() *cobra.Command {
 					}
 					f.add(n, err)
 				}
+			}
+			// The rotation container goes with the last app; after one app it drops that one's folder.
+			if len(args) == 0 {
+				err = downRotation(ctx, cfg, inv)
+			} else if len(names) > 0 && len(inv.of(cfg.RotationProject())) > 0 {
+				err = syncRotation(ctx, cfg)
+			}
+			if errors.Is(err, interrupt.ErrInterrupted) {
+				return err
+			}
+			if err != nil {
+				warn("%v", err)
 			}
 			if len(args) > 0 && !withProxy {
 				return f.err()

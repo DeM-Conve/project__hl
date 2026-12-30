@@ -41,6 +41,8 @@ type Config struct {
 	// Settings passed to every app (e.g. TZ); an app's own env wins.
 	Env  map[string]string `yaml:"env,omitempty"`
 	Apps map[string]*App   `yaml:"apps"`
+	// Backup archives hl keeps per app; an app's own value wins.
+	KeepBackups int `yaml:"keep_backups,omitempty"`
 
 	// --- projects folders for `hl init` (see projects.go) ---
 	// Folders whose subfolders with a compose file are apps.
@@ -87,6 +89,8 @@ type App struct {
 	Routing string `yaml:"routing,omitempty"`
 	// Host routing: the host name. Default: <app>.<domain>.
 	Host string `yaml:"host,omitempty"`
+	// Backup archives hl keeps of this app. Default: the homelab's keep_backups.
+	KeepBackups int `yaml:"keep_backups,omitempty"`
 	// Settings passed to the app's compose file. Values may use ${HL_URL},
 	// ${HL_PREFIX}, ${HL_HOST}, ${HL_DATA} and ${HL_APP}.
 	Env map[string]string `yaml:"env,omitempty"`
@@ -151,6 +155,12 @@ func (c *Config) ProjectName(app string) string { return c.projectPrefix() + ID(
 // ProxyProject is the proxy's compose project: hl-proxy, or hl-<name>-proxy in a named homelab.
 func (c *Config) ProxyProject() string { return c.Proxy.Project }
 
+// RotationProject is the backup rotation container's compose project: hl_backup-rotation, or
+// hl-<name>_backup-rotation in a named homelab.
+func (c *Config) RotationProject() string {
+	return strings.TrimSuffix(c.projectPrefix(), "-") + defaults.RotationSuffix
+}
+
 func (c *Config) projectPrefix() string {
 	if c.Name == "" {
 		return defaults.Prefix
@@ -201,6 +211,9 @@ func (c *Config) defaults() {
 	}
 	if p.Image == "" {
 		p.Image = defaults.DefaultProxyImage
+	}
+	if c.KeepBackups == 0 {
+		c.KeepBackups = defaults.KeepBackups
 	}
 	if c.Apps == nil {
 		c.Apps = map[string]*App{}
@@ -325,6 +338,17 @@ func (c *Config) ProxyDir() string { return filepath.Join(c.StateRoot(), default
 // ProxyFile is the proxy's generated compose file.
 func (c *Config) ProxyFile() string { return filepath.Join(c.ProxyDir(), defaults.ProxyComposeFile) }
 
+// RotationDir holds the backup rotation container's generated files.
+func (c *Config) RotationDir() string { return filepath.Join(c.StateRoot(), defaults.RotationStateDir) }
+
+// Keep is how many backup archives hl keeps of the app.
+func (c *Config) Keep(a *App) int {
+	if a.KeepBackups != 0 {
+		return a.KeepBackups
+	}
+	return c.KeepBackups
+}
+
 // hlVars are the values an app's settings can refer to, in a fixed order.
 var hlVars = []string{"HL_APP", "HL_URL", "HL_PREFIX", "HL_HOST", "HL_DATA"}
 
@@ -427,6 +451,7 @@ func (c *Config) EnvVars(name string, a *App) []EnvVar {
 			add(k, src.m[k], src.source)
 		}
 	}
+	add(defaults.AppKeepVar, "", SourceHL)
 	// The value in effect is the last one AppEnv gives (as for the process env).
 	for _, kv := range env {
 		k, v, _ := strings.Cut(kv, "=")
@@ -442,7 +467,8 @@ func (c *Config) EnvVars(name string, a *App) []EnvVar {
 
 // AppEnv is what the app's compose files can interpolate, as KEY=VALUE: the
 // HL_* values, the host's TZ and defaults.EnvDefaults when nothing else sets them
-// (hostTZ, envDefaults), then the shared env, then the app's own (later ones win).
+// (hostTZ, envDefaults), then the shared env, then the app's own (later ones win), and last
+// BACKUP_KEEP_LAST, which is always hl's (defaults.AppKeepVar).
 // Values may refer to HL_* and to the shell's environment as ${NAME}.
 func (c *Config) AppEnv(name string, a *App) []string {
 	hl := map[string]string{
@@ -480,7 +506,7 @@ func (c *Config) AppEnv(name string, a *App) []string {
 			env = append(env, k+"="+expand(m[k]))
 		}
 	}
-	return env
+	return append(env, defaults.AppKeepVar+"="+defaults.AppKeepValue)
 }
 
 // AddApp appends an app to <dir>/hl.yml, keeping the file's comments and order.

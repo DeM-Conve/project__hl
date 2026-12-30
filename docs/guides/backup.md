@@ -60,13 +60,28 @@ scheduled backups run either way).
 
 ## How many backups are kept
 
-An app that follows the contract keeps at most 3 archives by default, counting all of them:
-scheduled ones, `hl backup`, tagged ones and the safety backup a restore takes. They are the 2
-newest and the one with the most user data (the third newest when that one is already among the 2).
-Each new backup deletes the older ones; only the backup just made and the one being restored are
-never deleted. With hourly backups, the safety backup of a restore can be gone a few hours later:
-to undo a restore, do it soon, and copy a backup you want to keep for good out of the folder. The
-app's `BACKUP_KEEP_*` settings keep more ([backup contract](../backup-contract.md), §4).
+hl keeps 3 backups of each app that follows the contract, counting all of them: scheduled ones,
+`hl backup`, tagged ones and the safety backup a restore takes. They are the one with the most user
+data and the 2 newest others, so backups taken after a data loss never push the good one out.
+
+```sh
+hl set keep_backups=5            # every app
+hl set my-app keep_backups=10    # one app
+hl up                            # applies it to scheduled backups
+```
+
+The least is 2: the newest, and the one with the most user data. hl deletes the rest itself, right
+after `hl backup` and `hl restore`; for the backups apps make on their own schedule, `hl up` runs a
+small container (`hl_backup-rotation`) that looks at the backup folders every minute. It has no
+network and sees nothing but those folders. The first `hl up` builds it, which downloads the Go
+image once; if that fails, `hl up` warns, the apps run anyway, and old backups pile up until the
+next `hl backup` or `hl up`. What it deleted: `docker logs hl_backup-rotation-rotation-1`
+(`hl-<name>_backup-rotation-rotation-1` in a homelab with a `name`).
+
+hl deletes only files that are the app's own readable archives; anything else in the folder, and a
+damaged archive, stays. The app's `BACKUP_KEEP_*` settings no longer matter: hl tells the app to
+delete nothing. With hourly backups, the safety backup of a restore can be gone a few hours later:
+to undo a restore, do it soon, and copy a backup you want to keep for good out of the folder.
 
 ## Off-machine backups
 

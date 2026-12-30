@@ -216,6 +216,13 @@ func doctorBackups(c *checks, cfg *config.Config, inv *inventory, contracts map[
 			}
 		}
 	}
+	if len(rotatedFolders(cfg, inv)) > 0 {
+		if inv.running(cfg.RotationProject()) {
+			c.ok("backup rotation running")
+		} else {
+			c.warn("backup rotation isn't running: old scheduled backups pile up until the next hl backup", "start it: hl up")
+		}
+	}
 	if onlyLocal(bs) {
 		c.warn("backups are only on this disk ("+defaults.DataDir+"/<app>/backups): losing the machine loses them",
 			"keep them on a drive or a synced folder: "+localHint(cfg))

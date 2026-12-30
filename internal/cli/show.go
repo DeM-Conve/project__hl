@@ -92,6 +92,11 @@ func showApp(ctx context.Context, cfg *config.Config, name string, a *config.App
 			row("host", cfg.Host(name, a), setIn(a.Host != ""))
 		}
 	}
+	keepFrom := "default (keep_backups)"
+	if a.KeepBackups != 0 {
+		keepFrom = config.FileName
+	}
+	row("backups", fmt.Sprint(cfg.Keep(a), " kept"), keepFrom)
 	row("data", tilde(cfg.DataDir(name)), defaults.DataDir+"/<app>")
 	if p != nil && len(p.EnvFiles) > 0 {
 		row("env file", strings.Join(p.EnvFiles, ", "), "the app's own, read by compose")

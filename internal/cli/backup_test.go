@@ -34,14 +34,18 @@ func backupLab(t *testing.T, containers ...string) (f *fake, lab string) {
 	static := f.app("static", staticModel)
 	lab = f.lab("lab", "env: {BACKUP_LOCATION: '${HL_DATA}/backups'}\napps:\n  notes: {path: '"+notes+"'}\n  static: {path: '"+static+"'}\n")
 	if containers == nil {
-		override := filepath.Join(lab, "generated", "notes", "override.yml")
-		containers = []string{
-			ctr("hl-notes", "web", "running", "Up 1 minute (healthy)", override),
-			ctr("hl-notes", "db", "running", "Up 1 minute", override),
-		}
+		backupContainers(f, lab)
+	} else {
+		f.containers(containers...)
 	}
-	f.containers(containers...)
 	return f, lab
+}
+
+// backupContainers makes Docker list notes running and healthy.
+func backupContainers(f *fake, lab string) {
+	override := filepath.Join(lab, "generated", "notes", "override.yml")
+	f.containers(ctr("hl-notes", "web", "running", "Up 1 minute (healthy)", override),
+		ctr("hl-notes", "db", "running", "Up 1 minute", override))
 }
 
 // hlInput runs hl with in as its stdin, on a terminal.

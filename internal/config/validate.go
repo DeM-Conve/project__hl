@@ -235,6 +235,9 @@ var rules = map[string]rule{
 	},
 	"apps.*.routing": oneOf(RoutingPath, RoutingHost, RoutingNone),
 	"apps.*.port":    portRule,
+
+	"keep_backups":        keepRule,
+	"apps.*.keep_backups": keepRule,
 }
 
 // required are the keys a mapping at that path must have, with a hint for the value.
@@ -264,6 +267,13 @@ func orList(vals []string) string {
 		return vals[0]
 	}
 	return strings.Join(vals[:len(vals)-1], ", ") + " or " + vals[len(vals)-1]
+}
+
+func keepRule(v string) string {
+	if n, _ := strconv.Atoi(v); n < defaults.MinKeepBackups {
+		return fmt.Sprintf("%s is too few backups - use %d or more: the newest, and the one with the most user data", v, defaults.MinKeepBackups)
+	}
+	return ""
 }
 
 func portRule(v string) string {

@@ -189,7 +189,8 @@ when you're sure.
 you have said where backups go: until `BACKUP_LOCATION` is set in `hl.yml` or the app's `.env`
 they refuse, and `hl status` says `not configured`. To keep them in the data folder:
 `hl set 'env.BACKUP_LOCATION=${HL_DATA}/backups'` (the app's own schedule runs either way). hl
-reads the rest from the app's compose labels. To keep backups when the machine is lost, point
+reads the rest from the app's compose labels, and keeps 3 backups per app, the fullest one always
+among them (`hl set keep_backups=5`; [how](docs/guides/backup.md#how-many-backups-are-kept)). To keep backups when the machine is lost, point
 `BACKUP_LOCATION` at an external drive or a synced folder, once for every app:
 `hl set 'env.BACKUP_LOCATION=<folder>/${HL_APP}'` (single quotes; on a new machine the same
 line, `hl up`, then `hl restore <app> latest`). It names any app whose own

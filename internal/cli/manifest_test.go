@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/DeM-Conve/project__hl/internal/rotation"
 )
 
 // writeArchive writes a tar.gz with these files, in this order (name, content).
@@ -46,44 +48,44 @@ func manifest(rows string) string {
 	return m + "sha256.db.sql=00\n"
 }
 
-func TestArchiveRows(t *testing.T) {
+func TestReadManifest(t *testing.T) {
 	dir := t.TempDir()
 	for _, c := range []struct {
 		name    string
 		write   func(string)
-		want    rows
+		want    rotation.Manifest
 		wantOK  bool
 		hasData bool
 	}{
-		{"empty", func(f string) { writeArchive(t, f, "backup-info.txt", manifest("0"), "db.sql", "x") }, rows{0, true}, true, false},
-		{"rows", func(f string) { writeArchive(t, f, "backup-info.txt", manifest("42"), "db.sql", "x") }, rows{42, true}, true, true},
-		{"no key", func(f string) { writeArchive(t, f, "backup-info.txt", manifest(""), "db.sql", "x") }, rows{}, true, true},
-		{"not a count", func(f string) { writeArchive(t, f, "backup-info.txt", manifest("lots"), "db.sql", "x") }, rows{}, true, true},
-		{"manifest second, ./ prefix", func(f string) { writeArchive(t, f, "db.sql", "x", "./backup-info.txt", manifest("7")) }, rows{7, true}, true, true},
-		{"no manifest", func(f string) { writeArchive(t, f, "db.sql", "x") }, rows{}, false, true},
-		{"manifest in a folder", func(f string) { writeArchive(t, f, "x/backup-info.txt", manifest("0")) }, rows{}, false, true},
-		{"not gzip", func(f string) { _ = os.WriteFile(f, []byte("-- a plain SQL dump\n"), 0o600) }, rows{}, false, true},
+		{"empty", func(f string) { writeArchive(t, f, "backup-info.txt", manifest("0"), "db.sql", "x") }, rotation.Manifest{App: "notes", Rows: 0, RowsKnown: true}, true, false},
+		{"rows", func(f string) { writeArchive(t, f, "backup-info.txt", manifest("42"), "db.sql", "x") }, rotation.Manifest{App: "notes", Rows: 42, RowsKnown: true}, true, true},
+		{"no key", func(f string) { writeArchive(t, f, "backup-info.txt", manifest(""), "db.sql", "x") }, rotation.Manifest{App: "notes"}, true, true},
+		{"not a count", func(f string) { writeArchive(t, f, "backup-info.txt", manifest("lots"), "db.sql", "x") }, rotation.Manifest{App: "notes"}, true, true},
+		{"manifest second, ./ prefix", func(f string) { writeArchive(t, f, "db.sql", "x", "./backup-info.txt", manifest("7")) }, rotation.Manifest{App: "notes", Rows: 7, RowsKnown: true}, true, true},
+		{"no manifest", func(f string) { writeArchive(t, f, "db.sql", "x") }, rotation.Manifest{}, false, true},
+		{"manifest in a folder", func(f string) { writeArchive(t, f, "x/backup-info.txt", manifest("0")) }, rotation.Manifest{}, false, true},
+		{"not gzip", func(f string) { _ = os.WriteFile(f, []byte("-- a plain SQL dump\n"), 0o600) }, rotation.Manifest{}, false, true},
 		{"gzip, not tar", func(f string) {
 			var b bytes.Buffer
 			gz := gzip.NewWriter(&b)
 			_, _ = gz.Write([]byte(strings.Repeat("SELECT 1;\n", 100)))
 			_ = gz.Close()
 			_ = os.WriteFile(f, b.Bytes(), 0o600)
-		}, rows{}, false, true},
+		}, rotation.Manifest{}, false, true},
 		{"cut short", func(f string) {
 			writeArchive(t, f, "backup-info.txt", manifest("3"))
 			b, _ := os.ReadFile(f)
 			_ = os.WriteFile(f, b[:len(b)/3], 0o600)
-		}, rows{}, false, true},
+		}, rotation.Manifest{}, false, true},
 	} {
 		f := filepath.Join(dir, strings.ReplaceAll(c.name, " ", "_")+".tar.gz")
 		c.write(f)
-		got, ok := archiveRows(f)
-		if got != c.want || ok != c.wantOK || got.hasData() != c.hasData {
-			t.Errorf("%s: %+v %v (data %v), want %+v %v (data %v)", c.name, got, ok, got.hasData(), c.want, c.wantOK, c.hasData)
+		got, ok := rotation.ReadManifest(f)
+		if got != c.want || ok != c.wantOK || hasData(got) != c.hasData {
+			t.Errorf("%s: %+v %v (data %v), want %+v %v (data %v)", c.name, got, ok, hasData(got), c.want, c.wantOK, c.hasData)
 		}
 	}
-	if _, ok := archiveRows(filepath.Join(dir, "missing.tar.gz")); ok {
+	if _, ok := rotation.ReadManifest(filepath.Join(dir, "missing.tar.gz")); ok {
 		t.Errorf("a missing file has a manifest")
 	}
 }
@@ -134,7 +136,26 @@ func TestRestoreRefusesEmptyLatest(t *testing.T) {
 	}
 	contains(t, "restore", r.errOut, "hint: hl restore notes "+safety)
 
-	// Nothing older has data: latest restores, empty or not.
+	// So does one newer than latest: what restoring the empty archive earlier replaced.
+	const newer = "notes-pre-restore-20261204-040000.tar.gz"
+	f.rules = nil
+	backupContainers(f, lab)
+	f.on(rule{Match: []string{runBackupArgs + " list"}, Stdout: newer + "\t10\t2026-12-04T04:00:00+00:00\tpre-restore\n" +
+		empty + "\t10\t2026-12-04T03:00:00+00:00\t\n" + data + "\t10\t2026-12-02T03:00:00+00:00\t\n"})
+	writeArchive(t, filepath.Join(dir, newer), "backup-info.txt", manifest("9"))
+	r = f.hl("restore", "notes", "latest", "--yes")
+	if r.code != 2 {
+		t.Errorf("a newer safety backup has data: want exit 2: %s", r)
+	}
+	contains(t, "restore", r.errOut, "hint: hl restore notes "+newer)
+	f.rules = nil
+	backupContainers(f, lab)
+	f.on(rule{Match: []string{runBackupArgs + " list"}, Stdout: list})
+	if err := os.Remove(filepath.Join(dir, newer)); err != nil {
+		t.Fatal(err)
+	}
+
+	// No other has data: latest restores, empty or not.
 	writeArchive(t, filepath.Join(dir, safety), "backup-info.txt", manifest("0"))
 	f.must("restore", "notes", "latest", "--yes")
 	// latest has data.

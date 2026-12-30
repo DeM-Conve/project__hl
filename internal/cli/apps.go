@@ -3,6 +3,7 @@ package cli
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -281,6 +282,14 @@ func removeCmd() *cobra.Command {
 				return err
 			}
 			removeState(cfg, name)
+			if len(inv.of(cfg.RotationProject())) > 0 {
+				left := *cfg
+				left.Apps = maps.Clone(cfg.Apps)
+				delete(left.Apps, name)
+				if err := syncRotation(ctx, &left); err != nil {
+					return err
+				}
+			}
 			if exists(cfg.DataDir(name)) {
 				say("removed %s; its data is still in %s", name, cfg.DataDir(name))
 			} else {

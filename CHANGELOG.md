@@ -15,14 +15,16 @@ release differs from earlier builds of `main`.
 
 ### Changed
 
-- Backup contract (still version 1): an app keeps at most 3 archives by default, all counted
-  together (scheduled, manual, tagged and `pre-restore`): the 2 newest and the one with the most
-  user data, or the third newest when that one is among the 2. Tagged and `pre-restore` archives
-  are no longer kept forever: copy one out of the backup folder to keep it. Every new backup
-  deletes the older ones, never the one just made or the one being restored. The apps do this
-  themselves, so it applies once an app's `backup` image follows it.
+- hl deletes old backups itself, by one rule for every app: it keeps 3 archives (scheduled, manual,
+  tagged and `pre-restore` together), the one with the most user data and the 2 newest others.
+  Tagged and `pre-restore` archives are no longer kept forever: copy one out of the backup folder to
+  keep it. Set the number with `hl set keep_backups=5`, or `hl set <app> keep_backups=5`; an app's
+  own `BACKUP_KEEP_*` settings no longer matter, and `hl set env.BACKUP_KEEP_LAST=` is refused.
+  Run `hl up` once: it starts a small container (`hl_backup-rotation`) that does this for scheduled
+  backups; building it downloads the Go image once.
 - `hl restore <app> latest`, refusing an empty `latest`, now names a `pre-restore` safety backup
-  when that is the only older one with data, instead of restoring the empty one.
+  when that is the only one with data, also one newer than `latest`, instead of restoring the empty
+  one.
 - The homelab's `.gitignore` no longer ignores backup archives (`data/<app>/backups/*.tar.gz`),
   so they can be committed; live data, `pgdata-cold-*` copies and `generated/` stay ignored.
   **The archives hold account data unencrypted:** commit them only to a private repository.

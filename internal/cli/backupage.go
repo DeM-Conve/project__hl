@@ -13,10 +13,8 @@ import (
 
 	"github.com/DeM-Conve/project__hl/internal/config"
 	"github.com/DeM-Conve/project__hl/internal/defaults"
+	"github.com/DeM-Conve/project__hl/internal/rotation"
 )
-
-// archiveName matches a contract archive, <app>-[<tag>-]YYYYmmdd-HHMMSS.tar.gz (contract §3).
-var archiveName = regexp.MustCompile(`^.+-\d{8}-\d{6}\.tar\.gz$`)
 
 // backupDir is the host folder the app's archives go to: its BACKUP_LOCATION (hl.yml, hl's
 // default, or the app's own .env), a relative one resolved against the app's folder as compose
@@ -57,12 +55,6 @@ func archiveSlug(cfg *config.Config, name string, a *config.App, dir string) str
 	return name
 }
 
-// isArchive reports whether name is a contract archive of the app with this slug, any app's when
-// slug is "" (not a .partial one being written).
-func isArchive(name, slug string) bool {
-	return (slug == "" || strings.HasPrefix(name, slug+"-")) && archiveName.MatchString(name)
-}
-
 // newestBackup is the modification time of the newest archive (of slug app, see archiveSlug) in dir that isn't a pre-restore
 // safety backup, and whether there is one. The file's time, not the one in its name: that is the
 // app's TZ, which needn't be this machine's. Other files are ignored.
@@ -81,7 +73,7 @@ func newestArchive(dir, app string) (string, time.Time, bool) {
 	var newest time.Time
 	found := false
 	for _, e := range entries {
-		if e.IsDir() || !isArchive(e.Name(), app) || safetyName.MatchString(e.Name()) {
+		if e.IsDir() || !rotation.IsArchive(e.Name(), app) || safetyName.MatchString(e.Name()) {
 			continue
 		}
 		info, err := e.Info()

@@ -247,6 +247,9 @@ func nothingRuns(ctx context.Context, cfg *config.Config) error {
 	if len(inv.of(cfg.ProxyProject())) > 0 && inv.owner(cfg, cfg.ProxyProject()) == "" {
 		running = append(running, proxyArg)
 	}
+	if pn := cfg.RotationProject(); len(inv.of(pn)) > 0 && inv.owner(cfg, pn) == "" {
+		running = append(running, "the backup rotation")
+	}
 	for _, n := range cfg.Names() {
 		if pn := cfg.ProjectName(n); len(inv.of(pn)) > 0 && inv.owner(cfg, pn) == "" {
 			running = append(running, n)
@@ -520,11 +523,13 @@ func renameApp(ctx context.Context, home, old, new string) error {
 func applyCommand(scope string, changes []config.Change) string {
 	switch scope {
 	case config.HomelabScope:
-		scanned, env := false, false
+		scanned, env, keep := false, false, false
 		for _, c := range changes {
 			switch k, _, _ := strings.Cut(c.Key, "."); k {
 			case "name":
 				return "hl up (the apps and the proxy start under the new names)"
+			case "keep_backups":
+				keep = true
 			case "env":
 				env = true
 			default:
@@ -532,10 +537,12 @@ func applyCommand(scope string, changes []config.Change) string {
 			}
 		}
 		switch {
-		case scanned && env:
-			return "hl init for the projects settings, hl up for the env"
+		case scanned && (env || keep):
+			return "hl init for the projects settings, hl up for the others"
 		case scanned:
 			return "hl init (adds and removes apps to match)"
+		case keep && !env:
+			return "hl up"
 		}
 		return "hl up (compose recreates the apps whose settings changed)"
 	case config.ProxyScope:

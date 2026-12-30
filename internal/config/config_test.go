@@ -106,7 +106,7 @@ func TestBackupLocationPrecedence(t *testing.T) {
 	if v, src := get(); v != "/own" || src != SourceAppEnv {
 		t.Errorf("app env: %q from %q", v, src)
 	}
-	if env := strings.Join(c.AppEnv("a", c.Apps["a"]), "\n"); !strings.HasSuffix(env, "\nBACKUP_LOCATION=/own") {
+	if env := strings.Join(c.AppEnv("a", c.Apps["a"]), "\n"); strings.LastIndex(env, "\nBACKUP_LOCATION=") != strings.LastIndex(env, "\nBACKUP_LOCATION=/own\n") {
 		t.Errorf("AppEnv: the app's value isn't last:\n%s", env)
 	}
 	c.Env, c.Apps["a"].Env = nil, nil
@@ -369,6 +369,50 @@ func TestEnvValueText(t *testing.T) {
 	} {
 		if got := envValueText(in); got != want {
 			t.Errorf("envValueText(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+// keep_backups: hl's default, the homelab's number, the app's; and whatever they are, or an
+// app's own env says, the app is told to keep them all: only hl deletes.
+func TestKeepBackups(t *testing.T) {
+	app := t.TempDir()
+	if err := os.WriteFile(filepath.Join(app, ".env"), []byte("BACKUP_KEEP_LAST=1\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		yml  string
+		want int
+	}{
+		{"apps:\n  a: {path: '" + app + "'}\n", 3},
+		{"keep_backups: 5\napps:\n  a: {path: '" + app + "'}\n", 5},
+		{"keep_backups: 5\napps:\n  a: {path: '" + app + "', keep_backups: 2, env: {BACKUP_KEEP_LAST: '1'}}\n", 2},
+	} {
+		cfg, err := Load(write(t, c.yml))
+		if err != nil {
+			t.Fatal(err)
+		}
+		a := cfg.Apps["a"]
+		if got := cfg.Keep(a); got != c.want {
+			t.Errorf("%s: Keep = %d, want %d", c.yml, got, c.want)
+		}
+		env := cfg.AppEnv("a", a)
+		if env[len(env)-1] != "BACKUP_KEEP_LAST=1000000" {
+			t.Errorf("%s: the app may prune: %v", c.yml, env)
+		}
+	}
+	dir := write(t, "apps:\n  a: {path: '"+app+"'}\n")
+	for _, scope := range []string{HomelabScope, "a"} {
+		for _, v := range []string{"0", "1", "-1", "many"} {
+			if err := Edit(dir, scope, []Change{{Key: "keep_backups", Value: v}}); err == nil {
+				t.Errorf("%q: keep_backups=%s was taken", scope, v)
+			}
+		}
+		if err := Edit(dir, scope, []Change{{Key: "keep_backups", Value: "4"}}); err != nil {
+			t.Errorf("%q: %v", scope, err)
+		}
+		if err := Edit(dir, scope, []Change{{Key: "env.BACKUP_KEEP_LAST", Value: "4"}}); err == nil || !strings.Contains(err.Error(), "no effect") {
+			t.Errorf("%q: env.BACKUP_KEEP_LAST: %v", scope, err)
 		}
 	}
 }

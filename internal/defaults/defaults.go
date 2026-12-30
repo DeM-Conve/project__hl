@@ -334,6 +334,11 @@ const (
 	// an older archive has data.
 	BackupManifest    = "backup-info.txt"
 	BackupUserRowsKey = "user_rows"
+	// BackupAppKey is the manifest's app slug; hl deletes only archives whose name starts with it.
+	BackupAppKey = "app"
+	// BackupLockFile in the backup folder is what the app's backup command locks while it
+	// creates, prunes or restores (contract §2).
+	BackupLockFile = ".backup.lock"
 	// BackupReservedTag is the safety backup's own tag.
 	BackupReservedTag = "pre-restore"
 	// Exit codes of the backup command: the archive failed verification (nothing changed), and
@@ -348,4 +353,34 @@ const (
 	// HealthPollInterval is how often `hl restore` asks Docker whether the services it started
 	// again are running and healthy (within WaitTimeout).
 	HealthPollInterval = time.Second
+)
+
+// Backup rotation: hl deletes an app's older archives, and a small container it manages does so
+// for the backups apps make on their own schedule.
+const (
+	// KeepBackups is keep_backups, the archives kept per app. MinKeepBackups is the least: the
+	// newest, and the one with the most user data.
+	KeepBackups    = 3
+	MinKeepBackups = 2
+	// AppKeepVar is the app's own limit (contract §4). hl sets it so high that the app never
+	// deletes an archive: only hl does, by one rule.
+	AppKeepVar   = "BACKUP_KEEP_LAST"
+	AppKeepValue = "1000000"
+	// RotationSuffix ends the container's compose project (hl_backup-rotation, or
+	// hl-<name>_backup-rotation), and RotationStateDir is its folder in the generated folder. No
+	// app has either: "_" isn't in an app's project name, nor first in an app's name.
+	RotationSuffix   = "_backup-rotation"
+	RotationStateDir = "_backup-rotation"
+	RotationService  = "rotation"
+	// RotationImage is built on this Docker from RotationBuildImage and hl's own source.
+	RotationImage      = "hl-backup-rotation"
+	RotationBuildImage = "golang:1.27-alpine"
+	// RotationEnv gives the container its folders (JSON); RotationLocks is where it has hl's lock
+	// files.
+	RotationEnv   = "HL_BACKUP_ROTATION"
+	RotationLocks = "/locks"
+	// RotationInterval is how often the container looks at the folders; RotationLockWait how long
+	// a rotation waits for a backup or restore before leaving it to the next one.
+	RotationInterval = time.Minute
+	RotationLockWait = 2 * time.Second
 )

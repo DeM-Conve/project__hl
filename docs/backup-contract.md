@@ -133,9 +133,10 @@ makes retention fail (exit `2`) without removing anything.
 
 0. `latest` resolves to a name first: the first line of `backup list` whose tag is not
    `pre-restore` (§2), so the archive verified, confirmed and restored is the same one.
-   Then its `user_rows` (§3) is read: when it is `0` and an older archive has `user_rows` above 0 or
+   Then its `user_rows` (§3) is read: when it is `0` and another archive has `user_rows` above 0 or
    unknown, the caller says so and stops (exit `2`), naming the newest such archive, a `pre-restore`
-   one only when no other has data (retention may have kept only that one, §4):
+   one (also one newer than `latest`) only when no other has data (retention may have kept only that
+   one, §4):
    `latest (<name>) has no user data; the newest backup with data is <name2> - restore it by name`.
    Restoring an empty archive over a real one is then always an explicit choice, by name.
    (hl reads `backup-info.txt` from the archive on the host; by hand, `tar -xzOf <archive> backup-info.txt`.)
@@ -159,7 +160,26 @@ treating them as `format=0`. `backup list` shows them too, after the contract ar
   app's own `backup create --tag <tag>`; hl has no flag for it.)
 - `hl restore <app>` — `backup list`, formatted.
 - `hl restore <app> <name|latest> [--yes]` — §5, including the `user_rows` check of step 0.
-Nothing in hl.yml; everything comes from the compose labels.
+
+Everything about the app comes from its compose labels; hl.yml has where backups go
+(`BACKUP_LOCATION`, below) and how many to keep (`keep_backups`).
+
+**Under hl, retention is hl's job, not the app's.** hl gives every app a `BACKUP_KEEP_LAST` of
+1000000, whatever the app's `.env` says, so the app never deletes an archive (§4), and deletes them
+itself: after `hl backup` and `hl restore`, and for scheduled backups from a small container that
+`hl up` runs and that looks every minute. An app needs `BACKUP_KEEP_LAST` passed to its `backup`
+service for this. hl keeps `keep_backups` archives (3 by default, at least 2), all kinds counted:
+
+- the fullest first: the most `user_rows`, of equals the biggest file, then the newest. An archive
+  without `user_rows` wins when no other has rows, or when its file is bigger;
+- then the newest others, by the time in the name;
+- on top of those, when they aren't among them: the file written last, and during a restore the
+  archive being restored and its safety backup.
+
+It takes `.backup.lock` (§2) to do so, and only ever deletes a file that is named like an archive
+(§3), can be read to its end, and has a manifest whose `app` its name starts with. A damaged or
+unreadable archive is reported, not counted and not deleted. `BACKUP_KEEP_HOURS`, `_DAYS`, `_WEEKS`
+and `_MONTHS` don't make hl keep more.
 
 `hl status` and `hl doctor` take the newest backup's age from the folder, without starting a
 container. In a folder that is only the app's (no other app in hl.yml uses it, and it is in the

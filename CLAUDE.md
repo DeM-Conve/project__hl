@@ -39,7 +39,8 @@ github.com/DeM-Conve/project__hl, MIT, module `github.com/DeM-Conve/project__hl`
 projects, `docker.go` asks Docker what runs and checks port/network) -> `internal/gen` (override
 and proxy files) and `internal/compose` (runs `docker compose`, reads the model) ->
 `internal/config` (hl.yml) -> `internal/defaults` (every default and name, in one place);
-`internal/interrupt` (Ctrl-C), `internal/fsutil` (atomic writes), `internal/scan`,
+`internal/rotation` (deletes old backups; also the backup rotation container, built from the source
+`source.go` embeds), `internal/interrupt` (Ctrl-C), `internal/fsutil` (atomic writes), `internal/scan`,
 `internal/version`. Details in docs/architecture.md.
 
 - Every default or fixed name goes into `internal/defaults` (and, if users may want to know it,

@@ -176,9 +176,11 @@ hl set 'env.BACKUP_LOCATION=<folder>/${HL_APP}' puts them off this machine.
   hl backup my-app      one app
   hl restore my-app     list the app's backups, newest first
 
-The app keeps at most 3 backups by default (scheduled, manual, tagged and safety
-backups together): the 2 newest and the one with the most user data. A new
-backup deletes the older ones; copy one you want to keep out of the folder.
+hl keeps 3 backups of each app (scheduled, manual, tagged and safety backups
+together): the one with the most user data and the 2 newest others. It deletes
+the rest after every backup, the scheduled ones too; copy one you want to keep
+out of the folder. Another number: hl set keep_backups=5, or for one app
+hl set my-app keep_backups=5.
 
 A tagged backup is the app's own command, in the app's folder:
 docker compose run --rm backup backup create --tag <tag>
@@ -267,6 +269,7 @@ func backupApps(ctx context.Context, cfg *config.Config, names []string, all boo
 			continue
 		}
 		say("%s%s%s", green, lastLine(out), reset)
+		rotateBackups(ctx, cfg, ba.name(), lastLine(out))
 		made = append(made, ba.name())
 	}
 	if len(names) > 1 {
@@ -438,6 +441,12 @@ func restore(ctx context.Context, cfg *config.Config, name, backup string, yes b
 	}
 	p := ba.Project
 	step(name)
+	// From picking the archive until the restore is done, no rotation deletes it.
+	release, err := holdRotation(ctx, cfg, name)
+	if err != nil {
+		return err
+	}
+	defer release()
 	if backup == defaults.BackupLatest {
 		out, err := runBackup(ctx, p, "list")
 		if err != nil {
@@ -520,6 +529,8 @@ func restore(ctx context.Context, cfg *config.Config, name, backup string, yes b
 		} else {
 			say("no safety backup: there was no data before")
 		}
+		release()
+		rotateBackups(ctx, cfg, name, backup, lastLine(out))
 		return serr
 	case code == defaults.BackupExitRolledBack:
 		rerr = &codedError{code: code, err: withHint(fmt.Errorf("%s: the restore failed and was rolled back; the old data is in place", name), "its messages are above")}

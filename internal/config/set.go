@@ -41,7 +41,7 @@ const (
 
 // homelabKeys are the top-level settings `hl set` changes without an app: every one but proxy,
 // apps and version (which hl manages).
-var homelabKeys = []string{"env", "name", "projects", "ignore", "strip_prefix"}
+var homelabKeys = []string{"env", "name", "projects", "ignore", "strip_prefix", "keep_backups"}
 
 // AppKeys are the keys `hl set <app>` accepts, sorted; map settings end in "." (env.).
 func AppKeys() []string { return keysOf(appFields()) }
@@ -326,6 +326,9 @@ func valueErr(key, what, fix string) error {
 }
 
 func applyChange(app *yaml.Node, fields map[string]reflect.Type, c Change) error {
+	if c.Key == "env."+defaults.AppKeepVar && !c.Unset {
+		return valueErr(c.Key, "has no effect: hl deletes old backups itself", "use keep_backups=<number>")
+	}
 	field, sub, hasSub := strings.Cut(c.Key, ".")
 	t, ok := fields[field]
 	if !ok && c.Unset && present(app, c.Key) {

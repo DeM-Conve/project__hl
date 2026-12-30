@@ -15,6 +15,8 @@ internal/compose        runs `docker compose`; reads the resolved model (`config
                         Exec keeps the tail of a failed command's stderr for the error (compose.Error)
 internal/defaults       every default and every name hl gives files, labels and Docker objects
                         (one file; docs/reference.md's "Built-in values" lists them)
+internal/rotation       deletes old backup archives; service/ is the rotation container's main
+source.go               the source that container's image is built from, embedded in hl
 internal/fsutil         atomic file writes (temp file + rename, mode and symlinks kept)
 internal/interrupt      Ctrl-C/SIGTERM while docker runs (Notify, Run, exit code 128+signal)
 internal/gen            writes the per-app override, the proxy's compose file and its Traefik
@@ -336,8 +338,20 @@ warns. Kept apps are never re-mapped.
   app's `project` and `url`, have no source), except the homelab's app list, which is in
   columns (name, URL, folder), and paths inside the user's home
   folder print as `~/...` (`tilde`, also in `hl status` and `hl status proxy`).
+- Backup rotation: `internal/rotation` decides what to delete (`Folder.Rotate`) and is used twice.
+  `hl backup` and `hl restore` call it on the host (`rotateBackups` in `internal/cli/rotation.go`; a
+  failure is a warning). `hl up` (and `down`/`remove` of one app) calls `syncRotation`, which writes
+  `generated/_backup-rotation/` (`compose.yml` from `gen.RotationCompose`, the image's source in
+  `build/`, lock files in `locks/`) and runs `compose up` for the project `cfg.RotationProject()`, or
+  takes it down when no app with a contract-labelled container has a usable backup folder; a bare
+  `hl down` takes it down too. The container runs `internal/rotation/service`: `rotation.Watch` over
+  the folders in `$HL_BACKUP_ROTATION`, as the user, without a network. Its image is built from the
+  files embedded by `source.go` in the repository's root (only the standard library, `defaults` and
+  `fsutil`), tagged with their hash, so the same hl never builds twice. `Rotate` holds two locks:
+  `locks/<app>`, which `hl restore` holds from picking the archive to the end, and the app's own
+  `.backup.lock`. `config.AppEnv` ends with `BACKUP_KEEP_LAST=1000000`, so apps don't prune.
 - `backup` and `restore` (`internal/cli/backup.go`) drive an app's own `backup` service as
-  [backup-contract.md](backup-contract.md) describes; nothing about it is in `hl.yml`.
+  [backup-contract.md](backup-contract.md) describes.
   `loadBackupApp` reads the app's model first, without preparing it (`project` + `Model`), and
   `contract` looks for the `defaults.BackupService` service with `backup.contract` =
   `defaults.BackupContractVersion` (`compose.Service.Labels`). An app without it is never
@@ -357,8 +371,8 @@ warns. Kept apps are never re-mapped.
   (before any docker call), needs a `backup.stop` label and a running app (the database must be
   up), resolves `latest` to the first line of `backup list` whose tag isn't `pre-restore` (going back
   to a safety backup is a choice made by name) so the name it verifies, shows and restores is the
-  same; reads `user_rows` from that archive's `backup-info.txt` on the host (`manifest.go`:
-  `archiveRows` opens the tar.gz in the app's backup folder and looks at its first few entries)
+  same; reads `user_rows` from that archive's `backup-info.txt` on the host (`manifest.go`;
+  `rotation.ReadManifest` opens the tar.gz in the app's backup folder and looks at its first few entries)
   and refuses with exit 2 when it is 0 and an older archive has data (`emptyLatest`; it
   names a safety backup only when no other has data;
   no `user_rows` counts as data, an archive it can't read is skipped), then: `verify` (exit 3: nothing changed), the question, `compose stop <backup.stop>`,
@@ -436,7 +450,7 @@ encoder's output (a blank line inside a block scalar), the encoder's output is w
 - `hl set` (`config.Edit`, `internal/config/set.go`) change keys of one scope: an
   app (`config.EditApp`), the proxy (`config.ProxyScope`, i.e. `proxy`, the reserved app name,
   so never an app) or the homelab's own settings (`config.HomelabScope`, no first argument:
-  `env`, `name`, `projects`, `ignore`, `strip_prefix`).
+  `env`, `name`, `projects`, `ignore`, `strip_prefix`, `keep_backups`).
   Keys and their types come from the `App`/`Proxy`/`Config` structs by reflection (ints parsed,
   bools as true/false, lists split on commas, map fields as `env.NAME`). A list takes `key=`
   (replace), `key+=` (add the entries not in it, `config.OpAdd`) or `key-=` (remove them, each

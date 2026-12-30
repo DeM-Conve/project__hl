@@ -107,6 +107,7 @@ folder with that name.
 | `port` | that service's published container port | Port inside the container. When the service publishes several, `hl add` asks (without a terminal: pass `port=<port>`). `hl add` writes it. |
 | `routing` | `proxy.routing` | `path`, `host` or `none` (not behind the proxy). |
 | `host` | `<name>.<domain>` | Host routing: the host name. Use it to give one app its own host name (say `photos.example.com`) instead of `<name>.<domain>`. |
+| `keep_backups` | the homelab's `keep_backups` | How many [backups](guides/backup.md#how-many-backups-are-kept) hl keeps of this app. |
 | `compose` | what `docker compose` picks (`compose.yaml`, `compose.yml`, `docker-compose.yaml`, `docker-compose.yml`) | Compose files in the app's folder, in order (a list). `compose+=compose.dev.yml` on an app that names none starts from the file compose picks, so it adds an override instead of replacing it. |
 | `env.NAME` | none | Variables for the app's compose file (`env.MY_APP_BASE_PATH='${HL_PREFIX}'`). Values can use the [variables hl provides](#variables-hl-provides) and your shell's variables. They are compose interpolation variables: they reach a container only through the app's compose file (`environment: BASE_PATH: ${MY_APP_BASE_PATH:-}`). |
 
@@ -210,6 +211,12 @@ warns, naming `hl set <app> routing=none`.
 Sets this homelab apart from others on the same Docker; see
 [Several homelabs on one Docker](#several-homelabs-on-one-docker-name).
 
+## How many backups hl keeps
+
+| Key | Default | What it does |
+| --- | --- | --- |
+| `keep_backups` | `3` | How many backup archives hl keeps of each app that follows the [backup contract](backup-contract.md), all kinds counted: the one with the most user data and the newest others. At least 2. An app's own `keep_backups` wins. `hl set keep_backups=5`, then `hl up` ([details](guides/backup.md#how-many-backups-are-kept)). |
+
 ## Variables hl provides
 
 An app's `env` values (and its compose file, through them) can use these:
@@ -223,6 +230,7 @@ An app's `env` values (and its compose file, through them) can use these:
 | `HL_DATA` | the app's data folder, `<homelab>/data/<app>` |
 | `TZ` | this machine's time zone (from `$TZ`, else what `/etc/localtime` points to, else `/etc/timezone`), so apps log in your local time - only when neither the shared env, the app's env nor the app's `.env` set `TZ`, and only when hl can tell the zone. `hl status <app>` shows it and where it came from; `hl set env.TZ=UTC` picks another for every app. |
 | `BACKUP_LOCATION` | `${HL_DATA}/backups`: the folder an app that follows the [backup contract](backup-contract.md) writes its archives to - only when neither the shared env, the app's env nor the app's `.env` set it. Nothing is written to `hl.yml`; `hl status <app>` shows it as `hl default`. The default only serves the app's own schedule: `hl backup` and `hl restore` refuse the app, and `hl status` and `hl doctor` say `not configured`, until it is set (non-empty) in the shared env, the app's env or the app's `.env`; `hl set 'env.BACKUP_LOCATION=${HL_DATA}/backups'` keeps the place and counts. Point every app off this machine with `hl set 'env.BACKUP_LOCATION=<folder>/${HL_APP}'` (single quotes; a shared value must contain `${HL_APP}` or `${HL_DATA}`, or every app would share one folder). hl creates the folder as you: under `data/` the whole path, elsewhere only the last folder, inside one that exists (an unmounted drive gets a warning instead, and the backup container doesn't start: hl's override mounts the folder with `create_host_path: false`, so Docker never makes it as root; an existing folder that isn't yours or isn't writable is reported by `hl up`, `hl status` and `hl doctor`) - for apps with the backup contract, or whose own env sets it; a homelab-wide value makes no folder for the others. An app's own value wins over the homelab's: `hl set 'env.BACKUP_LOCATION=...'` lists those apps with the `hl set <app> env.BACKUP_LOCATION=` that drops each. |
+| `BACKUP_KEEP_LAST` | `1000000`, always: the app deletes no backups, hl does (`keep_backups`). `hl set env.BACKUP_KEEP_LAST=` is refused. |
 
 **Order:** a variable's value comes from, later winning: the app's `.env`,
 your shell, the shared env, the app's env. `hl status <app>` lists the variables hl
@@ -354,6 +362,8 @@ and not settings (some have a command-line flag):
 | `80`, `443`, `3000`, `3001`, `4000`, `4200`, `5000`, `5173`, `8000`, `8008`, `8080`, `8081`, `8088`, `8443`, `8888` | container ports `hl init` takes for a web app; a service with another port and none of the names above is not added by them |
 | `<X>_BASE_PATH`, `<X>_URL`, `DATA_LOCATION` | the variables `hl add` and `init` fill in ([Env hl fills in](#env-hl-fills-in)) |
 | `BACKUP_LOCATION` `${HL_DATA}/backups` | where an app's backups go when nothing sets it |
+| `hl_backup-rotation` (`hl-<name>_backup-rotation`), `generated/_backup-rotation/` | the container that deletes old scheduled backups, its generated files and its image's source (image `hl-backup-rotation`, built from `golang:1.27-alpine`) |
+| 1 minute, 2 seconds | how often it looks at the backup folders, and how long a rotation waits for a running backup before leaving it to the next one |
 | `<config dir>/hl/home` | where `hl init` records the default homelab (`~/.config` on Linux, `~/Library/Application Support` on macOS) |
 | `bash`, else `sh` | the shell `hl shell` runs |
 | `backup` service, labels `backup.contract` (`1`) and `backup.stop` | how `hl backup` and `hl restore` find an app's [backup contract](backup-contract.md) and the services a restore stops |
