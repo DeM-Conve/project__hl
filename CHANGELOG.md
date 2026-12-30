@@ -22,6 +22,8 @@ release differs from earlier builds of `main`.
   own `BACKUP_KEEP_*` settings no longer matter, and `hl set env.BACKUP_KEEP_LAST=` is refused.
   Run `hl up` once: it starts a small container (`hl_backup-rotation`) that does this for scheduled
   backups; building it downloads the Go image once.
+- `hl status` and `hl doctor` tell a backup's age by the time in the archive (its manifest, else its
+  name), not the file's, which a git clone or a copy resets.
 - `hl restore <app> latest`, refusing an empty `latest`, now names a `pre-restore` safety backup
   when that is the only one with data, also one newer than `latest`, instead of restoring the empty
   one.

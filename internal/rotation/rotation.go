@@ -59,6 +59,17 @@ func IsArchive(name, slug string) bool {
 	return (slug == "" || strings.HasPrefix(name, slug+"-")) && archiveName.MatchString(name)
 }
 
+// NameTime is when the archive called name was made, by its name: the app's local time, taken as
+// this machine's. Archives are ordered by it.
+func NameTime(name string) (t time.Time, ok bool) {
+	m := archiveName.FindStringSubmatch(name)
+	if m == nil {
+		return t, false
+	}
+	t, err := time.ParseInLocation("20060102-150405", m[1], time.Local)
+	return t, err == nil
+}
+
 // archive is a file named like one of the app's archives.
 type archive struct {
 	name string
@@ -265,6 +276,7 @@ type Manifest struct {
 	// a value that isn't a count.
 	Rows      int
 	RowsKnown bool
+	Created   time.Time // zero when it isn't there
 }
 
 // manifestScanLimit is how many tar entries readArchive looks at (the apps write it first).
@@ -312,6 +324,8 @@ func parseManifest(r io.Reader) (m Manifest) {
 		switch k {
 		case defaults.BackupAppKey:
 			m.App = v
+		case defaults.BackupCreatedKey:
+			m.Created, _ = time.Parse(time.RFC3339, v)
 		case defaults.BackupUserRowsKey:
 			if n, err := strconv.Atoi(v); err == nil && n >= 0 {
 				m.Rows, m.RowsKnown = n, true

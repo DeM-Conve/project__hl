@@ -419,7 +419,7 @@ func TestBackupSkipsStoppedApps(t *testing.T) {
 	}
 
 	dir := filepath.Join(lab, "data", "notes", "backups")
-	touch(t, filepath.Join(dir, "notes-20261101-030000.tar.gz"), time.Now().Add(-3*time.Hour))
+	touch(t, filepath.Join(dir, "notes-"+stamp(3*time.Hour)+".tar.gz"), time.Now())
 	r = f.must("backup")
 	contains(t, "stopped", r.out, "notes: not running, last backup 3h ago")
 

@@ -55,15 +55,16 @@ func archiveSlug(cfg *config.Config, name string, a *config.App, dir string) str
 	return name
 }
 
-// newestBackup is the modification time of the newest archive (of slug app, see archiveSlug) in dir that isn't a pre-restore
-// safety backup, and whether there is one. The file's time, not the one in its name: that is the
-// app's TZ, which needn't be this machine's. Other files are ignored.
+// newestBackup is when the newest archive (of slug app, see archiveSlug) in dir that isn't a
+// pre-restore safety backup was made, and whether there is one. Other files are ignored.
 func newestBackup(dir, app string) (time.Time, bool) {
 	_, t, ok := newestArchive(dir, app)
 	return t, ok
 }
 
-// newestArchive is newestBackup with the archive's file name too.
+// newestArchive is newestBackup with the archive's file name too. The newest is told by the time
+// in the name, and its age by its manifest, which has the time zone too, else by the name: the
+// file's own time is wrong after a copy or a git clone.
 func newestArchive(dir, app string) (string, time.Time, bool) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -71,20 +72,21 @@ func newestArchive(dir, app string) (string, time.Time, bool) {
 	}
 	name := ""
 	var newest time.Time
-	found := false
 	for _, e := range entries {
 		if e.IsDir() || !rotation.IsArchive(e.Name(), app) || safetyName.MatchString(e.Name()) {
 			continue
 		}
-		info, err := e.Info()
-		if err != nil {
-			continue
-		}
-		if t := info.ModTime(); !found || t.After(newest) {
-			name, newest, found = e.Name(), t, true
+		if t, ok := rotation.NameTime(e.Name()); ok && (name == "" || t.After(newest)) {
+			name, newest = e.Name(), t
 		}
 	}
-	return name, newest, found
+	if name == "" {
+		return "", time.Time{}, false
+	}
+	if m, ok := rotation.ReadManifest(filepath.Join(dir, name)); ok && !m.Created.IsZero() {
+		newest = m.Created
+	}
+	return name, newest, true
 }
 
 // backupAge says how old app's newest backup in dir is: "just now", "3h ago", "2d ago !" past

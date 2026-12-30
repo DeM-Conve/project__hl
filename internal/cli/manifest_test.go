@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/DeM-Conve/project__hl/internal/rotation"
 )
@@ -81,6 +82,10 @@ func TestReadManifest(t *testing.T) {
 		f := filepath.Join(dir, strings.ReplaceAll(c.name, " ", "_")+".tar.gz")
 		c.write(f)
 		got, ok := rotation.ReadManifest(f)
+		if ok != got.Created.Equal(time.Date(2026, 12, 4, 3, 0, 0, 0, time.UTC)) {
+			t.Errorf("%s: created %v", c.name, got.Created)
+		}
+		got.Created = time.Time{}
 		if got != c.want || ok != c.wantOK || hasData(got) != c.hasData {
 			t.Errorf("%s: %+v %v (data %v), want %+v %v (data %v)", c.name, got, ok, hasData(got), c.want, c.wantOK, c.hasData)
 		}

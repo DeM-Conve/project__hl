@@ -336,6 +336,8 @@ const (
 	BackupUserRowsKey = "user_rows"
 	// BackupAppKey is the manifest's app slug; hl deletes only archives whose name starts with it.
 	BackupAppKey = "app"
+	// BackupCreatedKey is when the archive was made, with its UTC offset.
+	BackupCreatedKey = "created"
 	// BackupLockFile in the backup folder is what the app's backup command locks while it
 	// creates, prunes or restores (contract §2).
 	BackupLockFile = ".backup.lock"

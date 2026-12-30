@@ -19,19 +19,22 @@ func touch(t *testing.T, path string, at time.Time) {
 	}
 }
 
+// stamp is how an archive's name says it was made that long ago.
+func stamp(ago time.Duration) string { return time.Now().Add(-ago).Format("20060102-150405") }
+
 func TestNewestBackup(t *testing.T) {
 	dir := t.TempDir()
 	base := time.Date(2026, 11, 20, 1, 0, 0, 0, time.Local)
 	for i, n := range []string{
-		"my-app-20261120-010000.tar.gz",
-		"my-app-v2-20261101-010000.tar.gz",          // tagged: counts, by its file time, not its name
+		"my-app-v2-20261120-020000.tar.gz",          // tagged: counts, by its name, not its file time
+		"my-app-20261120-010000.tar.gz",             // older, though its file is newer (a git clone)
 		"my-app-pre-restore-20261125-010000.tar.gz", // safety backup: doesn't
 		"my-app-20261130-010000.sql.gz",             // an older format: ignored
 		"my-app-20261130-010000.tar.gz.partial",     // being written: ignored
 		"other-20261130-010000.tar.gz",              // another app's: ignored
 		"notes.txt",
 	} {
-		touch(t, filepath.Join(dir, n), base.Add(time.Duration(i)*time.Hour))
+		touch(t, filepath.Join(dir, n), base.Add(time.Duration(i)*24*time.Hour))
 	}
 	got, ok := newestBackup(dir, "my-app")
 	if want := base.Add(time.Hour); !ok || !got.Equal(want) {
@@ -39,6 +42,11 @@ func TestNewestBackup(t *testing.T) {
 	}
 	if _, ok := newestBackup(filepath.Join(dir, "missing"), "my-app"); ok {
 		t.Errorf("a missing folder has a backup")
+	}
+	// Its manifest knows the time zone: 03:00 UTC, whatever the app's and this machine's are.
+	writeArchive(t, filepath.Join(dir, "my-app-20261204-083000.tar.gz"), "backup-info.txt", manifest("1"))
+	if got, ok = newestBackup(dir, "my-app"); !ok || !got.Equal(time.Date(2026, 12, 4, 3, 0, 0, 0, time.UTC)) {
+		t.Errorf("newestBackup = %v %v, want the manifest's created", got, ok)
 	}
 }
 
@@ -57,8 +65,8 @@ func TestBackupAge(t *testing.T) {
 		{50 * time.Hour, "2d ago !", true},
 	} {
 		dir := t.TempDir()
-		// The name's time is a week off: the file's time counts.
-		touch(t, filepath.Join(dir, "a-"+now.Add(-7*24*time.Hour).Format("20060102-150405")+".tar.gz"), now.Add(-c.ago))
+		// The file is new (a git clone): the name's time counts.
+		touch(t, filepath.Join(dir, "a-"+now.Add(-c.ago).Format("20060102-150405")+".tar.gz"), now)
 		if got, stale := backupAge(dir, "a", now); got != c.want || stale != c.stale {
 			t.Errorf("%v: %q %v, want %q %v", c.ago, got, stale, c.want, c.stale)
 		}
@@ -90,11 +98,12 @@ func TestStatusShowsBackups(t *testing.T) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	touch(t, filepath.Join(dir, "notes-20261101-030000.tar.gz"), time.Now().Add(-72*time.Hour))
+	name := "notes-" + stamp(72*time.Hour) + ".tar.gz"
+	touch(t, filepath.Join(dir, name), time.Now())
 	if r = f.must("status"); !lineHas(r.out, "notes", "3d ago !") {
 		t.Errorf("stale backup:\n%s", r.out)
 	}
-	contains(t, "newest backup's path", r.out, "NEWEST BACKUP", filepath.Join("data", "notes", "backups", "notes-20261101-030000.tar.gz"))
+	contains(t, "newest backup's path", r.out, "NEWEST BACKUP", filepath.Join("data", "notes", "backups", name))
 	contains(t, "doctor", f.must("doctor").out, "app notes: newest backup is 3d ago", "hl backup notes")
 
 	// Off this machine: the column follows the new folder, and the warning goes.
@@ -102,7 +111,7 @@ func TestStatusShowsBackups(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(drive, "notes"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	touch(t, filepath.Join(drive, "notes", "notes-20261101-030000.tar.gz"), time.Now().Add(-2*time.Hour))
+	touch(t, filepath.Join(drive, "notes", "notes-"+stamp(2*time.Hour)+".tar.gz"), time.Now())
 	f.must("set", "env.BACKUP_LOCATION="+drive+"/${HL_APP}")
 	r = f.must("status")
 	lacks(t, "status", r.out, "only on this disk")
@@ -127,7 +136,7 @@ func TestStatusRelativeBackupLocation(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(cfgDir, "backups"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	touch(t, filepath.Join(cfgDir, "backups", "notes-20261101-030000.tar.gz"), time.Now().Add(-5*time.Hour))
+	touch(t, filepath.Join(cfgDir, "backups", "notes-"+stamp(5*time.Hour)+".tar.gz"), time.Now())
 	r := f.must("status")
 	if !lineHas(r.out, "notes", "5h ago") {
 		t.Errorf("relative BACKUP_LOCATION:\n%s", r.out)
@@ -144,22 +153,23 @@ func TestStatusRenamedAppBackup(t *testing.T) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	touch(t, filepath.Join(dir, "notes-20261101-030000.tar.gz"), time.Now().Add(-72*time.Hour))
-	touch(t, filepath.Join(dir, "renamed.app-20261104-030000.tar.gz"), time.Now().Add(-2*time.Hour))
-	touch(t, filepath.Join(dir, "renamed.app-pre-restore-20261104-040000.tar.gz"), time.Now().Add(-time.Minute))
+	touch(t, filepath.Join(dir, "notes-"+stamp(72*time.Hour)+".tar.gz"), time.Now())
+	renamed := "renamed.app-" + stamp(2*time.Hour) + ".tar.gz"
+	touch(t, filepath.Join(dir, renamed), time.Now())
+	touch(t, filepath.Join(dir, "renamed.app-pre-restore-"+stamp(time.Minute)+".tar.gz"), time.Now())
 	r := f.must("status")
 	if !lineHas(r.out, "notes", "2h ago") {
 		t.Errorf("own folder:\n%s", r.out)
 	}
-	contains(t, "newest backup", r.out, "renamed.app-20261104-030000.tar.gz")
+	contains(t, "newest backup", r.out, renamed)
 
 	// A folder that isn't named after the app may hold other apps' archives.
 	shared := filepath.Join(f.home, "drive")
 	if err := os.MkdirAll(shared, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	touch(t, filepath.Join(shared, "notes-20261101-030000.tar.gz"), time.Now().Add(-72*time.Hour))
-	touch(t, filepath.Join(shared, "renamed.app-20261104-030000.tar.gz"), time.Now().Add(-2*time.Hour))
+	touch(t, filepath.Join(shared, "notes-"+stamp(72*time.Hour)+".tar.gz"), time.Now())
+	touch(t, filepath.Join(shared, renamed), time.Now().Add(-2*time.Hour))
 	f.must("set", "notes", "env.BACKUP_LOCATION="+shared)
 	if r = f.must("status"); !lineHas(r.out, "notes", "3d ago !") {
 		t.Errorf("shared folder:\n%s", r.out)

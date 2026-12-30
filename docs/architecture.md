@@ -581,8 +581,8 @@ patterns, the folders init suggests, init's fallback port and network bind) are 
   reads the host folder of the app's `BACKUP_LOCATION` (`AppEnv`, else the app's `.env`; a
   relative one against the app folder) and takes the newest `<app>-[<tag>-]YYYYmmdd-HHMMSS.tar.gz`
   (any name in a folder that is only this app's, else `<app>` = its name in hl.yml:
-  `archiveSlug`) whose tag isn't `pre-restore`, by the file's modification time (the time
-  in the name is the app's `TZ`); under a minute is `just now`; nothing is started
+  `archiveSlug`) whose tag isn't `pre-restore`, by the time in the name; its age is the
+  manifest's `created`, else the name's (never the file's time, which a git clone resets); under a minute is `just now`; nothing is started
   and no compose file is read. An app counts as having the contract when a container of it has
   the `backup.contract` label (the inventory's `docker ps` reads it) or its folder has archives;
   others show `-`. One of those with no `BACKUP_LOCATION` of its own shows `not configured`

@@ -90,8 +90,9 @@ here changes (a release, a pending item done, a question answered). Last reviewe
   `hl doctor` fails), and `hl doctor` fails a restarting or unhealthy backup service.
 - **Backup age** (2026-12-04): `hl status` has a BACKUP column and a line when every app's
   backups are only on this disk; `hl doctor` warns about stale or missing backups and the same
-  line. Fixed 24h threshold, no notifications. The age is the newest `<app>-*.tar.gz` file's
-  modification time (`just now` under a minute), not the time in its name.
+  line. Fixed 24h threshold, no notifications. The age is the newest archive's by the time in its
+  name, taken from its manifest's `created` when it has one (2026-12-30; it was the file's time,
+  which a git clone or a copy resets).
 - **Twelve commands** (2026-12-04, the user's direction: "too many commands"; `update` is the
   thirteenth since 2026-12-30): `init`, `add`,
   `remove`, `up`, `down`, `status`, `logs`, `shell`, `set`, `backup`, `restore`, `doctor`.
