@@ -887,7 +887,7 @@ func TestShellAndCompose(t *testing.T) {
 	if r := f.hl("status", "aa", "--compose"); r.code != 2 || !strings.Contains(r.errOut, `did you mean "a"`) {
 		t.Errorf("close name: %s", r)
 	}
-	for _, gone := range []string{"ps", "path", "config", "update", "proxy"} {
+	for _, gone := range []string{"ps", "path", "config", "proxy"} {
 		if r := f.hl(gone); r.code != 2 {
 			t.Errorf("hl %s: want an unknown command: %s", gone, r)
 		}

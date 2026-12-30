@@ -363,6 +363,15 @@ warns. Kept apps are never re-mapped.
   services stopped, with a hint. Empty stdout after a successful restore means
   there was no data, so no safety backup (said so, not an error). hl exits with the contract's 3 and 4 itself (`codedError`,
   printed like any error, then `report` returns its code); any other failure is 1.
+- `update` (`internal/cli/update.go`; alias `upgrade`) replaces the running binary and reads no
+  homelab. The source checkout is found from the path the compiler records for `update.go`
+  (`sourceCheckout`; none with `-trimpath`, as releases are built, or from the module cache), so
+  nothing is configured. A checkout is pulled only when clean, on the remote's default branch
+  (`refs/remotes/<remote>/HEAD`, else `defaults.DefaultBranches`) and with an upstream, and
+  rebuilt when its HEAD isn't the binary's commit. Without a checkout it is `go install
+  <module>/cmd/hl@latest` (a local build with no checkout is refused). Either way the new binary
+  is built in a temporary folder beside the old one, run once (`--version`) and renamed over it.
+  Its tests use the real `git` and `go`.
 - **Removed commands** (`removedCommands` in cli.go): cobra's `unknown command "<name>"` for
   `rebuild`, `restart`, `show`, `unset`, `sync`, `version` or `open` becomes "hl <name> was
   removed: use ..." (a usage error, exit 2). They aren't aliases or hidden commands. `help` and

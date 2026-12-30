@@ -99,7 +99,7 @@ Shell completion (app names, services, setting keys): `source <(hl completion ba
 
 ## Everyday commands
 
-Twelve commands. Those that take `[app...]` act on every app when none is named; `up`, `down`,
+Thirteen commands. Those that take `[app...]` act on every app when none is named; `up`, `down`,
 `logs` and `status` also take `proxy` for the proxy alone. Every command takes
 `--home <folder>`; `hl <command> --help` lists its flags.
 
@@ -117,6 +117,7 @@ Twelve commands. Those that take `[app...]` act on every app when none is named;
 | `hl backup [app...]` | Back up the apps that follow the [backup contract](docs/backup-contract.md) (a `backup` service labelled `backup.contract: "1"`) with their own `backup create`; with no app, every running app that has it (the others are listed as skipped, a stopped one with the age of its newest backup). |
 | `hl restore <app> [backup\|latest]` | With no backup: list the app's backups, newest first. With one, restore an app that follows the contract (`latest`: the newest backup that isn't a `pre-restore` safety backup; when its manifest says `user_rows=0` and an older backup has data, hl refuses with exit 2 and names that one, to restore by name): verify the archive, ask (`--yes` doesn't; without a terminal `--yes` is required), stop the services its `backup.stop` label names (the database keeps running), restore (the app takes a pre-restore safety backup and rolls back on failure), start them again and wait until they're healthy. The app must be running. Exits 3 when the archive fails verification (nothing changed), 4 when the restore was rolled back. |
 | `hl doctor` | Check Docker, compose, the settings, the proxy and every app; fails an app whose backup folder is unusable (not a folder, not yours - a root-owned one is what Docker leaves when the drive wasn't mounted -, or read-only) or whose backup service is restarting or unhealthy (`hl logs <app> backup` says why); warns about an old Traefik or hl, a running proxy started before hl.yml's last change, an app whose newest backup is over a day old (or missing), and backups kept only on this disk; notes a backup folder outside `data/` that is on the same disk. Starts with hl's version (`hl --version` prints only that). |
+| `hl update` (`hl upgrade`) | Update hl itself, not your apps: run `hl up` afterwards to apply what changed. An hl built from a source checkout runs `git pull --ff-only` there and rebuilds with Go (the checkout must be clean, on the default branch, with an upstream); any other install is rebuilt from the latest release with `go install`. When anything fails, the hl you have stays. |
 
 `hl completion <shell>` and `hl help <command>` work too; they aren't listed. A command hl had
 before (`rebuild`, `restart`, `show`, `unset`, `sync`, `version`, `open`) says what replaced it.

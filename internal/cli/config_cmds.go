@@ -114,7 +114,7 @@ Docker project, so it needs this homelab's apps and proxy stopped.
 				home, _ := homeDir()
 				for i, c := range changes {
 					// key= also removes a key hl.yml has at the top that isn't a setting (to fix it).
-					if !config.IsHomelabKey(c.Key) && !(c.Unset && home != "" && config.Present(home, config.HomelabScope, c.Key)) {
+					if !config.IsHomelabKey(c.Key) && (!c.Unset || home == "" || !config.Present(home, config.HomelabScope, c.Key)) {
 						return notHomelabKey("set", c.Key, kvs[i])
 					}
 				}

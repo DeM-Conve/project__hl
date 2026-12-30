@@ -171,6 +171,17 @@ const (
 	InstallCommand = "curl -fsSL https://raw.githubusercontent.com/DeM-Conve/project__hl/main/install.sh | sh"
 )
 
+// `hl update`: hl's Go module (how it recognises its source checkout, and what it installs
+// outside one) and main package, and the branches taken as the default one when the remote
+// doesn't say which it is.
+const (
+	ModulePath  = "github.com/DeM-Conve/project__hl"
+	MainPackage = "./cmd/hl"
+)
+
+// DefaultBranches is the fallback for the remote's default branch.
+var DefaultBranches = []string{"main", "master"}
+
 // Env auto-mapping: `hl add` and `hl init` read the variables an app's compose
 // file uses (`docker compose config --variables`) and fill in apps.<app>.env for the ones that
 // follow the common self-hosting conventions (Immich, Paperless, linuxserver). An env.NAME= setting on hl add leaves one out; hl set <app> env.NAME= drops one later.

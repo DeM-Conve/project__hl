@@ -30,6 +30,12 @@ release differs from earlier builds of `main`.
 
 ### Added
 
+- `hl update` (or `hl upgrade`) updates hl itself: an hl built from a source checkout pulls it
+  (fast-forward only; a clean checkout on the default branch) and rebuilds with Go, any other
+  install is rebuilt from the latest release with `go install`. The old binary stays when
+  anything fails. Running apps aren't touched; `hl up` applies what the new hl changes. A
+  binary built before this has no `update`: rebuild it by hand once.
+
 - Off-machine backups with one setting: `hl set 'env.BACKUP_LOCATION=<folder>/${HL_APP}'` points
   every app's backups (scheduled ones, `hl backup`, the safety backup a restore takes) at an
   external drive, a synced folder or a share; on a new machine the same line, `hl up` and

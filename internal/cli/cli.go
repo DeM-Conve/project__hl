@@ -290,7 +290,7 @@ app's data (data/<app>/).
 	c.AddCommand(initCmd(), addCmd(), removeCmd(),
 		upCmd(), downCmd(), statusCmd(),
 		logsCmd(), shellCmd(), setCmd(),
-		backupCmd(), restoreCmd(), doctorCmd())
+		backupCmd(), restoreCmd(), doctorCmd(), updateCmd())
 	// Still there (hl completion bash, hl help <command>), but not in the list.
 	c.CompletionOptions.HiddenDefaultCmd = true
 	// cobra's template lists help even when it isn't available; list only the real commands.

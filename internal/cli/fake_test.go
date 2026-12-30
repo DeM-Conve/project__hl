@@ -193,6 +193,11 @@ func newFake(t *testing.T) *fake {
 	t.Setenv(fakeDirEnv, f.dir)
 	// A race-detector build sleeps a second at exit; the fake runs dozens of times.
 	t.Setenv("GORACE", "atexit_sleep_ms=0")
+	// No test may pull or rebuild the checkout the tests run from.
+	oldExe, oldCheckout := executable, checkoutDir
+	t.Cleanup(func() { executable, checkoutDir = oldExe, oldCheckout })
+	checkoutDir = func() string { return "" }
+	executable = func() (string, error) { return filepath.Join(f.bin, "docker"), nil }
 	oldGoos, oldPort, oldNets, oldTerm, oldTZ, oldRoute, oldWait := goos, portInUse, hostSubnets, stdinTerminal, config.HostTimeZone, routeReady, waitTimeout
 	t.Cleanup(func() {
 		goos, portInUse, hostSubnets, stdinTerminal, config.HostTimeZone, routeReady, waitTimeout = oldGoos, oldPort, oldNets, oldTerm, oldTZ, oldRoute, oldWait

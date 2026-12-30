@@ -85,7 +85,8 @@ here changes (a release, a pending item done, a question answered). Last reviewe
   backups are only on this disk; `hl doctor` warns about stale or missing backups and the same
   line. Fixed 24h threshold, no notifications. The age is the newest `<app>-*.tar.gz` file's
   modification time (`just now` under a minute), not the time in its name.
-- **Twelve commands** (2026-12-04, the user's direction: "too many commands"): `init`, `add`,
+- **Twelve commands** (2026-12-04, the user's direction: "too many commands"; `update` is the
+  thirteenth since 2026-12-30): `init`, `add`,
   `remove`, `up`, `down`, `status`, `logs`, `shell`, `set`, `backup`, `restore`, `doctor`.
   `rebuild` is `hl up --build`/`--pull`, `restart` is `hl down <app> && hl up <app>`, `show` is
   `hl status <app|proxy>` (`hl status --settings` was cut too, 2026-12-04 cycle 2: the homelab's own settings are in `hl.yml`), `unset` is `hl set key=`, `sync`
