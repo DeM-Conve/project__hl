@@ -183,8 +183,9 @@ named like an archive (§3).
 ## 7. hl
 
 - `hl backup [app...]` — `backup create` for the named apps, or every running app that has the
-  contract; with no app named, apps without it, and stopped ones, are listed as skipped. (A tagged backup is
-  the app's own `backup create --tag <tag>`; hl has no flag for it.)
+  contract; with no app named, apps without it, and stopped ones, are listed as skipped. It makes no tagged
+  backups. (A plain `docker compose run` in the app's folder is no substitute under hl: it acts on another
+  compose project than hl's `hl-<app>`, so possibly on another database.)
 - `hl restore <app>` — `backup list`, formatted.
 - `hl restore <app> <name|latest> [--yes]` — §5, including the `user_rows` check of step 0. The app
   must be running; without a terminal, `--yes` is required.

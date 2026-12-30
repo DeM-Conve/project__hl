@@ -240,8 +240,8 @@ release differs from earlier builds of `main`.
     with the same `--yes` and no-terminal rules.
   - `hl version` is `hl --version` (same output); `hl doctor` still prints it first.
   - `hl open` is gone: `hl status` prints each app's URL.
-  - `hl backup --list <app>` is `hl restore <app>`; `hl backup --tag` is gone (the app's own
-    `backup create --tag` stays, for scripts).
+  - `hl backup --list <app>` is `hl restore <app>`; `hl backup --tag` is gone: hl makes
+    no tagged backups.
   - `hl completion` and `hl help` work but aren't listed. A removed command or flag
     (`hl backup --list`, `--tag`, `hl status --settings`) says what replaced it and exits 2.
   - The help of `hl init`, `hl set` and `hl status` is about ten lines plus examples; README.md
@@ -381,6 +381,10 @@ release differs from earlier builds of `main`.
 
 ### Fixed
 
+- `hl restore` no longer says "there was no data before" when it took no safety backup: the old
+  database may also have been too damaged to back up, and kept aside.
+- `hl backup --help` and the hints no longer suggest `docker compose run` in the app's folder: it
+  acts on another compose project than hl's, so it could back up the wrong database.
 - Moving an app to `apps/<app>/` no longer leaves Docker volumes that point at its old `data/<app>`
   folder: `hl init` removes them after the move, and `hl up` removes one an earlier move left, also
   when the app no longer uses it. Only volumes hl made, whose folder is gone and that no container
