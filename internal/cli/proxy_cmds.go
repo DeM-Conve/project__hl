@@ -66,7 +66,7 @@ func proxyClash(cfg *config.Config) error {
 	if err == nil {
 		for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
 			name, dir, ok := strings.Cut(line, "|")
-			if ok && dir != "" && !samePath(dir, cfg.ProxyDir()) && !samePath(proxyHome(dir), cfg.Dir) {
+			if ok && dir != "" && !inState(cfg, dir) && !samePath(proxyHome(dir), cfg.Dir) {
 				return fmt.Errorf("the proxy project %q is run by another homelab (%s) - to run this one beside it, "+
 					"give it a name: `hl set name=<name>` and `hl set proxy port=<free port>` (if that homelab is gone: docker rm -f %s)",
 					p.Project, proxyHome(dir), name)

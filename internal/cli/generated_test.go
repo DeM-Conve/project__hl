@@ -160,3 +160,52 @@ func TestOwnerOfGeneratedFiles(t *testing.T) {
 	r := f.hlCtx(context.Background(), "up")
 	contains(t, "clash", r.errOut, "run by another homelab ("+real+")")
 }
+
+// The same homelab seen by an hl with another state folder (sudo, cron): its containers are this
+// homelab's, also when that folder can't be read.
+func TestOwnerWithAnotherStateFolder(t *testing.T) {
+	f := newFake(t)
+	lab := f.lab("lab", "apps:\n  blog: {path: '"+f.app("blog", webModel2)+"'}\n")
+	root := filepath.Join("/root/.local/state/hl", filepath.Base(config.StateRoot(lab)))
+	f.containers(ctr("hl-proxy", "traefik", "running", "Up", filepath.Join(root, "proxy", "compose.yml")),
+		ctr("hl-blog", "web", "running", "Up", "/code/blog/compose.yml,"+filepath.Join(root, "apps", "blog", "override.yml")))
+	f.on(rule{Match: []string{"ps -a --filter"}, Stdout: "hl-proxy-traefik-1|" + filepath.Join(root, "proxy") + "\n"})
+	lacks(t, "status", f.must("status").out, "another homelab")
+	f.must("up")
+	f.must("down")
+	if got := f.find("--project-name hl-blog", " down"); len(got) != 1 {
+		t.Errorf("blog wasn't stopped: %v", got)
+	}
+}
+
+// The proxy may have been started through a link to the homelab: what it mounts still stays.
+func TestTidySeesMountsThroughLink(t *testing.T) {
+	f, lab := earlierLab(t, "generated")
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(lab, link); err != nil {
+		t.Skip("needs symlinks:", err)
+	}
+	f.containers()
+	f.on(rule{Match: []string{mountsPs}, Stdout: "hl-proxy-traefik-1\t/var/run/docker.sock," + filepath.Join(link, "generated", "proxy", "traefik.yml") + "\n"})
+	contains(t, "up blog", f.must("up", "blog").out, "hl-proxy-traefik-1 mounts files")
+	if !exists(filepath.Join(lab, "generated", "proxy", "traefik.yml")) {
+		t.Error("removed a file the proxy mounts")
+	}
+}
+
+// A builds.json on its own that isn't a build record is the user's.
+func TestTidyKeepsForeignBuildsFile(t *testing.T) {
+	f, lab := earlierLab(t, "generated")
+	dir := filepath.Join(lab, "apps", "blog", "generated")
+	if err := os.Remove(filepath.Join(dir, "override.yml")); err != nil {
+		t.Fatal(err)
+	}
+	mine := filepath.Join(dir, "builds.json")
+	write(t, mine, `{"builds": [1, 2]}`)
+	f.containers()
+	f.must("up")
+	f.must("remove", "blog")
+	if !exists(mine) {
+		t.Error("deleted a file hl didn't write")
+	}
+}

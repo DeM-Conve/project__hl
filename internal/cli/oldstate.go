@@ -7,6 +7,7 @@ package cli
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -100,13 +101,16 @@ func mountsFrom(ctx context.Context, dirs []string) (string, error) {
 	}
 	for _, l := range strings.Split(out, "\n") {
 		name, mounts, _ := strings.Cut(l, "\t")
-		for _, d := range dirs {
-			// Docker has the path as hl gave it, which may have gone through a symlink.
-			real := d
-			if parent, err := filepath.EvalSymlinks(filepath.Dir(d)); err == nil {
-				real = filepath.Join(parent, filepath.Base(d))
+		// Docker has the paths as hl gave them: the homelab's, or through any symlink to it.
+		all := mounts
+		for _, m := range strings.Split(mounts, ",") {
+			if filepath.IsAbs(m) {
+				all += "," + resolved(m)
 			}
-			if strings.Contains(mounts, d+string(filepath.Separator)) || strings.Contains(mounts, real+string(filepath.Separator)) {
+		}
+		for _, d := range dirs {
+			real := filepath.Join(resolved(filepath.Dir(d)), filepath.Base(d))
+			if strings.Contains(all, d+string(filepath.Separator)) || strings.Contains(all, real+string(filepath.Separator)) {
 				return name, nil
 			}
 		}
@@ -151,7 +155,7 @@ func removeOldRoot(cfg *config.Config, root string) bool {
 
 // removeOldFiles removes the files hl generated in dir, then dir if nothing else is in it, and
 // reports whether there were any. A build record has nothing in it that says it is hl's: it counts
-// in an app's folder, or beside a file that is.
+// beside a file that is, or in an app's folder when it reads like one.
 func removeOldFiles(dir string, isApp bool) bool {
 	if !isRealDir(dir) {
 		return false
@@ -167,7 +171,7 @@ func removeOldFiles(dir string, isApp bool) bool {
 			removed = os.Remove(path) == nil || removed
 		}
 	}
-	if builds := filepath.Join(dir, defaults.BuildStateFile); isApp || removed {
+	if builds := filepath.Join(dir, defaults.BuildStateFile); removed || isApp && buildRecord(builds) {
 		removed = os.Remove(builds) == nil || removed
 	}
 	empty := os.Remove(dir) == nil
@@ -183,6 +187,13 @@ func generatedFile(path string) bool {
 	b, err := os.ReadFile(path)
 	first, _, _ := bytes.Cut(b, []byte("\n"))
 	return err == nil && bytes.Contains(first, []byte(defaults.GeneratedMark))
+}
+
+// buildRecord reports whether the file reads like what recordBuilds writes: a hash per service.
+func buildRecord(path string) bool {
+	b, err := os.ReadFile(path)
+	var record map[string]string
+	return err == nil && json.Unmarshal(b, &record) == nil
 }
 
 // filesIn are the files in dir and its folders, as paths from dir; at most a few.

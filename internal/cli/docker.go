@@ -152,14 +152,13 @@ func (inv *inventory) owner(cfg *config.Config, project string) string {
 			mine = append(mine, filepath.Join(d, state)+string(filepath.Separator))
 		}
 	}
-	mine = append(mine, cfg.StateRoot()+string(filepath.Separator))
 	for _, c := range inv.of(project) {
 		if c.configFiles == "" {
 			continue
 		}
 		// The label joins the files with commas, which a path may contain too: look for a file
 		// that starts with our folder rather than splitting.
-		ours := false
+		ours := inState(cfg, c.configFiles)
 		for _, m := range mine {
 			if strings.HasPrefix(c.configFiles, m) || strings.Contains(c.configFiles, ","+m) {
 				ours = true
@@ -173,6 +172,14 @@ func (inv *inventory) owner(cfg *config.Config, project string) string {
 		}
 	}
 	return ""
+}
+
+// inState reports whether a path (or a list of them) is in the homelab's config.StateRoot, also
+// under another user's or $XDG_STATE_HOME's state folder (sudo, cron), which may not be readable:
+// the folder's name has the hash of the homelab's path.
+func inState(cfg *config.Config, paths string) bool {
+	sep := string(filepath.Separator)
+	return strings.Contains(paths, sep+filepath.Join(defaults.UserStateDir, filepath.Base(cfg.StateRoot()))+sep)
 }
 
 // homelabOf finds the homelab folder in a config_files label, whose last file is one hl
