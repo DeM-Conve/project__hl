@@ -46,7 +46,7 @@ func contract(name string, m *compose.Model) (stop []string, err error) {
 	}
 	if v != defaults.BackupContractVersion {
 		return nil, withHint(fmt.Errorf("%s: its %s service follows backup contract version %q; this hl knows version %s",
-			name, defaults.BackupService, v, defaults.BackupContractVersion), "update hl, or use the app's own backup scripts")
+			name, defaults.BackupService, v, defaults.BackupContractVersion), "update hl (hl update), or back up with the app's own backup service (docker compose run --rm %s), as its README says", defaults.BackupService)
 	}
 	for _, svc := range strings.Split(s.Labels[defaults.BackupStopLabel], ",") {
 		if svc = strings.TrimSpace(svc); svc == "" {

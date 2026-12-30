@@ -133,7 +133,8 @@ func TestBackupNewerContract(t *testing.T) {
 	if r.code != 1 {
 		t.Fatalf("want a failure: %s", r)
 	}
-	contains(t, "version", r.errOut, `contract version "2"`, "update hl")
+	contains(t, "version", r.errOut, `contract version "2"`, "hl update", "own backup service")
+	lacks(t, "hint", r.errOut, "script")
 	if runs := f.find("run --rm"); len(runs) > 0 {
 		t.Errorf("ran a contract hl doesn't know: %v", runs)
 	}
