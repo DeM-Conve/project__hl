@@ -271,7 +271,7 @@ func root() *cobra.Command {
 		Short: "Run your self-hosted apps behind one proxy, each from its own folder, unmodified",
 		Long: `hl runs apps that each come with their own docker compose file behind one
 Traefik proxy, from a homelab folder that holds the config (hl.yml) and every
-app's data (data/<app>/).
+app's things (apps/<app>/: .env, backups and data).
 
   hl init ~/homelab           create the homelab folder
   hl add ~/code/my-app        add an app (its folder, with a compose file)

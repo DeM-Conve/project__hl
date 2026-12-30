@@ -110,6 +110,19 @@ func TestInitMovesToAppFolders(t *testing.T) {
 	}
 }
 
+// An empty backups folder where the archives go is no reason to stop.
+func TestInitMovesOverEmptyBackups(t *testing.T) {
+	f, lab := oldLayoutLab(t)
+	backups := filepath.Join(lab, "apps", "notes", "backups")
+	if err := os.MkdirAll(backups, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	f.must("init", lab, "--yes")
+	if !exists(filepath.Join(backups, newest)) || !exists(filepath.Join(lab, "apps", "notes", "data", "pgdata", "PG_VERSION")) {
+		t.Error("not moved")
+	}
+}
+
 // Docker's volumes still point at the folder that moved: init removes them, not an ordinary one.
 func TestInitRemovesOldVolumes(t *testing.T) {
 	f, lab := oldLayoutLab(t)

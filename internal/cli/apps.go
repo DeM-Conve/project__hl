@@ -24,7 +24,7 @@ func addCmd() *cobra.Command {
 		Short: "Add an app: a folder with its own compose file",
 		Long: `Add an app to hl.yml. hl finds the service that publishes a port and serves it
 through the proxy instead; the app's files are not changed. Named volumes are
-kept in <homelab>/data/<app>/<volume>.
+kept in <homelab>/apps/<app>/data/<volume>.
 
 Settings after the folder are the ones hl set <app> takes, plus name (default: the
 folder's name, less a strip_prefix): ` + strings.Join(addKeys(), ", ") + `.

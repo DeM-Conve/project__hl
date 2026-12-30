@@ -226,6 +226,7 @@ func moveApp(cfg *config.Config, name string) error {
 	from, to := filepath.Join(cfg.OldDataDir(name), defaults.BackupsDir), filepath.Join(home, defaults.BackupsDir)
 	moved := hasArchives(from)
 	if moved {
+		_ = os.Remove(to) // an empty one is in the way (os.Rename replaces no folder)
 		if err := os.Rename(from, to); err != nil {
 			return err
 		}

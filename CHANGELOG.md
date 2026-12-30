@@ -379,6 +379,9 @@ release differs from earlier builds of `main`.
   uses; data is never touched.
 - Setting a homelab-wide `BACKUP_LOCATION` names the apps whose own `.env` value it overrides,
   with the command that keeps each; while an app has one, hl's hints configure backups per app.
+- `hl init` moves an app to `apps/<app>/` also when an empty `apps/<app>/backups/` is there, instead
+  of stopping with "file exists".
+- The help of `hl` and `hl add` names the folders where an app's data is now, `apps/<app>/data/`.
 - A `generated/` folder with your own files in it no longer fails every command: `hl down`,
   `status` and `logs` work, and hl neither writes into it nor removes from it.
 - The `.gitignore` lines hl writes are `/generated/` and `/.hl`, so folders of those names
