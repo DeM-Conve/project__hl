@@ -219,7 +219,13 @@ Sets this homelab apart from others on the same Docker; see
 
 | Key | Default | What it does |
 | --- | --- | --- |
-| `keep_backups` | `3` | How many backup archives hl keeps of each app that follows the [backup contract](backup-contract.md), all kinds counted: the one with the most user data and the newest others. At least 2. An app's own `keep_backups` wins. `hl set keep_backups=5`, then `hl up` ([details](guides/backup.md#how-many-backups-are-kept)). |
+| `keep_backups` | `3` | How many backup archives hl keeps of each app that follows the [backup contract](backup-contract.md), all kinds counted: the one with the most user data and the newest others. At least 2. An app's own `keep_backups` wins. `hl set keep_backups=5`; the next `hl backup` applies it ([details](guides/backup.md#how-many-backups-are-kept)). |
+
+## Backups pushed to git
+
+| Key | Default | What it does |
+| --- | --- | --- |
+| `push_backups` | `false` | After a successful `hl backup`, commit the new archives in `apps/<app>/backups` and the deletion of old ones, and push them to the upstream of the homelab's git branch. The archives are not encrypted: only for a private repository. `hl set push_backups=true` turns it on ([details](guides/backup.md#backups-in-git)). |
 
 ## Variables hl provides
 

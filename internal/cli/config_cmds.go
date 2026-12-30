@@ -379,7 +379,9 @@ func editScope(ctx context.Context, scope string, changes []config.Change) error
 			say("set %s%s %s= %s", prefix, c.Key, c.Op, c.Value)
 		}
 	}
-	say("apply it: %s", applyCommand(scope, changes))
+	if apply := applyCommand(scope, changes); apply != "" {
+		say("apply it: %s", apply)
+	}
 	if scope == config.HomelabScope {
 		overriddenBackupLocation(home, changes)
 	}
@@ -561,10 +563,19 @@ func renameApp(ctx context.Context, home, old, new string) error {
 	return nil
 }
 
-// applyCommand is what makes changes to scope take effect.
+// applyCommand is what makes changes to scope take effect; "" when they already have.
 func applyCommand(scope string, changes []config.Change) string {
-	if !slices.ContainsFunc(changes, func(c config.Change) bool { return c.Key != "keep_backups" }) {
+	// hl backup reads these two itself.
+	keep, others := false, false
+	for _, c := range changes {
+		keep = keep || c.Key == "keep_backups"
+		others = others || c.Key != "keep_backups" && c.Key != "push_backups"
+	}
+	switch {
+	case !others && keep:
 		return "hl backup (it deletes the older ones)"
+	case !others:
+		return ""
 	}
 	switch scope {
 	case config.HomelabScope:
@@ -573,7 +584,7 @@ func applyCommand(scope string, changes []config.Change) string {
 			switch k, _, _ := strings.Cut(c.Key, "."); k {
 			case "name":
 				return "hl up (the apps and the proxy start under the new names)"
-			case "keep_backups":
+			case "keep_backups", "push_backups":
 			case "env":
 				env = true
 			default:

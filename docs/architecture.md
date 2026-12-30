@@ -375,6 +375,19 @@ warns. Kept apps are never re-mapped.
   `hl_backup-rotation` project, its image and `generated/_backup-rotation/`. It leaves them, with a
   note, while an app's scheduler of that earlier hl still runs (`hl up <other app>`): nothing else
   would delete that app's old backups.
+- `hl backup` ends with `pushBackups` (`internal/cli/backuppush.go`) when `push_backups` is true, no app
+  failed and at least one was backed up. It comes after every app's `rotateBackups`, so the new archives and
+  the deletions are one commit. git runs without the variables of `git rev-parse
+  --local-env-vars` (a `GIT_DIR` from a hook would redirect it) and, without a terminal, without
+  prompts. hl warns and commits nothing unless the homelab folder is the top of the work tree, on a
+  branch with an upstream, with no merge, rebase, cherry-pick or revert in progress. `git status` lists
+  the changed `*.tar.gz` in the apps' `backups/` (`.gitignore` applies; `pgdata-cold-*` and an app's own
+  folder in `apps/` are left out), `git add` and `git commit --only` take exactly those paths, so the
+  user's staged changes stay staged; after a refused commit they are unstaged again, since `git merge
+  --abort` deletes staged new files. The push names the upstream's remote and ref and the checked
+  commit, and is skipped when a commit not in the upstream isn't hl's (another subject than
+  `BackupCommitPrefix`, or other files). A failure is a warning with git's output, exit 0. git's own
+  config decides the account and identity.
 - `backup` and `restore` (`internal/cli/backup.go`) drive an app's own `backup` service as
   [backup-contract.md](backup-contract.md) describes.
   `loadBackupApp` reads the app's model first, without preparing it (`project` + `Model`), and
@@ -475,7 +488,7 @@ encoder's output (a blank line inside a block scalar), the encoder's output is w
 - `hl set` (`config.Edit`, `internal/config/set.go`) change keys of one scope: an
   app (`config.EditApp`), the proxy (`config.ProxyScope`, i.e. `proxy`, the reserved app name,
   so never an app) or the homelab's own settings (`config.HomelabScope`, no first argument:
-  `env`, `name`, `projects`, `ignore`, `strip_prefix`, `keep_backups`).
+  `env`, `name`, `projects`, `ignore`, `strip_prefix`, `keep_backups`, `push_backups`).
   Keys and their types come from the `App`/`Proxy`/`Config` structs by reflection (ints parsed,
   bools as true/false, lists split on commas, map fields as `env.NAME`). A list takes `key=`
   (replace), `key+=` (add the entries not in it, `config.OpAdd`) or `key-=` (remove them, each

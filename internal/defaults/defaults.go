@@ -337,6 +337,18 @@ var CandidateProjects = []string{"code", "projects", "src"}
 // apps on them, so it must refuse the file.
 const ConfigVersion = 2
 
+// With push_backups, hl backup commits from an app's backup folder BackupArchives, but not
+// BackupColdCopies, as GitignoreApps does. BackupCommitPrefix starts the message, and is how hl
+// knows its own commits.
+const (
+	BackupArchives     = "*.tar.gz"
+	BackupColdCopies   = "pgdata-cold-*"
+	BackupCommitPrefix = "chore: back up "
+)
+
+// GitInProgress are the files in .git of a merge, rebase, cherry-pick, revert or am that isn't finished.
+var GitInProgress = []string{"MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "SQUASH_MSG", "rebase-merge", "rebase-apply", "sequencer"}
+
 // The backup contract (docs/backup-contract.md): `hl backup` and `hl restore` drive an app's own
 // `backup` service, found by its compose labels. Nothing about it is in hl.yml.
 const (

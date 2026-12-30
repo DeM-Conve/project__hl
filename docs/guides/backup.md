@@ -145,6 +145,27 @@ people stored). Neither is encrypted.** Push them only to a private repository y
 remember that git history keeps them after hl deletes or changes the files, so the repository
 grows. Git hosts also limit file size.
 
+**hl can do it for the archives.** It is off by default, because the archives are not encrypted and hl
+can't tell whether your repository is private. Give the branch an upstream (`git push -u origin main`
+once), then `hl set push_backups=true`. From then on a successful `hl backup` commits the archives in
+`apps/<app>/backups` that are new, and the deletion of the older ones, in one commit, and pushes it to
+that upstream, printing its URL:
+
+- Nothing else goes into the commit: your other changes, staged or not, stay as they are.
+- hl pushes only its own commits. While you have commits that aren't pushed yet, it commits the
+  archives, warns, and leaves the push to you.
+- git uses the repository's own settings: your name, credentials, remote and hooks. Without a
+  terminal (cron, say) git and ssh fail instead of asking for a password: use a credential helper or
+  an ssh agent there.
+- When the push fails (no network, or the remote has commits you haven't pulled), the backup still
+  counts. hl shows git's error; the commit waits, and goes with the next push, yours or the next
+  `hl backup`'s.
+- hl commits nothing, and warns, when the homelab folder isn't itself the git repository, isn't on a
+  branch with an upstream, or is in the middle of a merge, rebase, cherry-pick or revert.
+- When an app's backup failed, hl commits nothing; the next successful `hl backup` does.
+- `hl restore` commits nothing: its safety backup, and what hl deletes after it, go with the next
+  `hl backup`. Archives outside the homelab (`BACKUP_LOCATION` on a drive) are not committed.
+
 On a new machine, clone the homelab and the apps, `hl init <the clone>`, `hl up`, then
 `hl restore <app> latest` for each app. The apps start with the `.env` files from the clone; hl
 makes those readable by you only again.

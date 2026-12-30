@@ -184,6 +184,11 @@ with the most user data and the 2 newest others. It deletes the rest right
 after every backup; copy one you want to keep out of the folder. Another
 number: hl set keep_backups=5, or for one app hl set my-app keep_backups=5.
 
+After hl set push_backups=true, a successful hl backup also commits the archives
+in apps/<app>/backups, nothing else, and pushes them to the upstream of the
+homelab's git branch. They are NOT encrypted: only for a private repository. It
+is off by default. A failed push is a warning.
+
 A tagged backup is the app's own command, in the app's folder:
 docker compose run --rm backup backup create --tag <tag>
 
@@ -290,6 +295,8 @@ func backupApps(ctx context.Context, cfg *config.Config, names []string, all boo
 		say("%snothing was backed up: no app that can be is running - start them with `hl up`%s", yellow, reset)
 	}
 	switch {
+	case len(failed) == 0 && len(made) > 0:
+		return pushBackups(ctx, cfg)
 	case len(failed) == 0:
 		return nil
 	case len(names) == 1:

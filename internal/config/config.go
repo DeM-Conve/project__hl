@@ -53,6 +53,9 @@ type Config struct {
 	StripPrefix []string `yaml:"strip_prefix,omitempty"`
 	// --- end projects ---
 
+	// Commit and push new backups after hl backup. Off unless set: the archives are not encrypted.
+	PushBackups bool `yaml:"push_backups,omitempty"`
+
 	// Dir is the homelab folder hl.yml was read from.
 	Dir string `yaml:"-"`
 }

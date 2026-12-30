@@ -75,6 +75,9 @@ here changes (a release, a pending item done, a question answered). Last reviewe
   service, so their schedules don't run: backups are made only on request. `hl up` removes the
   rotation container, image and folder of an earlier build.
   `hl restore <app> latest` names a safety backup when that is the only one with data.
+- **Backups pushed to git** (2026-12-30): with `push_backups: true` (off by default), `hl backup` commits
+  the archives and pushes them to the upstream of the homelab's branch. Tested with real git
+  against a local bare repository.
 - **Off-machine backups** (2026-12-04): `BACKUP_LOCATION` is the one setting for where backups
   go. hl no longer writes it into an app's env; it gives `${HL_DATA}/backups` as a default
   (`hl default` in `hl status <app>`) unless the shared env, the app's env or its `.env` sets it, so
