@@ -1,12 +1,12 @@
 # Status
 
 Where hl stands and what is left. Read this before starting new work. Update it when something
-here changes (a release, a pending item done, a question answered). Last reviewed 2026-10-23. The v1 task list is
+here changes (a release, a pending item done, a question answered). Last reviewed 2026-12-30. The v1 task list is
 [product-plan.md](product-plan.md).
 
 ## Current state
 
-- Every command in the README is implemented. hl runs the maintainer's homelab (five apps, path
+- Every command in the README is implemented. hl runs the maintainer's homelab (path
   routing, fixed proxy subnet, shared `TZ`), which is how it is tested end to end.
 - **CLI first** (2026-10-27): the goal is that a user never has to open `hl.yml`. `hl set`
   cover every app key, every `proxy.*` key (`hl set proxy port=8080`) and the shared env

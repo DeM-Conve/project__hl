@@ -1,8 +1,7 @@
 # Backup contract, version 1
 
 One way for a self-hosted app to take, list, verify and restore backups, so a plain `docker compose`
-user, the app's own `scripts/backup.sh` / `scripts/restore.sh`, and `hl backup` / `hl restore` all drive
-it the same way. Nothing in it is hl-specific: an app that follows it works without hl.
+user and `hl backup` / `hl restore` drive it the same way. Nothing in it is hl-specific: an app that follows it works without hl.
 
 An app implements it with its own small `backup` image (Postgres apps: `pg_dump`/`psql`; SQLite apps:
 `VACUUM INTO`), scheduled with supercronic.
@@ -39,7 +38,7 @@ the image is **`backup`**.
   A manual `backup create` still creates one, with `user_rows=0`. So a fresh install, or an app whose data
   was lost, never fills the folder with empty archives that would push the good ones out (§4).
 - `restore` assumes the services in `backup.stop` are already stopped and the database service (if any)
-  is running. Stopping and starting them is the caller's job (scripts/restore.sh or hl), see §5.
+  is running. Stopping and starting them is the caller's job (the user with `docker compose`, or hl), see §5.
 - When there is no data yet, `restore` takes no safety backup and prints nothing on stdout; a
   caller treats empty stdout after exit `0` as "no safety backup", not as an error.
 - **`latest`** is the newest archive whose tag is not `pre-restore`: undoing a restore (going
@@ -107,11 +106,15 @@ Retention keeps an untagged archive when any of these holds, and deletes the oth
   or of its month (`BACKUP_KEEP_MONTHS`);
 - it is the **newest archive with user data**: the newest untagged archive whose `user_rows` is
   above 0 or unknown (§3). Retention never deletes it, however old, so a run of empty archives
-  can't push the last good one out.
+  can't push the last good one out;
+- it is the **fullest archive**: the untagged archive holding the most data, as the app measures it
+  (its rows, or the size of its dump), the newest of equals. Retention never deletes it, so backups
+  taken after a data loss, when a few new rows make the app "have data" again, can't push the full
+  one out.
 
 Tagged archives (`pre-restore` and any `--tag`) are never deleted by retention.
 
-By default only the last 3 untagged archives (and the newest one with data) are kept; the hours,
+By default only the last 3 untagged archives (plus the newest one with data and the fullest one) are kept; the hours,
 days, weeks and months rules are off at `0` and, when set, only keep more. A value that is not a
 whole number makes retention fail (exit `2`) without removing anything.
 
@@ -123,7 +126,7 @@ whole number makes retention fail (exit `2`) without removing anything.
   safety backup) goes there, so pointing it off the machine keeps the backups when the machine
   is lost.
 
-## 5. Restore, end to end (what scripts/restore.sh and hl both do)
+## 5. Restore, end to end (what hl does, or a user with `docker compose`)
 
 0. `latest` resolves to a name first: the first line of `backup list` whose tag is not
    `pre-restore` (§2), so the archive verified, confirmed and restored is the same one.
@@ -131,7 +134,7 @@ whole number makes retention fail (exit `2`) without removing anything.
    `user_rows` above 0 or unknown, the caller says so and stops (exit `2`):
    `latest (<name>) has no user data; the newest backup with data is <name2> - restore it by name`.
    Restoring an empty archive over a real one is then always an explicit choice, by name.
-   (hl reads `backup-info.txt` from the archive on the host; a script reads it with `tar -xzOf`.)
+   (hl reads `backup-info.txt` from the archive on the host; by hand, `tar -xzOf <archive> backup-info.txt`.)
 1. `backup verify <name>`; stop on failure.
 2. Confirm with the user (skip with `--yes`).
 3. `docker compose stop <backup.stop services>`.
@@ -142,7 +145,7 @@ whole number makes retention fail (exit `2`) without removing anything.
 ## 6. Older backups
 
 Each app's `backup restore` also accepts its own pre-contract files (e.g. the old `*.sql.gz` from
-`postgres-backup-local` or an earlier `scripts/backup.sh`, including those under `daily/ weekly/ monthly/ last/`),
+`postgres-backup-local` or an earlier backup script of its own, including those under `daily/ weekly/ monthly/ last/`),
 treating them as `format=0`. `backup list` shows them too, after the contract archives.
 
 ## 7. hl
