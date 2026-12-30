@@ -152,18 +152,18 @@ in hl may assume the maintainer's setup.
 ## 8. Quality (P0)
 
 - [x] Automated tests for every command with a fake `docker` (`internal/cli/fake_test.go`).
-- [ ] Optional end-to-end script (`make e2e` / `scripts/e2e.sh`) that runs a real tiny homelab
+- [ ] Optional end-to-end script (`go run ./scripts/e2e`) that runs a real tiny homelab
   with Docker: init -> add two sample apps -> up -> curl both URLs -> init again -> down.
 - [x] Sample apps in `examples/` (a static site, an app needing a base path) used by docs and e2e.
 - [x] gofmt, vet, staticcheck and golangci-lint clean. No CI, by the maintainer's choice - all checks
-  run locally before every release (`scripts/check.sh`).
+  run locally before every release (`go run ./scripts/check`).
 - [x] Linux and macOS, amd64 and arm64 builds; Windows gets a friendly "not supported". (Builds
   done in `.goreleaser.yaml`; the Windows message is in code.)
 
 ## 9. Release and distribution (P0)
 
-- [x] GoReleaser config checked (`goreleaser check` + snapshot, SBOMs), install.sh with checksum
-  verification, `--version`/`--dir`, shellcheck clean.
+- [x] GoReleaser config checked (`goreleaser check` + snapshot, SBOMs), release archives with
+  `checksums.txt`; no install script (`go install` or the archive).
 - [x] CHANGELOG (Keep a Changelog), RELEASING.md steps, Conventional Commits in CONTRIBUTING.
 - [!] Tag and publish v0.1.0 - maintainer's go.
 - [!] Homebrew tap repo `DeM-Conve/homebrew-tap` - maintainer creates it, then the commented block

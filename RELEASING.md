@@ -9,8 +9,7 @@ follow [semantic versioning](https://semver.org/); tags look like `v0.1.0`.
 - Go (the version in `go.mod` or newer), Docker with compose v2.24+ (to try the build).
 - [GoReleaser v2](https://goreleaser.com/install/) and [syft](https://github.com/anchore/syft#installation)
   (GoReleaser calls syft for the SBOMs) on `PATH`.
-- [shellcheck](https://www.shellcheck.net) and the [GitHub CLI](https://cli.github.com), logged in
-  as the repository owner (`gh auth status`).
+- The [GitHub CLI](https://cli.github.com), logged in as the repository owner (`gh auth status`).
 - Git identity for this repo: `git config user.name DeM-Conve` and
   `git config user.email 154665057+DeM-Conve@users.noreply.github.com`.
 
@@ -27,18 +26,17 @@ Replace `0.1.0` with the version you release.
 2. **Run every check.**
 
    ```sh
-   test -z "$(gofmt -l .)" && go vet ./... && go test ./...
-   shellcheck install.sh
+   go run ./scripts/check
    goreleaser check
    goreleaser release --snapshot --clean        # builds dist/ without publishing
-   v=$(basename dist/hl_*_"$(go env GOOS)"_"$(go env GOARCH)".tar.gz | cut -d_ -f2)
-   HL_DOWNLOAD_URL="file://$PWD/dist" sh install.sh --version "$v" --dir /tmp/hl-try
+   (cd dist && sha256sum -c --ignore-missing checksums.txt)
+   mkdir -p /tmp/hl-try
+   tar -xzf dist/hl_*_"$(go env GOOS)"_"$(go env GOARCH)".tar.gz -C /tmp/hl-try hl
    /tmp/hl-try/hl --version
    ```
 
-   That installs the snapshot (version `<next patch>-next`) through the real install script and
-   checksum check. Try the snapshot binary for real
-   (`hl doctor`, `hl up` on a test homelab, e.g. with `examples/`).
+   That unpacks the snapshot (version `<next patch>-next`) as a user downloading it would. Try
+   the snapshot binary for real (`hl doctor`, `hl up` on a test homelab, e.g. with `examples/`).
 
 3. **Update CHANGELOG.md.** Rename `## [Unreleased]` to `## [0.1.0] - YYYY-MM-DD` (today), add a
    new empty `## [Unreleased]` above it, and update the links at the bottom:
@@ -77,12 +75,12 @@ Replace `0.1.0` with the version you release.
 
    ```sh
    gh release view v0.1.0
-   curl -fsSL https://raw.githubusercontent.com/DeM-Conve/project__hl/main/install.sh | sh -s -- --dir /tmp/hl-check
-   /tmp/hl-check/hl --version                      # hl v0.1.0 (commit ..., built ...)
-   go install github.com/DeM-Conve/project__hl/cmd/hl@v0.1.0
+   gh release download v0.1.0 -D /tmp/hl-check     # then check and unpack as in step 2
+   GOBIN=/tmp/hl-check/go go install github.com/DeM-Conve/project__hl/cmd/hl@v0.1.0
+   /tmp/hl-check/go/hl --version                   # hl v0.1.0
    ```
 
-   The README's release badge and the install script's "latest" lookup pick it up within minutes.
+   The README's release badge and `go install ...@latest` pick it up within minutes.
 
 If something goes wrong after the tag is pushed but before anyone could download it, delete the
 release and the tag (`gh release delete v0.1.0 --cleanup-tag`), fix, and start again. Once a

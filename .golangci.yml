@@ -1,4 +1,4 @@
-# golangci-lint v2, run locally (scripts/check.sh); there is no CI.
+# golangci-lint v2, run locally (go run ./scripts/check); there is no CI.
 version: "2"
 linters:
   settings:

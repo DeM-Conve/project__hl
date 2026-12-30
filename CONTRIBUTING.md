@@ -24,14 +24,14 @@ plugin v2.24+.
 
 ```sh
 go build -o hl ./cmd/hl
-scripts/check.sh            # every check; run it before each commit and before a release
-scripts/check.sh --quick    # the same without the race detector, golangci-lint and cross builds
+go run ./scripts/check          # every check; run it before each commit and before a release
+go run ./scripts/check --quick  # the same without the race detector, golangci-lint and cross builds
 ```
 
-`scripts/check.sh` runs gofmt, `go vet`, staticcheck, golangci-lint, the tests with the race
-detector, shellcheck on `install.sh` and `scripts/*.sh` (skipped if shellcheck isn't installed),
-and builds for every release platform. There is no CI, so it is the check before you commit,
-open a pull request or cut a release, and everything in it must pass.
+`go run ./scripts/check` runs gofmt, `go vet`, staticcheck, golangci-lint, the tests with the
+race detector, and builds for every release platform. There is no CI, so it is the check before
+you commit, open a pull request or cut a release, and everything in it must pass. The repository
+has no shell scripts: write tooling in Go.
 
 It needs network access the first time: staticcheck and golangci-lint run with `go run` at pinned
 versions (downloaded into Go's module cache), and Go downloads the toolchain they need if yours
@@ -86,7 +86,7 @@ hl uses [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/):
 | `docs` | README, guides, docs/, comments only |
 | `test` | tests only |
 | `refactor` | code changes that don't change behaviour |
-| `build` | GoReleaser, install.sh, go.mod |
+| `build` | GoReleaser, go.mod |
 | `chore` | everything else (release commits, housekeeping) |
 
 Scopes are optional and name the area: `feat(add): ...`, `fix(config): ...`. Mark breaking

@@ -26,6 +26,15 @@ import (
 func TestMain(m *testing.M) {
 	switch name := filepath.Base(os.Args[0]); name {
 	case "docker", "git", "lsof", "xdg-open":
+		// The two simpler fake dockers, each picked by the variable its test sets.
+		if name == "docker" {
+			if m := os.Getenv(fakeDockerModelEnv); m != "" {
+				os.Exit(modelDocker(m, os.Args[1:]))
+			}
+			if os.Getenv("HL_TEST_DOCKER_LOG") != "" {
+				os.Exit(initSyncDocker(os.Args[1:]))
+			}
+		}
 		os.Exit(fakeMain(name, os.Args[1:]))
 	case "hl":
 		// hl itself, for tests that need several processes at once.
@@ -155,6 +164,23 @@ func fakeMain(name string, args []string) int {
 	return 0
 }
 
+// linkFake links the test binary into bin under each name, so that running the name runs
+// TestMain's fake.
+func linkFake(t *testing.T, bin string, names ...string) {
+	t.Helper()
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range names {
+		if err := os.Symlink(exe, filepath.Join(bin, n)); err != nil {
+			t.Skip("needs symlinks:", err)
+		}
+	}
+	// A race-detector build sleeps a second at exit; the fake runs dozens of times.
+	t.Setenv("GORACE", "atexit_sleep_ms=0")
+}
+
 // fake is a test's world: a fresh user's home (with spaces in its path), no
 // hl state, and only the fake commands on PATH.
 type fake struct {
@@ -174,15 +200,7 @@ func newFake(t *testing.T) *fake {
 			t.Fatal(err)
 		}
 	}
-	exe, err := os.Executable()
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, n := range []string{"docker", "git"} {
-		if err := os.Symlink(exe, filepath.Join(f.bin, n)); err != nil {
-			t.Skip("needs symlinks:", err)
-		}
-	}
+	linkFake(t, f.bin, "docker", "git")
 	t.Setenv("PATH", f.bin)
 	t.Setenv("HOME", f.home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(f.home, ".config"))

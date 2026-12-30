@@ -50,8 +50,8 @@ and proxy files) and `internal/compose` (runs `docker compose`, reads the model)
 ## Checks
 
 ```sh
-scripts/check.sh          # gofmt, vet, staticcheck, golangci-lint, go test -race, shellcheck, cross builds
-scripts/check.sh --quick  # the same without race, golangci-lint and cross builds
+go run ./scripts/check          # gofmt, vet, staticcheck, golangci-lint, go test -race, shellcheck, cross builds
+go run ./scripts/check --quick  # the same without race, golangci-lint and cross builds
 go build -o hl ./cmd/hl
 ```
 

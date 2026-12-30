@@ -168,7 +168,7 @@ const (
 	ReleasesPage       = "https://github.com/DeM-Conve/project__hl/releases"
 	UpdateCheckTimeout = 3 * time.Second
 	// InstallCommand installs (or updates to) the latest release.
-	InstallCommand = "curl -fsSL https://raw.githubusercontent.com/DeM-Conve/project__hl/main/install.sh | sh"
+	InstallCommand = "go install github.com/DeM-Conve/project__hl/cmd/hl@latest"
 )
 
 // `hl update`: hl's Go module (how it recognises its source checkout, and what it installs

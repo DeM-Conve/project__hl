@@ -33,7 +33,7 @@ builds:
 archives:
   - id: hl
     formats: [tar.gz]
-    # hl_0.1.0_linux_amd64.tar.gz; install.sh relies on this name.
+    # hl_0.1.0_linux_amd64.tar.gz
     name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
     files:
       - README.md
@@ -41,7 +41,7 @@ archives:
       - CHANGELOG.md
 
 checksum:
-  # install.sh relies on this name and on sha256.
+  # The README tells people to check downloads against this file.
   name_template: checksums.txt
   algorithm: sha256
 
@@ -83,8 +83,8 @@ release:
   draft: false
   prerelease: auto
   footer: |
-    Install: `curl -fsSL https://raw.githubusercontent.com/DeM-Conve/project__hl/main/install.sh | sh`
-    (or `HL_VERSION={{ .Tag }}` to pin this release). Verify a manual download with
+    Install: download the archive for your machine below, or
+    `go install github.com/DeM-Conve/project__hl/cmd/hl@{{ .Tag }}`. Verify a download with
     `sha256sum -c --ignore-missing checksums.txt`.
 
 # Homebrew: off until the tap repo github.com/DeM-Conve/homebrew-tap exists.

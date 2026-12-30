@@ -96,22 +96,18 @@ here changes (a release, a pending item done, a question answered). Last reviewe
   homelab when reached through `--home`/`$HL_HOME`.
 - **No release yet.** There are no tags and no GitHub releases; everything in CHANGELOG.md is under
   `Unreleased`, ready to become 0.1.0. Until the first tag is pushed and published, the README's
-  release badge and the "download from Releases" route don't work; `install.sh` builds from
-  source instead (Go, or a `golang` container when only Docker is installed), and `go install
-  github.com/DeM-Conve/project__hl/cmd/hl@latest` does (it reports a pseudo-version such as
+  release badge and the "download from Releases" route don't work; install with `go install
+  github.com/DeM-Conve/project__hl/cmd/hl@latest` (it reports a pseudo-version such as
   `v0.0.0-20261016...`).
 - **Release tooling is ready**: `goreleaser check` and a snapshot build pass (linux/darwin x
-  amd64/arm64, `checksums.txt`, an SPDX SBOM per archive via syft); `install.sh` was tested
-  against the snapshot (checksum ok and mismatch, `--version`, `--dir`, `~` expansion) and is
-  shellcheck clean. Steps: [RELEASING.md](../RELEASING.md).
+  amd64/arm64, `checksums.txt`, an SPDX SBOM per archive via syft). Steps: [RELEASING.md](../RELEASING.md).
 - Docs: README is the user guide (CLI-first) and docs/reference.md the settings reference; guides in `docs/guides/`; example apps in
   `examples/`; CODE_OF_CONDUCT, SECURITY, issue and PR templates in place. Since 2026-10-27 the
   guides, examples, CONTRIBUTING and SECURITY give `hl set` commands, never hl.yml
   snippets to paste (the only YAML left is an app's own compose file and the reference's "The
   hl.yml file" overview).
-- No CI, on purpose (see [requirements.md](requirements.md)); `scripts/check.sh` runs gofmt,
-  go vet, staticcheck, golangci-lint, `go test -race`, shellcheck (when installed) and the cross
-  builds, all locally.
+- No CI, on purpose (see [requirements.md](requirements.md)); `go run ./scripts/check` runs gofmt,
+  go vet, staticcheck, golangci-lint, `go test -race` and the cross builds, all locally.
 - Tests cover every package. `internal/cli` runs every command against a fake `docker` and `git`
   (the test binary itself, linked under those names on an otherwise empty PATH) in a fresh home
   folder with spaces in its path, including two homelabs side by side, error paths and Ctrl-C
@@ -138,8 +134,8 @@ After v0.1.0:
 
 Nothing below has been decided; ask the maintainer rather than picking an answer.
 
-1. **Version of the first release**: `v0.1.0` (as the README, CHANGELOG, RELEASING.md and
-   `install.sh` examples use) or something else?
+1. **Version of the first release**: `v0.1.0` (as the README, CHANGELOG, and RELEASING.md
+   examples use) or something else?
 2. ~~Commit message style~~ - decided: Conventional Commits (CONTRIBUTING.md), matching the
    maintainer's other repos.
 3. ~~HTTPS~~ - decided: out of scope for v0.1; documented as putting hl behind your own TLS proxy

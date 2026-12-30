@@ -57,7 +57,7 @@ Needs Linux or macOS (on Windows, run hl inside WSL 2) and Docker with the compo
 or newer.
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/DeM-Conve/project__hl/main/install.sh | sh
+go install github.com/DeM-Conve/project__hl/cmd/hl@latest   # needs Go 1.21+; other ways: Install
 hl doctor                 # checks Docker and compose
 
 hl init ~/homelab         # finds the apps in ~/code, ~/projects or ~/src, shows a plan, asks once
@@ -80,15 +80,18 @@ If an app's page loads but its links, styles or redirects are broken, it needs i
 hl runs on Linux and macOS (amd64 and arm64). On Windows it only prints an error saying so; run
 it inside WSL 2 with Docker available there.
 
-- **Install script** (verifies the download against the release's `checksums.txt`, installs to
-  `~/.local/bin`, or `/usr/local/bin` as root):
-  `curl -fsSL https://raw.githubusercontent.com/DeM-Conve/project__hl/main/install.sh | sh`.
-  Add `-s -- --version v0.1.0 --dir /usr/local/bin` (or set `HL_VERSION`, `HL_INSTALL_DIR`) to
-  pick a version or folder; sudo is used only if the folder isn't writable. With `--source`, or
-  when there is no release yet, it builds hl from source instead: with Go if you have it,
-  otherwise in a `golang` Docker container, so Docker is all a machine needs.
 - **With Go** (1.21+): `go install github.com/DeM-Conve/project__hl/cmd/hl@latest`.
-- **By hand:** download the archive from
+  It puts `hl` in `$(go env GOPATH)/bin`, which needs to be on your PATH; set `GOBIN` to use
+  another folder (`GOBIN=$HOME/.local/bin go install ...`). Run it again to update.
+- **Without Go, on Linux:** build it in a `golang` container into `~/.local/bin`:
+
+  ```sh
+  mkdir -p ~/.local/bin
+  docker run --rm --user "$(id -u):$(id -g)" -v "$HOME/.local/bin:/out" \
+    -e GOBIN=/out -e GOPATH=/tmp/go -e GOCACHE=/tmp/cache -e CGO_ENABLED=0 \
+    golang:1.23-alpine go install github.com/DeM-Conve/project__hl/cmd/hl@latest
+  ```
+- **By hand** (once a release is published): download the archive from
   [Releases](https://github.com/DeM-Conve/project__hl/releases), check it
   (`sha256sum -c --ignore-missing checksums.txt`), and put `hl` on your PATH. Each release also
   carries an SPDX SBOM per archive.

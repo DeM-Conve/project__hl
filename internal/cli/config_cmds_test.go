@@ -13,6 +13,9 @@ import (
 	"github.com/DeM-Conve/project__hl/internal/config"
 )
 
+// fakeDockerModelEnv names the file fakeDocker's `docker` prints as the compose model.
+const fakeDockerModelEnv = "HL_TEST_DOCKER_MODEL"
+
 // fakeDocker puts a `docker` on PATH that answers `compose ... config --format json` with
 // model (a compose model as JSON) and does nothing for anything else.
 func fakeDocker(t *testing.T, model string) {
@@ -22,11 +25,22 @@ func fakeDocker(t *testing.T, model string) {
 	if err := os.WriteFile(m, []byte(model), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	script := "#!/bin/sh\ncase \"$*\" in *\"config --format json\"*) cat '" + m + "';; esac\n"
-	if err := os.WriteFile(filepath.Join(bin, "docker"), []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	linkFake(t, bin, "docker")
+	t.Setenv(fakeDockerModelEnv, m)
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+}
+
+// modelDocker is fakeDocker's `docker`.
+func modelDocker(model string, args []string) int {
+	if strings.Contains(strings.Join(args, " "), "config --format json") {
+		b, err := os.ReadFile(model)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+		_, _ = os.Stdout.Write(b)
+	}
+	return 0
 }
 
 // homelab makes a homelab folder with hl.yml = body and an app folder ~/code/my-app (with a

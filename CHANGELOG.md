@@ -15,6 +15,10 @@ release differs from earlier builds of `main`.
 
 ### Changed
 
+- The `install.sh` script is gone. Install and update with
+  `go install github.com/DeM-Conve/project__hl/cmd/hl@latest`; a copy the script put in
+  `~/.local/bin` is updated with `GOBIN=$HOME/.local/bin` in front. `hl doctor` suggests the new
+  command.
 - The generated files folder is `<homelab>/generated/`, not the hidden `.hl/`. There is nothing
   to do by hand: the next command in a homelab renames it (also in a `.gitignore` that names
   it) and leaves `.hl` as a link, because the running proxy mounts its config through the old
@@ -54,10 +58,6 @@ release differs from earlier builds of `main`.
   newest backup that isn't a `pre-restore` safety backup. It exits 3 when the archive fails
   verification and 4 when the restore was rolled back. Apps without the contract are not
   touched, and nothing goes in `hl.yml`.
-
-- `install.sh --source` builds hl from source instead of downloading a release: with Go if it
-  is installed, otherwise inside a `golang` Docker container, so a machine with only Docker can
-  install hl. The script does this on its own while the repository has no release.
 
 - `hl sync` follows a moved or renamed app folder: when an app's folder is gone and exactly one
   new folder routes the same service and port (and has the app's data volumes; folders its
@@ -171,8 +171,7 @@ release differs from earlier builds of `main`.
 - Windows gets a short "not supported" error suggesting WSL 2; `hl version` and `hl completion`
   still work there.
 - Release archives for Linux and macOS (amd64, arm64) with `checksums.txt` and an SPDX SBOM per
-  archive; `install.sh` verifies the checksum, takes `--version` and `--dir`, and installs to
-  `~/.local/bin` (or `/usr/local/bin` as root).
+  archive. Without a release, install with `go install` (the README also has a Docker-only way).
 - Example apps in `examples/` and guides in `docs/guides/`: base paths, moving an existing compose
   app into hl, reaching apps from your network, backups, putting hl behind HTTPS.
 - `hl add`, `hl init` and `hl sync` fill in an app's `env` from the variables its compose file

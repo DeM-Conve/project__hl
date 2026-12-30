@@ -1078,7 +1078,7 @@ func TestDoctorChecksTheLatestRelease(t *testing.T) {
 
 	version.Version = "v0.1.0"
 	r := f.must("doctor")
-	contains(t, "out of date", r.out, "! hl v0.1.0 is out of date: v0.2.0 is the latest release", "update: curl -fsSL", "/releases", "all good (1 warning)")
+	contains(t, "out of date", r.out, "! hl v0.1.0 is out of date: v0.2.0 is the latest release", "update: go install ", "/releases", "all good (1 warning)")
 
 	latest.Store(`{"tag_name": "v0.1.0"}`)
 	r = f.must("doctor")
@@ -1093,7 +1093,7 @@ func TestDoctorChecksTheLatestRelease(t *testing.T) {
 	hits.Store(0)
 	version.Version = "v0.0.0-20261016123456-abcdef123456"
 	r = f.must("doctor")
-	contains(t, "pseudo-version", r.out, "is a build of a commit (go install), not a release", "install a release: curl")
+	contains(t, "pseudo-version", r.out, "is a build of a commit (go install), not a release", "install a release: go install ")
 	version.Version = "dev"
 	r = f.must("doctor")
 	lacks(t, "dev build", r.out, "release")

@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -13,35 +14,55 @@ import (
 	"github.com/DeM-Conve/project__hl/internal/defaults"
 )
 
-// initSyncDocker answers the docker calls init and sync make: `info`,
-// `compose version`, `ps` (nothing runs) and `compose ... config --format
-// json`, which prints the test's fake-model.json from the project folder.
-const initSyncDocker = `#!/bin/sh
-echo "$*" >> "$HL_TEST_DOCKER_LOG"
-dir=""
-prev=""
-for a in "$@"; do
-  [ "$prev" = "--project-directory" ] && dir="$a"
-  prev="$a"
-done
-case "$*" in
-  info*) exit 0 ;;
-  "compose version --short") echo 2.29.1; exit 0 ;;
-  ps*) [ -f "$HL_TEST_DOCKER_PS" ] && cat "$HL_TEST_DOCKER_PS"; exit 0 ;;
-  "network inspect"*)
-    # Networks listed (one name a line) in $HL_TEST_DOCKER_NETS exist; others don't.
-    for a in "$@"; do last="$a"; done
-    if [ -f "$HL_TEST_DOCKER_NETS" ] && grep -qx "$last" "$HL_TEST_DOCKER_NETS"; then echo "$last"; exit 0; fi
-    echo "Error response from daemon: network $last not found" >&2; exit 1 ;;
-  *"config --variables --format json"*)
-    if [ -f "$dir/fake-vars.json" ]; then cat "$dir/fake-vars.json"; else echo "{}"; fi
-    exit 0 ;;
-  *"config --format json"*)
-    if [ -f "$dir/fake-model.json" ]; then cat "$dir/fake-model.json"; exit 0; fi
-    echo "no fake model in $dir" >&2; exit 1 ;;
-esac
-exit 0
-`
+// initSyncDocker is the `docker` of initSyncEnv. It answers the calls init and sync make:
+// `info`, `compose version`, `ps` (what $HL_TEST_DOCKER_PS holds; nothing runs without it),
+// `network inspect` and `compose ... config`, which prints the test's fake-vars.json or
+// fake-model.json from the project folder. Every call is logged to $HL_TEST_DOCKER_LOG.
+func initSyncDocker(args []string) int {
+	joined := strings.Join(args, " ")
+	if log, err := os.OpenFile(os.Getenv("HL_TEST_DOCKER_LOG"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644); err == nil {
+		_, _ = fmt.Fprintln(log, joined)
+		_ = log.Close()
+	}
+	dir := ""
+	for i := 1; i < len(args); i++ {
+		if args[i-1] == "--project-directory" {
+			dir = args[i]
+		}
+	}
+	switch {
+	case strings.HasPrefix(joined, "info"):
+	case joined == "compose version --short":
+		fmt.Println("2.29.1")
+	case strings.HasPrefix(joined, "ps"):
+		if b, err := os.ReadFile(os.Getenv("HL_TEST_DOCKER_PS")); err == nil {
+			_, _ = os.Stdout.Write(b)
+		}
+	case strings.HasPrefix(joined, "network inspect"):
+		// Networks listed (one name a line) in $HL_TEST_DOCKER_NETS exist; others don't.
+		name := args[len(args)-1]
+		b, _ := os.ReadFile(os.Getenv("HL_TEST_DOCKER_NETS"))
+		if !slices.Contains(strings.Split(string(b), "\n"), name) {
+			fmt.Fprintf(os.Stderr, "Error response from daemon: network %s not found\n", name)
+			return 1
+		}
+		fmt.Println(name)
+	case strings.Contains(joined, "config --variables --format json"):
+		b, err := os.ReadFile(filepath.Join(dir, "fake-vars.json"))
+		if err != nil {
+			b = []byte("{}\n")
+		}
+		_, _ = os.Stdout.Write(b)
+	case strings.Contains(joined, "config --format json"):
+		b, err := os.ReadFile(filepath.Join(dir, "fake-model.json"))
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "no fake model in %s\n", dir)
+			return 1
+		}
+		_, _ = os.Stdout.Write(b)
+	}
+	return 0
+}
 
 // initSyncEnv is a fresh user: a home folder with spaces, no hl state, and a
 // fake docker first on PATH. It returns the home folder.
@@ -54,9 +75,7 @@ func initSyncEnv(t *testing.T) string {
 			t.Fatal(err)
 		}
 	}
-	if err := os.WriteFile(filepath.Join(bin, "docker"), []byte(initSyncDocker), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	linkFake(t, bin, "docker")
 	t.Setenv("HOME", home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
 	t.Setenv("HL_HOME", "")

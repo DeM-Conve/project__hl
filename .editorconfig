@@ -9,9 +9,6 @@ trim_trailing_whitespace = true
 [*.go]
 indent_style = tab
 
-[*.sh]
-indent_style = tab
-
 [*.{yml,yaml,md}]
 indent_style = space
 indent_size = 2
