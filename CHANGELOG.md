@@ -269,7 +269,8 @@ release differs from earlier builds of `main`.
 - `hl restore <app> latest` refuses (exit 2) when `latest` has no user data (`user_rows=0` in
   its manifest, which hl reads from the archive on the host) and an older backup has data:
   `latest (<name>) has no user data; the newest backup with data is <name2> - restore it by
-  name`. An archive without `user_rows` counts as having data; one hl can't read is skipped.
+  name`. An archive without `user_rows` counts as having data, and so does an older `.sql.gz` dump;
+  an archive hl can't read is skipped.
 - An unmounted backup drive no longer ends up as a root-owned folder on this disk: hl's override
   mounts an app's backup folder with `create_host_path: false`, so the backup container doesn't
   start until the drive is back. An existing backup folder that isn't a folder, isn't yours (a
