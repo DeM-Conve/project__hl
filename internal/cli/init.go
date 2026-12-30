@@ -228,9 +228,6 @@ func runInit(in io.Reader, out io.Writer, args []string, o initOptions) error {
 			}
 		}
 	}
-	if err := migrateState(context.Background(), dir); err != nil {
-		return err
-	}
 	if err := os.MkdirAll(cfg.AppsRoot(), defaults.DataDirMode); err != nil {
 		return err
 	}

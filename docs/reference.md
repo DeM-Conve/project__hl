@@ -117,7 +117,7 @@ folder with that name.
 
 Applied by `hl up <app>`. An app that bakes a setting into its image as a build arg
 (`build: args: BASE_PATH: ${MY_APP_BASE_PATH}`) gets that image rebuilt: after each `hl up` hl
-records the app's resolved build settings in `apps/<app>/generated/builds.json`, and the next `hl up`
+records the app's resolved build settings in `builds.json`, among its generated files, and the next `hl up`
 rebuilds the services whose build settings changed since. The first `hl up` only builds what is
 missing, as compose does; an image built before hl kept track needs one `hl up --build <app>`.
 
@@ -140,7 +140,7 @@ behind its settings.
 | `image` | `traefik:v3.6.25` | Traefik image. The default is the version hl is tested with; `hl doctor` warns when yours is older. v3.6.1+ is needed with Docker Engine 29. Use it as the escape hatch when a Docker update needs a newer Traefik than this hl pins yet. |
 | `debug` | `false` | Traefik's INFO log and its access log (one line per request), in `hl logs proxy`. Off, Traefik logs errors only. Turn it on to see why a URL gives 404 or which app a request reached. |
 
-hl runs Traefik with one static config file, `generated/proxy/traefik.yml`, generated from these
+hl runs Traefik with one static config file, `traefik.yml`, generated from these
 settings (entrypoints, the Docker provider, logs, `ping` for the proxy's healthcheck); `hl status
 proxy` names it. hl doesn't run the Traefik dashboard.
 
@@ -349,10 +349,10 @@ and not settings (some have a command-line flag):
 | Value | Used for |
 | --- | --- |
 | `hl-` | compose project name prefix: `hl-<app>`, `hl-proxy`; with `name`, `hl-<name>-<app>`, `hl-<name>-proxy` |
-| `generated/` | generated files in the homelab: `apps/<app>/generated/override.yml` (and `builds.json`, the build settings its images were built with), `generated/proxy/compose.yml`, `generated/proxy/traefik.yml`. It was `.hl/` in earlier builds: the next command renames it (and the `.hl/` line of the homelab's `.gitignore`) and leaves `.hl` as a link until `hl up` or `hl down` finds no proxy mounting its config through it |
-| `apps/` | a folder per app in the homelab: `apps/<app>/.env`, `backups/`, `data/<volume>`, `generated/`. Before that: `data/<app>/<volume>`, `data/<app>/backups`, `generated/<app>/`, still used for an app that `hl init` hasn't moved, or whose own folder is in the homelab's `apps/` |
+| `$XDG_STATE_HOME/hl/<homelab>-<id>/` (`~/.local/state/hl/...`) | the files hl generates for one homelab: `apps/<app>/override.yml` (and `builds.json`, the build settings its images were built with), `proxy/compose.yml`, `proxy/traefik.yml`, a lock, and `homelab-path`, the homelab it is for. Use the same `XDG_STATE_HOME` everywhere you run hl (cron too). Earlier builds had them in the homelab (`generated/`, `apps/<app>/generated/`, `.hl/`): `hl up` removes those |
+| `apps/` | a folder per app in the homelab: `apps/<app>/.env`, `backups/`, `data/<volume>`. Before that: `data/<app>/<volume>`, `data/<app>/backups`, still used for an app that `hl init` hasn't moved, or whose own folder is in the homelab's `apps/` |
 | `0600` | the permissions of `apps/<app>/.env`; `hl up` closes one that others can read |
-| `env-files.yml` in `apps/<app>/generated/` | generated when a service has `env_file: .env`: it gets the homelab's `.env` instead (needs a compose with `config --no-env-resolution`) |
+| `env-files.yml` beside `override.yml` | generated when a service has `env_file: .env`: it gets the homelab's `.env` instead (needs a compose with `config --no-env-resolution`) |
 | `web` | the Traefik entrypoint name (container port 80) |
 | `traefik` on `:8080` | Traefik's entrypoint for `/ping` (the proxy's healthcheck); not published |
 | `/etc/traefik/traefik.yml` | where the static config is mounted in the proxy |
@@ -371,7 +371,7 @@ and not settings (some have a command-line flag):
 | `80`, `443`, `3000`, `3001`, `4000`, `4200`, `5000`, `5173`, `8000`, `8008`, `8080`, `8081`, `8088`, `8443`, `8888` | container ports `hl init` takes for a web app; a service with another port and none of the names above is not added by them |
 | `<X>_BASE_PATH`, `<X>_URL`, `DATA_LOCATION` | the variables `hl add` and `init` fill in ([Env hl fills in](#env-hl-fills-in)) |
 | `BACKUP_LOCATION` `${HL_BACKUPS}` | where an app's backups go when nothing sets it |
-| `hl_backup-rotation` (`hl-<name>_backup-rotation`), `generated/_backup-rotation/` | the container that deletes old scheduled backups, its generated files and its image's source (image `hl-backup-rotation`, built from `golang:1.27-alpine`) |
+| `hl_backup-rotation` (`hl-<name>_backup-rotation`), `_backup-rotation/` among the generated files | the container that deletes old scheduled backups, its generated files and its image's source (image `hl-backup-rotation`, built from `golang:1.27-alpine`) |
 | 1 minute, 2 seconds | how often it looks at the backup folders, and how long a rotation waits for a running backup before leaving it to the next one |
 | `<config dir>/hl/home` | where `hl init` records the default homelab (`~/.config` on Linux, `~/Library/Application Support` on macOS) |
 | `bash`, else `sh` | the shell `hl shell` runs |

@@ -132,7 +132,7 @@ func TestSetNameOnlyWhileNothingRuns(t *testing.T) {
 	f := newFake(t)
 	a := f.app("a", webModel2)
 	lab := f.lab("lab", "apps:\n  a: {path: '"+a+"'}\n")
-	f.containers(ctr("hl-a", "web", "running", "Up", filepath.Join(lab, "apps", "a", "generated", "override.yml")))
+	f.containers(ctr("hl-a", "web", "running", "Up", filepath.Join(config.StateRoot(lab), "apps", "a", "override.yml")))
 	r := f.hl("set", "name=lab2")
 	if r.code != 1 {
 		t.Fatalf("want a refusal: %s", r)
@@ -210,14 +210,14 @@ func TestRenameApp(t *testing.T) {
 	f := newFake(t)
 	a := f.app("a", webModel2)
 	lab := f.lab("lab", "version: 2\nproxy: {routing: host}\napps:\n  # the blog\n  a: {path: '"+a+"', port: 80} # mine\n  b: {path: '"+a+"', host: c.localhost}\n")
-	for _, d := range []string{filepath.Join(lab, "apps", "a", "data", "pgdata"), filepath.Join(lab, "apps", "a", "generated")} {
+	for _, d := range []string{filepath.Join(lab, "apps", "a", "data", "pgdata"), filepath.Join(config.StateRoot(lab), "apps", "a")} {
 		if err := os.MkdirAll(d, 0o755); err != nil {
 			t.Fatal(err)
 		}
 	}
 
 	// Running: refused, nothing moves.
-	f.containers(ctr("hl-a", "web", "running", "Up", filepath.Join(lab, "apps", "a", "generated", "override.yml")))
+	f.containers(ctr("hl-a", "web", "running", "Up", filepath.Join(config.StateRoot(lab), "apps", "a", "override.yml")))
 	r := f.hl("set", "a", "name=c")
 	if r.code != 1 {
 		t.Fatalf("want a refusal while it runs: %s", r)
@@ -256,7 +256,7 @@ func TestRenameApp(t *testing.T) {
 	y := f.read(filepath.Join(lab, config.FileName))
 	contains(t, "hl.yml", y, "# the blog", "e: {path: '"+a+"', port: 80} # mine")
 	lacks(t, "hl.yml", y, "  a: {")
-	if !exists(filepath.Join(lab, "apps", "e", "data", "pgdata")) || exists(filepath.Join(lab, "apps", "a", "data")) || !exists(filepath.Join(lab, "apps", "e", "generated")) {
+	if !exists(filepath.Join(lab, "apps", "e", "data", "pgdata")) || exists(filepath.Join(lab, "apps", "a", "data")) || !exists(filepath.Join(config.StateRoot(lab), "apps", "e")) {
 		t.Error("data and .hl/ didn't move")
 	}
 }

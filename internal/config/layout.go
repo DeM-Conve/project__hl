@@ -11,9 +11,8 @@ import (
 	"github.com/DeM-Conve/project__hl/internal/fsutil"
 )
 
-// Where an app's things are: apps/<app>/ with .env, backups/, data/ and generated/. An app from
-// before that (OldLayout) has data/<app>/ (backups in it) and generated/<app>/ until hl init
-// moves it.
+// Where an app's things are: apps/<app>/ with .env, backups/ and data/. An app from before that
+// (OldLayout) has data/<app>/ (backups in it) until hl init moves it.
 
 // AppsRoot is the folder with a folder for each app.
 func (c *Config) AppsRoot() string { return filepath.Join(c.Dir, defaults.AppsDir) }
@@ -92,14 +91,8 @@ func (c *Config) Holds(dir string) bool {
 
 // StateDir holds the files hl generates for the app.
 func (c *Config) StateDir(name string) string {
-	if c.OldLayout(name) {
-		return c.OldStateDir(name)
-	}
-	return filepath.Join(c.AppHome(name), defaults.StateDir)
+	return filepath.Join(c.StateRoot(), defaults.AppsDir, name)
 }
-
-// OldStateDir is StateDir in the old layout.
-func (c *Config) OldStateDir(name string) string { return filepath.Join(c.StateRoot(), name) }
 
 // HomeEnvFile is the app's env file in the homelab, there or not.
 func (c *Config) HomeEnvFile(name string) string {
@@ -212,9 +205,6 @@ func (c *Config) IgnoreApps() error {
 	s := strings.TrimRight(string(b), "\n")
 	if s != "" {
 		s += "\n"
-	}
-	if !strings.Contains(s, defaults.StateDir) {
-		s += "/" + defaults.StateDir + "/\n"
 	}
 	return fsutil.WriteFile(path, []byte(s+c.missingIgnores(s)), defaults.FileMode)
 }

@@ -116,11 +116,7 @@ func doctor(ctx context.Context) error {
 		return c.result()
 	}
 	c.ok(fmt.Sprintf("homelab %s (%s)", cfg.Dir, plural(len(cfg.Apps), "app", "apps")))
-	if !c.check(migrateState(ctx, cfg.Dir), "generated files in "+cfg.StateRoot()) {
-		return c.result()
-	}
-	if err := ownState(cfg); err != nil {
-		c.check(err, "generated folder")
+	if !c.check(ownState(cfg), "generated files in "+cfg.StateRoot()) {
 		return c.result()
 	}
 

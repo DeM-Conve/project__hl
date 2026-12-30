@@ -40,7 +40,15 @@ func TestMain(m *testing.M) {
 		// hl itself, for tests that need several processes at once.
 		os.Exit(Main(os.Args[1:]))
 	}
-	os.Exit(m.Run())
+	// hl's own files go here in every test, one folder per homelab; never in the real user's.
+	state, err := os.MkdirTemp("", "hl state ")
+	if err != nil {
+		panic(err)
+	}
+	_ = os.Setenv("XDG_STATE_HOME", state)
+	code := m.Run()
+	_ = os.RemoveAll(state)
+	os.Exit(code)
 }
 
 // call is one recorded run of a fake command.

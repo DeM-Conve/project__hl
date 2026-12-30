@@ -4,6 +4,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/DeM-Conve/project__hl/internal/config"
 )
 
 const movedModel = `{"services":{"web":{"ports":[{"target":80}]}},"volumes":{"pgdata":{},"own":{"driver_opts":{"type":"nfs","device":":/x"}}}}`
@@ -22,7 +24,7 @@ func movedVolumes(t *testing.T) (f *fake, lab string) {
 func TestUpRepointsMovedVolumes(t *testing.T) {
 	f, lab := movedVolumes(t)
 	want := filepath.Join(lab, "apps", "blog", "data", "pgdata")
-	f.containers(ctr("hl-blog", "web", "exited", "Exited (0)", filepath.Join(lab, "apps", "blog", "generated", "override.yml")))
+	f.containers(ctr("hl-blog", "web", "exited", "Exited (0)", filepath.Join(config.StateRoot(lab), "apps", "blog", "override.yml")))
 	f.on(rule{Match: []string{"volume ls", "label=com.docker.compose.project=hl-blog"}, Stdout: "hl-blog_pgdata\tpgdata\nhl-blog_own\town\n"})
 	f.on(rule{Match: []string{"volume inspect"}, Stdout: "hl-blog_pgdata\t/old place/lab/apps/blog/data/pgdata\n"})
 

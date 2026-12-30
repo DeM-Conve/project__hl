@@ -15,8 +15,8 @@ release differs from earlier builds of `main`.
 
 ### Changed
 
-- Each app has one folder in the homelab, `apps/<app>/`: `.env`, `backups/`, `data/` and `generated/`
-  (before: `data/<app>`, `generated/<app>`). Apps you have go on as they are. To move them:
+- Each app has one folder in the homelab, `apps/<app>/`: `.env`, `backups/` and `data/`
+  (before: `data/<app>`). Apps you have go on as they are. To move them:
   `hl down`, `hl init` (it lists the moves and asks), `hl up`. The folders are renamed, nothing is
   copied or deleted, and an app that has containers stays where it is. Commit the result; git sees the
   archives as moved.
@@ -45,12 +45,11 @@ release differs from earlier builds of `main`.
   `go install github.com/DeM-Conve/project__hl/cmd/hl@latest`; a copy the script put in
   `~/.local/bin` is updated with `GOBIN=$HOME/.local/bin` in front. `hl doctor` suggests the new
   command.
-- The generated files folder is `<homelab>/generated/`, not the hidden `.hl/`. There is nothing
-  to do by hand: the next command in a homelab renames it (also in a `.gitignore` that names
-  it) and leaves `.hl` as a link, because the running proxy mounts its config through the old
-  path; run `hl up` to recreate the proxy, which removes the link. Containers started before
-  still count as this homelab's. A `generated/` folder of your own with other files in it must
-  be moved away first. Don't go back to an older build afterwards.
+- The files hl generates are no longer in the homelab (`generated/`, `apps/<app>/generated/`, or the
+  older `.hl/`) but in `~/.local/state/hl/`, or `$XDG_STATE_HOME/hl/`, in a folder per homelab. Run
+  `hl up` once: it recreates the proxy, which mounts its config from there, and removes the old
+  files. Files in those folders that hl didn't generate stay, and it names them. Containers
+  started before still count as this homelab's. Don't go back to an older build afterwards.
 - `hl backup` and `hl restore` (listing too) refuse an app until its `BACKUP_LOCATION` is set
   in `hl.yml` or the app's `.env`; hl's default no longer counts. To keep backups where they
   were: `hl set 'env.BACKUP_LOCATION=${HL_BACKUPS}'`. `hl status` and `hl doctor` say
@@ -96,7 +95,7 @@ release differs from earlier builds of `main`.
   settings and data instead of being removed and added again.
 
 - `hl set <app> name=<new>` renames an app: its settings (and hl.yml's comments) stay, its
-  `data/<app>/` and `generated/<app>/` move along. Refused while the app has containers (`hl down
+  data and generated files move along. Refused while the app has containers (`hl down
   <app>` first), when `data/<new>/` exists, or for a name `hl add` would refuse.
 
 - `hl logs <app>` (or `hl logs proxy`) on something that isn't running says so, instead of
@@ -170,7 +169,7 @@ release differs from earlier builds of `main`.
   found, with a free subnet suggested.
 - `hl.yml`, the default-homelab note and every generated file are written atomically (an existing
   file keeps its mode, a symlink stays a symlink).
-- The proxy runs with one readable Traefik static config file, `generated/proxy/traefik.yml`, generated
+- The proxy runs with one readable Traefik static config file, `traefik.yml`, generated
   from `hl.yml`; `hl status proxy` names it.
 - `proxy.debug` (Traefik's INFO log and access log, in `hl logs proxy`); a
   healthcheck for the proxy.
@@ -382,10 +381,6 @@ release differs from earlier builds of `main`.
 - `hl init` moves an app to `apps/<app>/` also when an empty `apps/<app>/backups/` is there, instead
   of stopping with "file exists".
 - The help of `hl` and `hl add` names the folders where an app's data is now, `apps/<app>/data/`.
-- A `generated/` folder with your own files in it no longer fails every command: `hl down`,
-  `status` and `logs` work, and hl neither writes into it nor removes from it.
-- The `.gitignore` lines hl writes are `/generated/` and `/.hl`, so folders of those names
-  further down aren't ignored.
 - `hl update` of an hl without a source checkout no longer replaces it with an older version.
 - A value in an app's `.env` with an inline ` # comment` is read without the comment, as
   compose does.
@@ -483,7 +478,7 @@ release differs from earlier builds of `main`.
   into the image (`build: args:` fed from `${HL_PREFIX}` or `${HL_URL}`) kept serving the old
   path after `hl set <app> prefix=...`, `routing=` or a proxy `domain`/`port` change, although hl
   said `hl up` applies it. hl now records each service's build settings after `hl up`
-  (`generated/<app>/builds.json`) and rebuilds the services whose settings changed since.
+  (`builds.json`) and rebuilds the services whose settings changed since.
 - `hl up proxy` after `hl set proxy port=` (or `bind=`) to an address something else uses took
   the proxy down: compose removed the running one and the new one couldn't bind. hl now checks
   the new address first and refuses, leaving the running proxy as it is, with a free port in the

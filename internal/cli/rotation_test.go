@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/DeM-Conve/project__hl/internal/config"
 	"github.com/DeM-Conve/project__hl/internal/fsutil"
 )
 
@@ -15,7 +16,7 @@ const rotationUp = "--project-name hl_backup-rotation"
 
 // scheduled is notes running with its backup service, which backs up on a schedule.
 func scheduled(lab string) []string {
-	override := filepath.Join(lab, "apps", "notes", "generated", "override.yml")
+	override := filepath.Join(config.StateRoot(lab), "apps", "notes", "override.yml")
 	return []string{ctr("hl-notes", "web", "running", "Up 1 minute (healthy)", override),
 		ctr("hl-notes", "backup", "running", "Up 1 minute", override) + "\t1"}
 }
@@ -76,7 +77,7 @@ func TestBackupRotates(t *testing.T) {
 // While hl restore runs, the rotation container can't delete the archive picked.
 func TestRestoreHoldsRotation(t *testing.T) {
 	f, lab := backupLab(t)
-	unlock, err := fsutil.Lock(context.Background(), filepath.Join(lab, "generated", "_backup-rotation", "locks", "notes"))
+	unlock, err := fsutil.Lock(context.Background(), filepath.Join(config.StateRoot(lab), "_backup-rotation", "locks", "notes"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,7 +98,7 @@ func TestUpStartsRotation(t *testing.T) {
 	if ups := f.find(rotationUp, "up --detach"); len(ups) != 1 {
 		t.Fatalf("rotation started %d times: %s", len(ups), r)
 	}
-	file := f.read(filepath.Join(lab, "generated", "_backup-rotation", "compose.yml"))
+	file := f.read(filepath.Join(config.StateRoot(lab), "_backup-rotation", "compose.yml"))
 	contains(t, "compose.yml", file, "name: hl_backup-rotation", "network_mode: none", "cap_drop: [ALL]",
 		`[{"app":"notes","dir":"/backups/notes","keep":3,"lock":"/locks/notes"}]`,
 		"source: '"+filepath.Join(lab, "apps", "notes", "backups")+"'", "create_host_path: false")
@@ -105,7 +106,7 @@ func TestUpStartsRotation(t *testing.T) {
 
 	contains(t, "set", f.must("set", "keep_backups=7").out, "apply it: hl up")
 	f.must("up", "notes")
-	contains(t, "compose.yml", f.read(filepath.Join(lab, "generated", "_backup-rotation", "compose.yml")), `"keep":7`)
+	contains(t, "compose.yml", f.read(filepath.Join(config.StateRoot(lab), "_backup-rotation", "compose.yml")), `"keep":7`)
 	contains(t, "status", f.must("status", "notes").out, "backups  7 kept")
 
 	// It isn't what the user asked for: a failure is a warning, and the apps run.
@@ -119,7 +120,7 @@ func TestUpStartsRotation(t *testing.T) {
 // The rotation container goes when nothing is left to rotate, and with a bare hl down.
 func TestRotationGoes(t *testing.T) {
 	f, lab := backupLab(t, "")
-	rot := ctr("hl_backup-rotation", "rotation", "running", "Up", filepath.Join(lab, "generated", "_backup-rotation", "compose.yml"))
+	rot := ctr("hl_backup-rotation", "rotation", "running", "Up", filepath.Join(config.StateRoot(lab), "_backup-rotation", "compose.yml"))
 	for _, c := range []struct {
 		args       []string
 		containers []string

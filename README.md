@@ -174,11 +174,13 @@ hl set my-app 'env.MY_APP_BASE_PATH=${HL_PREFIX}' 'env.MY_APP_URL=${HL_URL}'
   apps/<app>/.env         the app's passwords and other variables (mode 0600)
   apps/<app>/backups/     its backup archives
   apps/<app>/data/        its live data: a folder per volume
-  apps/<app>/generated/   files hl generates for it
-  generated/              the same for the proxy, and a lock file
 ```
 
-The `.gitignore` `hl init` writes keeps `data/` and `generated/` out of git and lets the rest in, so one
+Only your things are there. The files hl generates (a compose override per app, the proxy's compose
+and Traefik files, a lock) are in `~/.local/state/hl/<homelab>-<id>/`, or under `$XDG_STATE_HOME`; hl
+writes them again when they are gone.
+
+The `.gitignore` `hl init` writes keeps `data/` out of git and lets the rest in, so one
 git repository has your settings, secrets and backups. **Secrets and archives are not
 encrypted:** push it only to a private repository
 ([backups in git](docs/guides/backup.md#backups-in-git)).
@@ -195,7 +197,11 @@ hl set my-app --secret DB_PASSWORD=      # remove it
 hl status my-app                         # lists the names
 ```
 
-**From an earlier hl** (`data/<app>`, `generated/<app>`): apps keep running from there until you
+**From an earlier hl** (`generated/` folders in the homelab): the next `hl up` recreates the proxy, which
+mounts its config from there, and removes the files hl generated. Anything else in them stays, and hl
+names it.
+
+**From an earlier hl** (`data/<app>`): apps keep running from there until you
 `hl down` and `hl init`, which shows the moves, asks, and renames the folders. Nothing is copied or
 deleted, and apps with containers are left alone. An older hl then refuses the homelab.
 
@@ -204,7 +210,7 @@ Every named volume an app declares becomes a plain folder, `apps/<app>/data/<vol
 (`./uploads:/uploads`) stay in the app's own folder, unless the app takes their location from a
 variable (`DATA_LOCATION: ${HL_DATA}`); hl creates those folders before it starts the app.
 
-The app's folder is never edited: on every command hl writes `apps/<app>/generated/override.yml` and passes it
+The app's folder is never edited: on every command hl writes an `override.yml` outside the homelab and passes it
 to `docker compose` after the app's own files. `hl remove` keeps `apps/<app>/.env`, `backups/` and `data/`; delete them yourself
 when you're sure.
 

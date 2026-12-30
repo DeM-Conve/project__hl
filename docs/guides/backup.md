@@ -8,8 +8,6 @@ Everything hl keeps is in the homelab folder:
   apps/<app>/.env         the app's passwords and other variables (mode 0600)
   apps/<app>/backups/     its backup archives
   apps/<app>/data/        its live data: a folder per volume
-  apps/<app>/generated/   files hl generates for it
-  generated/              the same for the proxy, and a lock file
 ```
 
 In git, `hl.yml`, each app's `.env` and the backup archives are enough to start again on a new
@@ -24,8 +22,7 @@ Copy the data while the apps are stopped, so databases are consistent on disk:
 HOMELAB=~/homelab                             # your homelab folder: hl status prints it
 hl down                                       # stops every app and the proxy
 cd "$HOMELAB/.."
-sudo tar -cpzf "homelab-$(date +%Y%m%d).tar.gz" \
-  --exclude="$(basename "$HOMELAB")/generated" "$(basename "$HOMELAB")"
+sudo tar -cpzf "homelab-$(date +%Y%m%d).tar.gz" "$(basename "$HOMELAB")"
 hl up
 ```
 

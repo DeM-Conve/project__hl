@@ -46,12 +46,3 @@ func flock(ctx context.Context, f *os.File) (unlock func(), err error) {
 		}
 	}
 }
-
-// LockDir is Lock on an existing folder itself, so that it creates nothing.
-func LockDir(ctx context.Context, path string) (unlock func(), err error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return nil, err
-	}
-	return flock(ctx, f)
-}

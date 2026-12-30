@@ -15,7 +15,7 @@ func TestUpThroughSymlinkKeepsVolumes(t *testing.T) {
 	if err := os.Symlink(lab, link); err != nil {
 		t.Fatal(err)
 	}
-	f.containers(ctr("hl-blog", "web", "running", "Up", filepath.Join(lab, "apps", "blog", "generated", "override.yml")))
+	f.containers(ctr("hl-blog", "web", "running", "Up", filepath.Join(config.StateRoot(lab), "apps", "blog", "override.yml")))
 	f.on(rule{Match: []string{"volume ls"}, Stdout: "hl-blog_pgdata\tpgdata\n"})
 	f.on(rule{Match: []string{"volume inspect"}, Stdout: "hl-blog_pgdata\t" + filepath.Join(lab, "apps", "blog", "data", "pgdata") + "\n"})
 	f.must("--home", link, "up", "blog")

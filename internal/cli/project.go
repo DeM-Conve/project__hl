@@ -202,7 +202,9 @@ func prepare(ctx context.Context, cfg *config.Config, name string) (*preparedApp
 			return nil, err
 		}
 	}
-	adoptState(cfg, name)
+	if err := adoptBuilds(cfg, name); err != nil {
+		return nil, fmt.Errorf("%s: %w", name, err)
+	}
 	dirs = append(dirs, envDataDirs(p.Env, cfg.DataDir(name))...)
 	for _, d := range append(dirs, cfg.StateDir(name)) {
 		if err := os.MkdirAll(d, defaults.DataDirMode); err != nil {
@@ -227,20 +229,20 @@ func prepare(ctx context.Context, cfg *config.Config, name string) (*preparedApp
 	return &preparedApp{Project: p, Model: m, Service: routed}, nil
 }
 
-// ownState is an error, with what to do, when generated/ isn't hl's to write in.
+// ownState makes the homelab's folder for generated files.
 func ownState(cfg *config.Config) error {
-	if err := config.ForeignState(cfg.Dir); err != nil {
-		return withHint(err, "rename or move %s, then run the command again", cfg.StateRoot())
-	}
-	return nil
+	return withHint(config.EnsureState(cfg.Dir), "hl keeps its files in $XDG_STATE_HOME/%s, by default ~/.local/state/%[1]s: make that a folder you can write", defaults.UserStateDir)
 }
 
-// removeState removes what hl generated for an app, never someone else's folder.
+// removeState removes what hl generated for an app.
 func removeState(cfg *config.Config, name string) {
-	if config.ForeignState(cfg.Dir) == nil {
-		_ = os.RemoveAll(cfg.StateDir(name))
+	_ = os.RemoveAll(cfg.StateDir(name))
+	for _, d := range oldAppStates(cfg, name) {
+		removeOldFiles(d, true)
 	}
-	_ = os.Remove(cfg.AppHome(name)) // only when nothing else is in it
+	if !cfg.HomeTaken(name) {
+		_ = os.Remove(cfg.AppHome(name)) // only when nothing is in it
+	}
 }
 
 // byName is a compose project known only by its name, for what needs no compose file (down,
@@ -383,11 +385,7 @@ func ensureProxy(ctx context.Context, cfg *config.Config, inv *inventory) error 
 		if fresh, err := containers(ctx); err == nil && fresh.running(p.Name) {
 			return nil
 		}
-		if err := startProxy(ctx, cfg, p); err != nil {
-			return err
-		}
-		dropOldState(ctx, cfg)
-		return nil
+		return startProxy(ctx, cfg, p)
 	})
 }
 

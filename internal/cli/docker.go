@@ -147,11 +147,12 @@ func (inv *inventory) owner(cfg *config.Config, project string) string {
 	}
 	var mine []string
 	for _, d := range dirs {
-		// Containers started before the generated folder was renamed are this homelab's too.
+		// Containers an earlier hl started are this homelab's too.
 		for _, state := range []string{defaults.StateDir, defaults.OldStateDir} {
 			mine = append(mine, filepath.Join(d, state)+string(filepath.Separator))
 		}
 	}
+	mine = append(mine, cfg.StateRoot()+string(filepath.Separator))
 	for _, c := range inv.of(project) {
 		if c.configFiles == "" {
 			continue
@@ -175,9 +176,17 @@ func (inv *inventory) owner(cfg *config.Config, project string) string {
 }
 
 // homelabOf finds the homelab folder in a config_files label, whose last file is one hl
-// generated: <homelab>/apps/<app>/generated/<file>, or <homelab>/generated/<app>/<file> (the
-// proxy, and apps in the old layout). The label itself when it isn't.
+// generated, in a config.StateRoot (apps/<app>/<file> or proxy/<file>). An earlier hl had them in
+// <homelab>/apps/<app>/generated/<file>, or <homelab>/generated/<app>/<file> (the proxy, and apps
+// in the old layout). The label itself when it is none of these.
 func homelabOf(configFiles string) string {
+	// The file starts after the last comma that an absolute path follows.
+	dir := filepath.Dir(configFiles[strings.LastIndex(configFiles, ","+string(filepath.Separator))+1:])
+	for _, root := range []string{filepath.Dir(dir), filepath.Dir(filepath.Dir(dir))} {
+		if home := config.StateOwner(root); home != "" {
+			return home
+		}
+	}
 	if dir := filepath.Dir(configFiles); filepath.Base(dir) == defaults.StateDir {
 		if apps := filepath.Dir(filepath.Dir(dir)); filepath.Base(apps) == defaults.AppsDir {
 			home := filepath.Dir(apps)
@@ -190,30 +199,7 @@ func homelabOf(configFiles string) string {
 		return configFiles
 	}
 	home := filepath.Dir(state)
-	// The file starts after the last comma that an absolute path follows.
 	return home[strings.LastIndex(home, ","+string(filepath.Separator))+1:]
-}
-
-// dropOldState removes the symlink left under the generated folder's old name once no proxy
-// container mounts its config through it. When Docker can't tell, the link stays.
-func dropOldState(ctx context.Context, cfg *config.Config) {
-	old := filepath.Join(cfg.Dir, defaults.OldStateDir)
-	if target, err := os.Readlink(old); err != nil || target != defaults.StateDir {
-		return
-	}
-	inv, err := containers(ctx)
-	if err != nil {
-		return
-	}
-	file := string(filepath.Separator) + filepath.Join(defaults.OldStateDir, defaults.ProxyStateDir, defaults.ProxyComposeFile)
-	for _, cs := range inv.byProject {
-		for _, c := range cs {
-			if strings.HasSuffix(c.configFiles, file) && sameFolder(homelabOf(c.configFiles), cfg.Dir) {
-				return
-			}
-		}
-	}
-	_ = os.Remove(old)
 }
 
 // mine fails when another homelab runs the same compose project, so hl never

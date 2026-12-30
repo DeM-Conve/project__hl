@@ -65,7 +65,7 @@ func TestInitLeavesBackupsUnconfigured(t *testing.T) {
 	r := f.must("init", lab, "--yes")
 	contains(t, "plan", r.out, "backups", "not configured", configureBackups)
 	lacks(t, "hl.yml", f.read(filepath.Join(lab, "hl.yml")), "BACKUP_LOCATION")
-	contains(t, "gitignore", f.read(filepath.Join(lab, ".gitignore")), "data/*/*\n", "/generated/\n/.hl\n")
+	contains(t, "gitignore", f.read(filepath.Join(lab, ".gitignore")), "data/*/*\n", "/apps/*/data/\n")
 }
 
 // With no app, the configured ones are still backed up and the others fail the command.

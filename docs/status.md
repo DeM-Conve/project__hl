@@ -30,7 +30,7 @@ here changes (a release, a pending item done, a question answered). Last reviewe
   `--strip-prefix` and `--yes` (the proxy is `hl set proxy ...` afterwards); no `--no-env` on
   init (`hl set <app> env=`); no `hl init --dry-run` (answering n, or no terminal, only shows the plan).
 - **Correctness fixes from the 2026-10-27 review**: `hl up` rebuilds images whose build args
-  changed (`generated/<app>/builds.json`); `hl up proxy` refuses a busy new port instead of taking
+  changed (`builds.json`); `hl up proxy` refuses a busy new port instead of taking
   the running proxy down; `compose+=` keeps the compose file hl found; `hl set <app> name=<new>`
   renames an app with its data; `hl set proxy port=` says to `hl up` the apps too; `hl add`
   warns about a non-web service, and init/sync's base-path note is one line like add's;
@@ -65,10 +65,12 @@ here changes (a release, a pending item done, a question answered). Last reviewe
   Cycle 2 (2026-12-04): the contract has an optional `user_rows` manifest key, scheduled runs
   skip an app with no user data, `BACKUP_KEEP_HOURS`; `hl restore <app> latest` refuses an empty latest when an older archive
   has data (exit 2), reading the manifest from the archive on the host.
-- **A folder per app** (2026-12-30): `apps/<app>/{.env,backups,data,generated}`, `hl set <app> --secret`,
+- **A folder per app** (2026-12-30): `apps/<app>/{.env,backups,data}`, `hl set <app> --secret`,
   `HL_BACKUPS`, hl.yml version 2, and the move from `data/<app>` in `hl init`. Tried with real Docker on
   Linux, a folder of another uid included. A file an app mounts or uses as a build secret
   (`./.env:/app/.env`) is still the app's own: only `env_file` and interpolation use the homelab's.
+- **Generated files outside the homelab** (2026-12-30): in `$XDG_STATE_HOME/hl/`, and `hl up` cleans up
+  the old `generated/` folders. Tried once with real Docker on Linux.
 - **Backup rotation** (2026-12-30): hl deletes old archives itself (`keep_backups`, 3 by default,
   per app too): after `hl backup` and `hl restore`, and from the `hl_backup-rotation` container for
   scheduled backups (`internal/rotation`). Apps get `BACKUP_KEEP_LAST=1000000`, so they delete

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
@@ -508,7 +509,6 @@ func renameApp(ctx context.Context, home, old, new string) error {
 	// Its folder in apps/, and in the old layout its data folder.
 	type move struct{ from, to string }
 	var moves []move
-	oldState := cfg.OldLayout(old) && !cfg.HomeTaken(old)
 	if !cfg.HomeTaken(old) {
 		moves = append(moves, move{cfg.AppHome(old), cfg.AppHome(new)})
 	}
@@ -532,6 +532,9 @@ func renameApp(ctx context.Context, home, old, new string) error {
 		return withHint(err, "pick another name: hl set %s name=<name>", old)
 	}
 	say("renamed apps.%s to apps.%s", old, new)
+	if err := adoptBuilds(cfg, old); err != nil {
+		warn("%s: %v", old, err)
+	}
 	for i, m := range moves {
 		if !exists(m.from) {
 			continue
@@ -550,12 +553,11 @@ func renameApp(ctx context.Context, home, old, new string) error {
 		}
 		say("moved its data to %s", m.to)
 	}
-	// Generated files and the build record: disposable, but moving them saves a rebuild.
-	if from, to := cfg.OldStateDir(old), cfg.OldStateDir(new); oldState && config.ForeignState(cfg.Dir) == nil && exists(from) {
-		_ = os.RemoveAll(to)
-		if err := os.Rename(from, to); err != nil {
-			warn("%s stays where it is: %v", from, err)
-		}
+	// Generated files and the build record: disposable, but keeping the record saves a rebuild.
+	from, to := cfg.StateDir(old), cfg.StateDir(new)
+	_ = os.RemoveAll(to)
+	if err := os.Rename(from, to); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		warn("%s stays where it is: %v", from, err)
 	}
 	return nil
 }

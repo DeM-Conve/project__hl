@@ -315,8 +315,8 @@ func (c *Config) hostPort(host string) string {
 // File is the homelab's hl.yml.
 func (c *Config) File() string { return filepath.Join(c.Dir, FileName) }
 
-// StateRoot holds what hl generates for the proxy and the backup rotation, and the lock file.
-func (c *Config) StateRoot() string { return filepath.Join(c.Dir, defaults.StateDir) }
+// StateRoot holds the files hl generates for this homelab, and the lock file.
+func (c *Config) StateRoot() string { return StateRoot(c.Dir) }
 
 // OverrideFile is the app's generated override.
 func (c *Config) OverrideFile(name string) string {

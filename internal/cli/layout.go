@@ -237,19 +237,7 @@ func moveApp(cfg *config.Config, name string) error {
 		}
 		return err
 	}
-	adoptState(cfg, name)
 	return nil
-}
-
-// adoptState takes over the files hl generated for the app in the old layout.
-func adoptState(cfg *config.Config, name string) {
-	old, now := cfg.OldStateDir(name), cfg.StateDir(name)
-	if old == now || !exists(old) || exists(now) || config.ForeignState(cfg.Dir) != nil {
-		return
-	}
-	if os.MkdirAll(filepath.Dir(now), defaults.DataDirMode) == nil {
-		_ = os.Rename(old, now)
-	}
 }
 
 // importEnv copies the apps' own .env files into the homelab, once each.

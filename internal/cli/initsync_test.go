@@ -1048,11 +1048,9 @@ func TestInitGitignore(t *testing.T) {
 			"apps/blog/.env":                         envIgnored,
 			"apps/blog/data/db/base/1":               true,
 			"apps/blog/data/db.tar.gz":               true,
-			"apps/blog/generated/override.yml":       true,
 			"data/blog/db/base/1":                    true,
 			"data/blog/db.tar.gz":                    true,
 			"data/blog/.env":                         true,
-			"generated/blog/override.yml":            true,
 		} {
 			full := filepath.Join(lab, path)
 			if !exists(full) {
@@ -1074,7 +1072,7 @@ func TestInitGitignore(t *testing.T) {
 	check(false)
 
 	gi := filepath.Join(lab, ".gitignore")
-	header := "# App data (databases, uploads) and files hl generates.\n"
+	header := "# App data (databases, uploads) and files hl generates.\n" // an earlier hl's
 	for _, body := range []string{
 		header + "data/\n/generated/\n/.hl\n",
 		header + "data/\n.hl/\n",

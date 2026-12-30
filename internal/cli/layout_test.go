@@ -51,7 +51,7 @@ func TestOldLayoutKeepsWorking(t *testing.T) {
 	ups := f.find("--project-name hl-notes ", "up --detach")
 	if len(ups) != 1 || ups[0].Env["HL_DATA"] != filepath.Join(lab, "data", "notes") ||
 		ups[0].Env["BACKUP_LOCATION"] != filepath.Join(lab, "data", "notes", "backups") ||
-		!strings.Contains(ups[0].String(), filepath.Join(lab, "generated", "notes", "override.yml")) {
+		!strings.Contains(ups[0].String(), filepath.Join(config.StateRoot(lab), "apps", "notes", "override.yml")) {
 		t.Errorf("up: %v", ups)
 	}
 	if exists(filepath.Join(lab, "apps", "notes")) {
@@ -77,7 +77,7 @@ func TestInitMovesToAppFolders(t *testing.T) {
 	contains(t, "init", r.errOut, "git commits these files", "apps/notes/.env - keep the repository private")
 	lacks(t, "init", r.out+r.errOut, "hunter2")
 	home := filepath.Join(lab, "apps", "notes")
-	for _, p := range []string{"data/pgdata/PG_VERSION", "backups/" + newest, "generated/builds.json", ".env"} {
+	for _, p := range []string{"data/pgdata/PG_VERSION", "backups/" + newest, ".env"} {
 		if !exists(filepath.Join(home, p)) {
 			t.Errorf("apps/notes/%s is missing", p)
 		}
@@ -237,9 +237,6 @@ func TestAppInsideAppsFolder(t *testing.T) {
 	if r := f.hl("set", "blog", "--secret", "A"); r.code != 1 {
 		t.Errorf("wrote a secret into the app's folder: %s", r)
 	}
-	if !exists(filepath.Join(lab, "generated", "blog", "override.yml")) {
-		t.Error("its generated files aren't in the old place")
-	}
 }
 
 // hl add copies the app's .env.
@@ -280,25 +277,12 @@ func TestEnvFileServices(t *testing.T) {
 	f.on(rule{Match: []string{"--no-env-resolution"}, Stdout: `{"services":{"web":{"env_file":[{"path":"` + filepath.Join(app, "other.env") +
 		`"},{"path":"` + filepath.Join(app, ".env") + `","required":false}]},"db":{}}}`})
 	f.must("up", "blog")
-	file := filepath.Join(lab, "apps", "blog", "generated", "env-files.yml")
+	file := filepath.Join(config.StateRoot(lab), "apps", "blog", "env-files.yml")
 	contains(t, "override", f.read(file), "'web':\n    env_file: !override\n      - path: '"+filepath.Join(app, "other.env")+"'\n      - path: '"+
 		filepath.Join(lab, "apps", "blog", ".env")+"'\n        required: false\n")
 	lacks(t, "override", f.read(file), "db", "hunter2")
 	if ups := f.find("up --detach", "--file "+file); len(ups) != 1 {
 		t.Errorf("up doesn't use it: %v", f.find("up --detach"))
-	}
-
-	// In the old layout it is in generated/blog, which is still hl's own folder after that.
-	for _, d := range []string{"data", "generated"} {
-		if err := os.RemoveAll(filepath.Join(lab, "apps", "blog", d)); err != nil {
-			t.Fatal(err)
-		}
-	}
-	write(t, filepath.Join(lab, "data", "blog", "db", "x"), "")
-	f.must("up", "blog")
-	f.must("up", "blog")
-	if !exists(filepath.Join(lab, "generated", "blog", "env-files.yml")) {
-		t.Error("no env-files.yml in the old layout")
 	}
 }
 
@@ -361,7 +345,7 @@ func TestUpIgnoresAppsFirst(t *testing.T) {
 	write(t, gi, "mine\n")
 	f.must("up", "notes")
 	got := f.read(gi)
-	contains(t, ".gitignore", got, "mine\n", "\n/apps/*/data/\n", "\n/apps/*/generated/\n")
+	contains(t, ".gitignore", got, "mine\n", "\n/apps/*/data/\n")
 	f.must("up", "notes")
 	if f.read(gi) != got {
 		t.Errorf("added twice:\n%s", f.read(gi))
@@ -379,7 +363,7 @@ func TestIgnoreRulesPerApp(t *testing.T) {
 	write(t, gi, "mine\n")
 	f.must("up", "notes")
 	got := f.read(gi)
-	contains(t, ".gitignore", got, "\n/apps/notes/data/\n", "\n/apps/notes/generated/\n", "\n!/apps/notes/backups/*.tar.gz\n", "\n/apps/static/data/\n")
+	contains(t, ".gitignore", got, "\n/apps/notes/data/\n", "\n!/apps/notes/backups/*.tar.gz\n", "\n/apps/static/data/\n")
 	lacks(t, ".gitignore", got, "/apps/*", "blog")
 	f.must("up")
 	if f.read(gi) != got {

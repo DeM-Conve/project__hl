@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/DeM-Conve/project__hl/internal/config"
 )
 
 // Made-up apps: notes follows the backup contract (a web service, a database and a backup
@@ -43,7 +45,7 @@ func backupLab(t *testing.T, containers ...string) (f *fake, lab string) {
 
 // backupContainers makes Docker list notes running and healthy.
 func backupContainers(f *fake, lab string) {
-	override := filepath.Join(lab, "apps", "notes", "generated", "override.yml")
+	override := filepath.Join(config.StateRoot(lab), "apps", "notes", "override.yml")
 	f.containers(ctr("hl-notes", "web", "running", "Up 1 minute (healthy)", override),
 		ctr("hl-notes", "db", "running", "Up 1 minute", override))
 }
@@ -71,12 +73,12 @@ func TestBackupAll(t *testing.T) {
 		t.Fatalf("want one backup create: %v", creates)
 	}
 	contains(t, "create", creates[0].String(), "--project-name hl-notes",
-		"--file "+filepath.Join(lab, "apps", "notes", "generated", "override.yml"))
+		"--file "+filepath.Join(config.StateRoot(lab), "apps", "notes", "override.yml"))
 	if creates[0].Env["HL_DATA"] != filepath.Join(lab, "apps", "notes", "data") {
 		t.Errorf("not run with the app's env: %v", creates[0].Env)
 	}
 	// An app without the contract is only read: nothing is generated for it.
-	if _, err := os.Stat(filepath.Join(lab, "apps", "static", "generated")); err == nil {
+	if _, err := os.Stat(filepath.Join(config.StateRoot(lab), "apps", "static")); err == nil {
 		t.Errorf("hl backup prepared an app without the contract")
 	}
 }

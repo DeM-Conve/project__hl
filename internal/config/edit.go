@@ -134,18 +134,10 @@ func splitLines(b []byte) []string {
 // read-modify-write of hl.yml (or start the proxy twice). Commands that only read don't take
 // it, and fn must not take it again.
 func Locked(ctx context.Context, dir string, fn func() error) error {
-	// The lock is in the generated folder: move an old one there first.
-	if _, err := MigrateState(ctx, dir); err != nil {
+	if err := EnsureState(dir); err != nil {
 		return err
 	}
-	var unlock func()
-	var err error
-	if ForeignState(dir) != nil {
-		// No lock file in someone's folder: lock the homelab folder itself.
-		unlock, err = fsutil.LockDir(ctx, dir)
-	} else {
-		unlock, err = fsutil.Lock(ctx, filepath.Join(dir, defaults.StateDir, defaults.LockFile))
-	}
+	unlock, err := fsutil.Lock(ctx, filepath.Join(StateRoot(dir), defaults.LockFile))
 	if err != nil {
 		return fmt.Errorf("locking the homelab: %w", err)
 	}
