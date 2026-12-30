@@ -127,7 +127,7 @@ proxy container was started from `.hl/proxy/compose.yml`. Ownership (`inventory.
   `driver` and no `driver_opts` becomes a local bind volume with `device: <homelab>/apps/<app>/data/<volume>`.
   hl creates those folders (mode 0755) before compose runs; containers may later chown them.
 - for every routing: an app's `backup` service with the `backup.contract` label gets `scale: 0`
-  (`gen.NoScheduler`), unless it is the routed service: `compose up` runs no container of it, and
+  (`gen.NoScheduler`; `deploy.replicas: 0` too when the app sets it, as compose wants them equal), unless it is the routed service: `compose up` runs no container of it, and
   removes one that runs, but still builds its image, and `compose run` works. Its bind mount
   at `/backups` (`defaults.BackupMount`) is written again in long form with
   `bind: {create_host_path: false}` (compose merges a service's volumes by target). A missing
@@ -370,9 +370,11 @@ warns. Kept apps are never re-mapped.
 - Backup rotation: `internal/rotation` decides what to delete (`Folder.Rotate`), holding the app's
   own `.backup.lock`. `hl backup` and `hl restore` call it (`rotateBackups` in
   `internal/cli/rotation.go`; a failure is a warning). `config.AppEnv` ends with
-  `BACKUP_KEEP_LAST=1000000`, so apps don't prune. `hl up` and a bare `hl down` call
+  `BACKUP_KEEP_LAST=1000000`, so apps don't prune. `hl up` and `hl down` call
   `dropRotationContainer`, which removes what an earlier hl ran for scheduled backups: the
-  `hl_backup-rotation` project, its image and `generated/_backup-rotation/`.
+  `hl_backup-rotation` project, its image and `generated/_backup-rotation/`. It leaves them, with a
+  note, while an app's scheduler of that earlier hl still runs (`hl up <other app>`): nothing else
+  would delete that app's old backups.
 - `backup` and `restore` (`internal/cli/backup.go`) drive an app's own `backup` service as
   [backup-contract.md](backup-contract.md) describes.
   `loadBackupApp` reads the app's model first, without preparing it (`project` + `Model`), and

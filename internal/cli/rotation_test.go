@@ -64,7 +64,7 @@ func TestBackupRotates(t *testing.T) {
 // and folder, but not another homelab's; without one they ask Docker nothing about it.
 func TestOldRotationContainerGoes(t *testing.T) {
 	const down, rm = "--project-name hl_backup-rotation", "image rm hl-backup-rotation:abc"
-	for _, args := range [][]string{{"up"}, {"up", "static"}, {"down"}} {
+	for _, args := range [][]string{{"up"}, {"up", "static"}, {"down"}, {"down", "static"}} {
 		f, lab := backupLab(t, "")
 		dir := filepath.Join(lab, "generated", "_backup-rotation")
 		write(t, filepath.Join(dir, "compose.yml"), "")
@@ -92,5 +92,46 @@ func TestOldRotationContainerGoes(t *testing.T) {
 		if len(f.find(down)) != 0 {
 			t.Errorf("hl %v removed another homelab's", args)
 		}
+	}
+}
+
+// hl up of one app leaves the others' schedulers of an earlier hl running: the container that
+// deletes their old backups goes only when no scheduler is left.
+func TestOldRotationStaysWhileSchedulersRun(t *testing.T) {
+	f, lab := backupLab(t, "")
+	dir := filepath.Join(lab, "generated", "_backup-rotation")
+	override := filepath.Join(lab, "apps", "notes", "generated", "override.yml")
+	write(t, filepath.Join(dir, "compose.yml"), "")
+	rot := ctr("hl_backup-rotation", "rotation", "running", "Up", filepath.Join(dir, "compose.yml"))
+	backup := ctr("hl-notes", "backup", "running", "Up", override)
+	const old = "services:\n  backup:\n    volumes:\n      - type: bind\n"
+	const down = "--project-name hl_backup-rotation"
+	for _, c := range []struct {
+		name, override string
+		containers     []string
+		stays          bool
+	}{
+		{"scheduler", old, []string{rot, backup}, true},
+		{"already stopped", old, []string{rot}, false},
+		{"routed or ordinary service, volume called backup", "services:\n  backup:\n    ports: !reset []\nvolumes:\n  backup:\n    driver: local\n", []string{rot, backup}, false},
+	} {
+		write(t, filepath.Join(dir, "compose.yml"), "")
+		write(t, override, c.override)
+		f.rules = nil
+		f.reset()
+		f.containers(c.containers...)
+		r := f.must("up", "static")
+		if gone := len(f.find(down, " down")) == 1 && !exists(dir); gone == c.stays {
+			t.Errorf("%s: removed %v: %s", c.name, gone, r)
+		}
+		if c.stays {
+			contains(t, c.name, r.out, "the backup schedule of notes still runs")
+		}
+	}
+
+	f.rules = nil
+	f.containers(rot)
+	if r := f.hl("set", "name=other"); r.code == 0 || !strings.Contains(r.errOut, "the backup rotation") {
+		t.Errorf("renamed the homelab under a running rotation: %s", r)
 	}
 }

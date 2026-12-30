@@ -7,10 +7,12 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/DeM-Conve/project__hl/internal/config"
 	"github.com/DeM-Conve/project__hl/internal/defaults"
+	"github.com/DeM-Conve/project__hl/internal/gen"
 	"github.com/DeM-Conve/project__hl/internal/rotation"
 )
 
@@ -37,7 +39,8 @@ func rotateBackups(ctx context.Context, cfg *config.Config, name string, protect
 
 // dropRotationContainer removes what an earlier hl ran to delete scheduled backups: the
 // container, its image and its generated folder. Without them it does nothing; a problem is a
-// warning, and the next hl up tries again.
+// warning, and the next hl up tries again. While an app's scheduler still runs (hl up of another
+// app, or one that failed) it stays: nothing else would delete that app's old backups.
 func dropRotationContainer(ctx context.Context, cfg *config.Config) {
 	inv, err := containers(ctx)
 	if err != nil {
@@ -46,6 +49,10 @@ func dropRotationContainer(ctx context.Context, cfg *config.Config) {
 	pn, dir := cfg.OldRotationProject(), filepath.Join(cfg.StateRoot(), defaults.OldRotationStateDir)
 	runs := len(inv.of(pn)) > 0 && inv.owner(cfg, pn) == ""
 	if !runs && !exists(dir) {
+		return
+	}
+	if left := schedulers(cfg, inv); len(left) > 0 {
+		say("%snote:%s the backup schedule of %s still runs, from before this hl - stop it with: hl up", yellow, reset, strings.Join(left, ", "))
 		return
 	}
 	if runs {
@@ -63,4 +70,21 @@ func dropRotationContainer(ctx context.Context, cfg *config.Config) {
 	if err := os.RemoveAll(dir); err != nil {
 		warn("%s not removed: %v", dir, err)
 	}
+}
+
+// schedulers are this homelab's apps whose own backup scheduler runs: an earlier hl started it.
+func schedulers(cfg *config.Config, inv *inventory) []string {
+	var out []string
+	for _, n := range cfg.Names() {
+		pn := cfg.ProjectName(n)
+		if !slices.ContainsFunc(inv.of(pn), func(c container) bool {
+			return c.service == defaults.BackupService && (c.state == "running" || c.state == "restarting")
+		}) || inv.owner(cfg, pn) != "" {
+			continue
+		}
+		if b, err := os.ReadFile(cfg.OverrideFile(n)); err == nil && gen.OffSchedule(string(b)) {
+			out = append(out, n)
+		}
+	}
+	return out
 }

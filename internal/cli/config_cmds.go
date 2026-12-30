@@ -263,6 +263,10 @@ func nothingRuns(ctx context.Context, cfg *config.Config) error {
 	if len(inv.of(cfg.ProxyProject())) > 0 && inv.owner(cfg, cfg.ProxyProject()) == "" {
 		running = append(running, proxyArg)
 	}
+	// An earlier hl's: under the new name hl wouldn't find it any more.
+	if pn := cfg.OldRotationProject(); len(inv.of(pn)) > 0 && inv.owner(cfg, pn) == "" {
+		running = append(running, "the backup rotation")
+	}
 	for _, n := range cfg.Names() {
 		if pn := cfg.ProjectName(n); len(inv.of(pn)) > 0 && inv.owner(cfg, pn) == "" {
 			running = append(running, n)

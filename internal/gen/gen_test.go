@@ -131,6 +131,8 @@ func TestOverrideBackupMount(t *testing.T) {
 	}{
 		{compose.Service{Labels: backup.Labels, Volumes: backup.Volumes[:1]}, header + "services:\n  backup:\n" + NoScheduler},
 		{compose.Service{Volumes: backup.Volumes}, header},
+		{compose.Service{Labels: backup.Labels, Deploy: compose.Deploy{Replicas: new(int)}},
+			header + "services:\n  backup:\n" + NoScheduler + "    deploy:\n      replicas: 0\n"},
 	} {
 		m.Services["backup"] = c.svc
 		if out, _, _ := Override(App{Name: "notes", Routing: config.RoutingNone}, m); out != c.want {

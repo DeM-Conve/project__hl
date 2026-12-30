@@ -532,9 +532,7 @@ func downCmd() *cobra.Command {
 					f.add(n, err)
 				}
 			}
-			if len(args) == 0 {
-				dropRotationContainer(ctx, cfg)
-			}
+			dropRotationContainer(ctx, cfg)
 			if len(args) > 0 && !withProxy {
 				return f.err()
 			}

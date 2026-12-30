@@ -73,6 +73,10 @@ func Override(a App, m *compose.Model) (string, []string, error) {
 	}
 	if backup != nil {
 		fmt.Fprintf(&svcs, "  %s:\n%s", defaults.BackupService, NoScheduler)
+		if backup.Deploy.Replicas != nil {
+			// Compose refuses a scale that differs from it.
+			svcs.WriteString("    deploy:\n      replicas: 0\n")
+		}
 		writeBackupMount(&svcs, backup)
 	}
 	if svcs.Len() > 0 {
@@ -106,6 +110,12 @@ func Override(a App, m *compose.Model) (string, []string, error) {
 // NoScheduler, on an app's backup service, keeps its scheduler from running: compose up starts no
 // container of it (and removes one that runs) but still builds its image, and compose run works.
 const NoScheduler = "    # Backups are made by hl backup only, not on the app's schedule.\n    scale: 0\n"
+
+// OffSchedule reports whether an override (this hl's, or an earlier one's that let the scheduler
+// run) is of an app whose backup service only backs up: a container of it is the app's scheduler.
+func OffSchedule(override string) bool {
+	return strings.Contains(override, NoScheduler) || strings.Contains(override, "  "+defaults.BackupService+":\n    volumes:\n")
+}
 
 // backupService is an app's backup-contract service, or nil when it has none.
 func backupService(m *compose.Model) *compose.Service {
