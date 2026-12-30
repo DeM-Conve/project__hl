@@ -80,7 +80,7 @@ func loadBackupApp(ctx context.Context, cfg *config.Config, inv *inventory, name
 		return nil, err
 	}
 	if !cfg.BackupConfigured(name) {
-		return nil, notConfigured(name)
+		return nil, notConfigured(cfg, name)
 	}
 	if err := inv.mine(cfg, cfg.ProjectName(name), name); err != nil {
 		return nil, err
@@ -94,9 +94,29 @@ func loadBackupApp(ctx context.Context, cfg *config.Config, inv *inventory, name
 
 // notConfigured is why hl neither backs up nor restores an app whose BACKUP_LOCATION is only
 // hl's default: where its backups go is a choice to make first.
-func notConfigured(name string) error {
+func notConfigured(cfg *config.Config, name string) error {
 	return withHint(fmt.Errorf("%s: backups are not configured (%s is not set)", name, defaults.BackupLocationVar),
-		"%s (keeps them in each app's data folder; use <folder>/${%s} for another disk)", configureBackups, defaults.AppVar)
+		"%s (keeps them in the app's data folder; use <folder>/${%s} for another disk)",
+		configureHint(dotEnvBackups(cfg), []string{name}), defaults.AppVar)
+}
+
+// dotEnvBackups reports whether any app gets its BACKUP_LOCATION from its own .env: a
+// homelab-wide value would override it.
+func dotEnvBackups(cfg *config.Config) bool {
+	return slices.ContainsFunc(cfg.Names(), func(n string) bool { return cfg.DotEnvBackupLocation(n) != "" })
+}
+
+// configureHint is how to configure the backups of the unconfigured apps: the homelab-wide
+// setting, or one per app when a homelab-wide one would override an app's own .env.
+func configureHint(dotEnv bool, unconfigured []string) string {
+	if !dotEnv {
+		return configureBackups
+	}
+	cmds := make([]string, len(unconfigured))
+	for i, a := range unconfigured {
+		cmds[i] = "hl set " + a + " 'env." + defaults.BackupLocationVar + "=${" + defaults.DataVar + "}/backups'"
+	}
+	return strings.Join(cmds, "; ")
 }
 
 // configureBackups is the command that configures every app's backups.
@@ -256,6 +276,9 @@ func backupApps(ctx context.Context, cfg *config.Config, names []string, all boo
 		if len(stopped) > 0 {
 			say("%sskipped, not running:%s %s", dim, reset, strings.Join(stopped, ", "))
 		}
+	}
+	if len(made) == 0 && len(failed) == 0 && len(stopped) > 0 {
+		say("%snothing was backed up: no app that can be is running - start them with `hl up`%s", yellow, reset)
 	}
 	switch {
 	case len(failed) == 0:

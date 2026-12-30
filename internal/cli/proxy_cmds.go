@@ -32,6 +32,9 @@ func proxyProject(cfg *config.Config) (*compose.Project, error) {
 	if err := proxyClash(cfg); err != nil {
 		return nil, err
 	}
+	if err := ownState(cfg); err != nil {
+		return nil, err
+	}
 	files, err := proxyFiles(cfg)
 	if err != nil {
 		return nil, err

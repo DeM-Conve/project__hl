@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -198,5 +199,32 @@ func TestSourceCheckout(t *testing.T) {
 	dir := sourceCheckout()
 	if dir != "" && !exists(filepath.Join(dir, "internal", "cli", "update.go")) {
 		t.Errorf("checkout = %s", dir)
+	}
+}
+
+// Without a checkout, a build that isn't newer never replaces hl.
+func TestUpdateNeverDowngrades(t *testing.T) {
+	w := newUpdateWorld(t)
+	w.commit("v0.1.0")
+	build := func(tmp string) *exec.Cmd {
+		c := exec.Command("go", "build", "-o", filepath.Join(tmp, "hl"), "./cmd/hl")
+		c.Dir = w.upstream
+		return c
+	}
+	for _, old := range []string{"v0.2.0", "v0.1.1-0.20261201000000-abcdef123456", "v0.1.0+dirty"} {
+		version.Version = old
+		if err := replace(context.Background(), w.exe, "", true, build); err != nil {
+			t.Fatal(err)
+		}
+		if got := w.read(w.exe); got != "old hl" {
+			t.Fatalf("%s was replaced by v0.1.0", old)
+		}
+	}
+	version.Version = "v0.0.9"
+	if err := replace(context.Background(), w.exe, "", true, build); err != nil {
+		t.Fatal(err)
+	}
+	if got := w.read(w.exe); got == "old hl" {
+		t.Error("an older hl was kept")
 	}
 }

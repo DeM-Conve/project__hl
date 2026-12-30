@@ -83,6 +83,8 @@ var removedCommands = map[string]string{
 	"sync":    "hl init (on an existing homelab it shows the same plan)",
 	"version": "hl --version",
 	"open":    "hl status (it prints each app's URL)",
+	"ls":      "hl status",
+	"ps":      "hl status",
 }
 
 // removedCommand turns cobra's "unknown command" for a removed command into one that says

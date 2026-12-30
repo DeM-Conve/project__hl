@@ -456,7 +456,7 @@ func TestSharedBackupLocation(t *testing.T) {
 	r := f.must("set", "env.BACKUP_LOCATION="+drive+"/${HL_APP}")
 	contains(t, "set", r.out, "note: these apps set their own BACKUP_LOCATION, which wins over this one", "  hl set notes env.BACKUP_LOCATION=\n")
 	r = f.must("status")
-	contains(t, "status", r.out, "backups are only on this disk: notes sets its own BACKUP_LOCATION, which wins over the homelab's: hl set notes env.BACKUP_LOCATION=")
+	contains(t, "status", r.out, "backups are only on this disk; optional, to keep them on another disk or a synced folder: notes sets its own BACKUP_LOCATION, which wins over the homelab's: hl set notes env.BACKUP_LOCATION=")
 	lacks(t, "status", r.out, "hl set 'env.BACKUP_LOCATION=<folder>/${HL_APP}'")
 	contains(t, "doctor", f.must("doctor").out, "hl set notes env.BACKUP_LOCATION=")
 

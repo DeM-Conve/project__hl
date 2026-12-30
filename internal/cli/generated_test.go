@@ -1,8 +1,10 @@
 package cli
 
 import (
+	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -46,7 +48,7 @@ func TestOldStateFolderMoves(t *testing.T) {
 	if got := f.read(filepath.Join(lab, "generated", "blog", "builds.json")); got != "{}" {
 		t.Errorf("builds.json = %q", got)
 	}
-	contains(t, "gitignore", f.read(filepath.Join(lab, ".gitignore")), "data/\ngenerated/\n.hl\n")
+	contains(t, "gitignore", f.read(filepath.Join(lab, ".gitignore")), "data/\n/generated/\n/.hl\n")
 	lacks(t, "second run", f.must("status").errOut, "renamed")
 
 	// The proxy still mounts from the old path: the link stays.
@@ -76,7 +78,7 @@ func TestOldPathsAreOwn(t *testing.T) {
 
 func TestOldStateFolderLeftAlone(t *testing.T) {
 	f, lab := oldLab(t)
-	// generated/ with someone's files: hl says so and moves nothing.
+	// generated/ with someone's files: hl moves nothing into it, and only what writes there fails.
 	mine := filepath.Join(lab, "generated", "site", "index.html")
 	if err := os.MkdirAll(filepath.Dir(mine), 0o755); err != nil {
 		t.Fatal(err)
@@ -84,12 +86,47 @@ func TestOldStateFolderLeftAlone(t *testing.T) {
 	if err := os.WriteFile(mine, nil, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	r := f.hl("status")
+	f.must("status")
+	r := f.hl("up")
 	if r.code != 1 {
 		t.Fatalf("want a failure: %s", r)
 	}
 	contains(t, "foreign", r.errOut, "hl didn't generate")
 	if linked(lab) {
 		t.Error("moved anyway")
+	}
+}
+
+// Without an old folder too: down, status and logs work, and nothing is written there.
+func TestForeignGeneratedFolder(t *testing.T) {
+	f := newFake(t)
+	lab := f.lab("lab", "apps:\n  blog: {path: '"+f.app("blog", webModel2)+"'}\n")
+	mine := filepath.Join(lab, "generated", "blog", "page.html")
+	if err := os.MkdirAll(filepath.Dir(mine), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(mine, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if r := f.hl("up"); r.code != 1 || !strings.Contains(r.errOut, "hl didn't generate") {
+		t.Fatalf("up: %s", r)
+	}
+	f.containers(ctr("hl-blog", "web", "running", "Up", ""), ctr("hl-proxy", "traefik", "running", "Up", ""))
+	f.must("status")
+	f.must("logs", "blog")
+	f.must("logs")
+	f.must("logs", "proxy")
+	f.must("set", "env.TZ=UTC")
+	f.must("down")
+	f.must("remove", "blog")
+	var left []string
+	_ = filepath.WalkDir(filepath.Join(lab, "generated"), func(p string, d fs.DirEntry, _ error) error {
+		if !d.IsDir() {
+			left = append(left, p)
+		}
+		return nil
+	})
+	if len(left) != 1 || left[0] != mine {
+		t.Errorf("generated/ changed: %v", left)
 	}
 }

@@ -30,8 +30,8 @@ func Kind(v string) string {
 	return KindRelease
 }
 
-// Newer reports whether release version a is newer than b. Versions that aren't releases are
-// never newer.
+// Newer reports whether version a is newer than b by semantic versioning (Go's
+// pseudo-versions order by their time). A version that isn't one is never newer.
 func Newer(a, b string) bool {
 	pa, pb := semverRE.FindStringSubmatch(a), semverRE.FindStringSubmatch(b)
 	if pa == nil || pb == nil {

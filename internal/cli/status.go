@@ -171,10 +171,10 @@ func printTable(ctx context.Context, cfg *config.Config, inv *inventory) error {
 		}
 	}
 	if len(unset) > 0 {
-		say("%sbackups not configured (hl backup and restore refuse): %s - %s%s", yellow, strings.Join(unset, ", "), configureBackups, reset)
+		say("%sbackups not configured (hl backup and restore refuse): %s - %s%s", yellow, strings.Join(unset, ", "), configureHint(dotEnvBackups(cfg), unset), reset)
 	}
 	if onlyLocal(backups) {
-		say("%sbackups are only on this disk: %s%s", yellow, localHint(cfg), reset)
+		say("%sbackups are only on this disk; optional, to keep them on another disk or a synced folder: %s%s", yellow, localHint(cfg), reset)
 	}
 	return nil
 }

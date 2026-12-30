@@ -27,6 +27,10 @@ Dependencies point one way: `cli` -> `gen` -> `compose`, `config` -> `defaults`.
 do no Docker calls; `cli` is tested against a fake `docker` (below). Third-party deps are `cobra`, `yaml.v3`
 and `golang.org/x/term` (is stdin a terminal).
 
+A `generated/` folder holding anything hl didn't write is left alone (`config.ForeignState`):
+nothing is moved into, written to or removed from it, the homelab lock is the folder itself,
+`down` and `logs` work by project name, and every command that would generate files refuses.
+
 ## What every command does first
 
 1. **Find the homelab folder** (`config.Home`): `--home`, then `$HL_HOME`, then the nearest folder

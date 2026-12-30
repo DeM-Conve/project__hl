@@ -65,7 +65,7 @@ func TestInitLeavesBackupsUnconfigured(t *testing.T) {
 	r := f.must("init", lab, "--yes")
 	contains(t, "plan", r.out, "backups", "not configured", configureBackups)
 	lacks(t, "hl.yml", f.read(filepath.Join(lab, "hl.yml")), "BACKUP_LOCATION")
-	contains(t, "gitignore", f.read(filepath.Join(lab, ".gitignore")), "data/\ngenerated/\n")
+	contains(t, "gitignore", f.read(filepath.Join(lab, ".gitignore")), "data/\n/generated/\n/.hl\n")
 }
 
 // With no app, the configured ones are still backed up and the others fail the command.
@@ -82,4 +82,19 @@ func TestBackupAllWithOneUnconfigured(t *testing.T) {
 	}
 	contains(t, "refused", r.errOut, "notes: backups are not configured", "1 of 2 apps failed: notes")
 	contains(t, "made", r.out, "backed up: other")
+}
+
+// A homelab-wide BACKUP_LOCATION overrides an app's .env: hl says so, and hints per app.
+func TestBackupDotEnvNotOverriddenSilently(t *testing.T) {
+	f := newFake(t)
+	own := f.app("own", notesModel)
+	if err := os.WriteFile(filepath.Join(own, ".env"), []byte("BACKUP_LOCATION=/mnt/mine # drive\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	f.lab("lab", "apps:\n  notes: {path: '"+f.app("notes", notesModel)+"'}\n  own: {path: '"+own+"'}\n")
+	r := f.hl("backup", "notes")
+	contains(t, "hint", r.errOut, "hl set notes 'env.BACKUP_LOCATION=${HL_DATA}/backups'")
+	lacks(t, "hint", r.errOut, "hl set 'env.BACKUP_LOCATION")
+	r = f.must("set", "env.BACKUP_LOCATION=${HL_DATA}/backups")
+	contains(t, "set", r.out, "overrides", "hl set own 'env.BACKUP_LOCATION=/mnt/mine'")
 }

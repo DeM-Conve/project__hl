@@ -128,6 +128,9 @@ func prepare(ctx context.Context, cfg *config.Config, name string) (*preparedApp
 	if err != nil {
 		return nil, withHint(err, "pick one of the app's services: `hl set %s service=<service>` (`hl status %s --compose` lists them)", name, name)
 	}
+	if err := ownState(cfg); err != nil {
+		return nil, err
+	}
 	dirs = append(dirs, envDataDirs(p.Env, cfg.DataDir(name))...)
 	for _, d := range append(dirs, cfg.StateDir(name)) {
 		if err := os.MkdirAll(d, defaults.DataDirMode); err != nil {
@@ -150,6 +153,32 @@ func prepare(ctx context.Context, cfg *config.Config, name string) (*preparedApp
 		routed = g.Service
 	}
 	return &preparedApp{Project: p, Model: m, Service: routed}, nil
+}
+
+// ownState is an error, with what to do, when generated/ isn't hl's to write in.
+func ownState(cfg *config.Config) error {
+	if err := config.ForeignState(cfg.Dir); err != nil {
+		return withHint(err, "rename or move %s, then run the command again", cfg.StateRoot())
+	}
+	return nil
+}
+
+// removeState removes what hl generated for an app, never someone else's folder.
+func removeState(cfg *config.Config, name string) {
+	if config.ForeignState(cfg.Dir) == nil {
+		_ = os.RemoveAll(cfg.StateDir(name))
+	}
+}
+
+// byName is a compose project known only by its name, for what needs no compose file (down,
+// logs) when hl can't prepare it. done removes its empty folder.
+func byName(project string) (p *compose.Project, done func(), err error) {
+	dir, err := os.MkdirTemp("", "hl-byname-")
+	if err != nil {
+		return nil, nil, err
+	}
+	p = &compose.Project{Name: project, Dir: dir, Stdout: stdout, Stderr: stderr}
+	return p, func() { _ = os.RemoveAll(dir) }, nil
 }
 
 // envDataDirs are the folders inside the app's data folder that its env points at (say
@@ -310,11 +339,10 @@ func startProxy(ctx context.Context, cfg *config.Config, p *compose.Project, arg
 // downByName stops a project hl can't prepare any more (its folder or compose
 // file is gone), from what Docker knows about it.
 func downByName(ctx context.Context, project string) error {
-	dir, err := os.MkdirTemp("", "hl-down-")
+	p, done, err := byName(project)
 	if err != nil {
 		return err
 	}
-	defer func() { _ = os.RemoveAll(dir) }()
-	p := &compose.Project{Name: project, Dir: dir, Stdout: stdout, Stderr: stderr}
+	defer done()
 	return p.Run(ctx, "down")
 }

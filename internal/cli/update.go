@@ -141,7 +141,7 @@ func updateFromCheckout(ctx context.Context, dir, exe string) error {
 		say("hl is up to date (commit %s)", old.Commit)
 		return nil
 	}
-	return replace(ctx, exe, manual, func(tmp string) *exec.Cmd {
+	return replace(ctx, exe, manual, false, func(tmp string) *exec.Cmd {
 		c := exec.Command("go", "build", "-o", filepath.Join(tmp, "hl"), defaults.MainPackage)
 		c.Dir = dir
 		return c
@@ -157,7 +157,7 @@ func updateFromModule(ctx context.Context, exe string) error {
 		return withHint(errors.New("hl not updated: this is a local build and its source checkout can't be found"),
 			"build it again from the source, or install the latest: go install %s", pkg)
 	}
-	return replace(ctx, exe, "or download a release from "+defaults.ReleasesPage, func(tmp string) *exec.Cmd {
+	return replace(ctx, exe, "or download a release from "+defaults.ReleasesPage, true, func(tmp string) *exec.Cmd {
 		c := exec.Command("go", "install", pkg)
 		c.Env = append(os.Environ(), "GOBIN="+tmp)
 		return c
@@ -166,8 +166,10 @@ func updateFromModule(ctx context.Context, exe string) error {
 
 // replace builds a new hl in a folder beside exe, checks that it runs, and renames it over
 // exe, so a failure at any step leaves the old binary in place. build is the command that
-// writes <tmp>/hl; manual is what else to do when hl can't.
-func replace(ctx context.Context, exe, manual string, build func(tmp string) *exec.Cmd) error {
+// writes <tmp>/hl; manual is what else to do when hl can't. With newerOnly the build replaces
+// exe only when its version is newer: a local build (Go stamps those with a version too) may
+// be ahead of the latest release.
+func replace(ctx context.Context, exe, manual string, newerOnly bool, build func(tmp string) *exec.Cmd) error {
 	if _, err := exec.LookPath("go"); err != nil {
 		return withHint(errors.New("hl not updated: go not found on PATH"), "install Go (https://go.dev/dl/), %s", manual)
 	}
@@ -197,6 +199,10 @@ func replace(ctx context.Context, exe, manual string, build func(tmp string) *ex
 	old := version.Get()
 	if version.Kind(old.Version) != version.KindDev && len(got) > 1 && got[1] == old.Version {
 		say("hl is up to date (%s)", old.Version)
+		return nil
+	}
+	if newerOnly && len(got) > 1 && !version.Newer(got[1], old.Version) {
+		say("hl not updated: the latest (%s) isn't newer than this hl (%s)", got[1], old.Version)
 		return nil
 	}
 	if err := os.Rename(next, exe); err != nil {

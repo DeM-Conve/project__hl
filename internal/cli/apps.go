@@ -280,7 +280,7 @@ func removeCmd() *cobra.Command {
 			if err := config.RemoveApp(cfg.Dir, name); err != nil {
 				return err
 			}
-			_ = os.RemoveAll(cfg.StateDir(name))
+			removeState(cfg, name)
 			if exists(cfg.DataDir(name)) {
 				say("removed %s; its data is still in %s", name, cfg.DataDir(name))
 			} else {

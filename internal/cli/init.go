@@ -222,7 +222,7 @@ func runInit(in io.Reader, out io.Writer, args []string, o initOptions) error {
 		// Only for a new homelab: one removed on purpose isn't put back.
 		gi := filepath.Join(dir, ".gitignore")
 		if _, err := os.Stat(gi); err != nil {
-			_ = os.WriteFile(gi, []byte("# App data (databases, uploads) and files hl generates.\n"+defaults.DataDir+"/\n"+defaults.StateDir+"/\n"), defaults.FileMode)
+			_ = os.WriteFile(gi, []byte("# App data (databases, uploads) and files hl generates.\n"+defaults.DataDir+"/\n/"+defaults.StateDir+"/\n/"+defaults.OldStateDir+"\n"), defaults.FileMode)
 		}
 	}
 	if err := migrateState(context.Background(), dir); err != nil {
@@ -324,10 +324,6 @@ func initPlan(out io.Writer, cfg *config.Config, o initOptions, dockerOK bool, w
 	}
 	w("proxy", "%s:%d (%s), %s routing: apps at %s/", cfg.Proxy.Bind, cfg.Proxy.Port, reach, cfg.Proxy.Routing,
 		cfg.URL("<app>", &config.App{}))
-	if !existing {
-		// Not written: where backups go is the user's choice to make.
-		w("backups", "not configured - for hl backup and restore: %s", configureBackups)
-	}
 
 	var plan []scan.Action
 	if len(cfg.Projects) > 0 {
@@ -352,6 +348,25 @@ func initPlan(out io.Writer, cfg *config.Config, o initOptions, dockerOK bool, w
 				plural(len(d.New), "new folder", "new folders"))
 		default:
 			plan = scan.PlanAdds(cfg, d, modelFunc(cfg), varsFunc(cfg))
+		}
+	}
+
+	if !existing {
+		// Not written: where backups go is the user's choice to make.
+		dotEnv := false
+		var unset []string
+		for _, a := range plan {
+			if a.Kind != scan.Add {
+				continue
+			}
+			if v, _ := config.EnvFileValue(filepath.Join(a.Path, defaults.AppEnvFile), defaults.BackupLocationVar); v != "" {
+				dotEnv = true
+			} else {
+				unset = append(unset, a.Name)
+			}
+		}
+		if !dotEnv || len(unset) > 0 {
+			w("backups", "not configured - for hl backup and restore: %s", configureHint(dotEnv, unset))
 		}
 	}
 

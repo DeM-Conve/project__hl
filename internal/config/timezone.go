@@ -57,7 +57,8 @@ func setsVar(path, key string) bool {
 }
 
 // EnvFileValue is the value the env file at path gives key (the last KEY=... or
-// export KEY=... line, without surrounding quotes), and whether it sets it at all.
+// export KEY=... line, read as compose does: without surrounding quotes or an inline
+// comment), and whether it sets it at all.
 func EnvFileValue(path, key string) (value string, ok bool) {
 	f, err := os.Open(path)
 	if err != nil {
@@ -69,12 +70,30 @@ func EnvFileValue(path, key string) (value string, ok bool) {
 		line := strings.TrimSpace(s.Text())
 		line = strings.TrimSpace(strings.TrimPrefix(line, "export "))
 		if k, v, found := strings.Cut(line, "="); found && strings.TrimSpace(k) == key {
-			v = strings.TrimSpace(v)
-			if len(v) >= 2 && (v[0] == '"' || v[0] == '\'') && v[len(v)-1] == v[0] {
-				v = v[1 : len(v)-1]
-			}
-			value, ok = v, true
+			value, ok = envValueText(v), true
 		}
 	}
 	return value, ok
+}
+
+// envValueText is the value written after KEY=: what is between the quotes, or, unquoted,
+// everything up to a # that follows a blank.
+func envValueText(raw string) string {
+	v := strings.TrimSpace(raw)
+	if len(v) >= 2 && (v[0] == '"' || v[0] == '\'') {
+		for i := 1; i < len(v); i++ {
+			switch {
+			case v[i] == '\\' && v[0] == '"':
+				i++
+			case v[i] == v[0]:
+				return v[1:i]
+			}
+		}
+	}
+	for i := 1; i < len(raw); i++ {
+		if raw[i] == '#' && (raw[i-1] == ' ' || raw[i-1] == '\t') {
+			return strings.TrimSpace(raw[:i])
+		}
+	}
+	return v
 }

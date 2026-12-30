@@ -138,7 +138,14 @@ func Locked(ctx context.Context, dir string, fn func() error) error {
 	if _, err := MigrateState(ctx, dir); err != nil {
 		return err
 	}
-	unlock, err := fsutil.Lock(ctx, filepath.Join(dir, defaults.StateDir, defaults.LockFile))
+	var unlock func()
+	var err error
+	if ForeignState(dir) != nil {
+		// No lock file in someone's folder: lock the homelab folder itself.
+		unlock, err = fsutil.LockDir(ctx, dir)
+	} else {
+		unlock, err = fsutil.Lock(ctx, filepath.Join(dir, defaults.StateDir, defaults.LockFile))
+	}
 	if err != nil {
 		return fmt.Errorf("locking the homelab: %w", err)
 	}

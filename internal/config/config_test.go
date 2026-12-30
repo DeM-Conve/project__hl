@@ -361,3 +361,14 @@ func TestURLFollowsBind(t *testing.T) {
 		}
 	}
 }
+
+func TestEnvValueText(t *testing.T) {
+	for in, want := range map[string]string{
+		"a": "a", " a # note": "a", "a#b": "a#b", "#x": "#x", " # note": "",
+		`"a # b"`: "a # b", `'a' # note`: "a", `"a \" b" # n`: `a \" b`,
+	} {
+		if got := envValueText(in); got != want {
+			t.Errorf("envValueText(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

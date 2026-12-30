@@ -581,7 +581,15 @@ func downProxy(ctx context.Context, cfg *config.Config, inv *inventory) error {
 	}
 	p, err := proxy(cfg)
 	if err != nil {
-		return err
+		if config.ForeignState(cfg.Dir) == nil {
+			return err
+		}
+		warn("%v - stopping the proxy by its project name", err)
+		var done func()
+		if p, done, err = byName(cfg.ProxyProject()); err != nil {
+			return err
+		}
+		defer done()
 	}
 	step("proxy")
 	if err := p.Run(ctx, "down"); err != nil {
@@ -691,10 +699,11 @@ func logsCmd() *cobra.Command {
 				if notRunning(ctx, cfg.ProxyProject(), proxyArg) {
 					return nil
 				}
-				p, err := proxy(cfg)
+				p, done, err := logsProject(cfg, cfg.ProxyProject(), func() (*compose.Project, error) { return proxy(cfg) })
 				if err != nil {
 					return err
 				}
+				defer done()
 				out := &countWriter{w: stdout}
 				p.Stdout = out
 				if err := p.Run(ctx, append(a, args[1:]...)...); err != nil {
@@ -729,7 +738,16 @@ func logsCmd() *cobra.Command {
 			}
 			pa, err := prepare(ctx, cfg, args[0])
 			if err != nil {
-				return err
+				if config.ForeignState(cfg.Dir) == nil {
+					return err
+				}
+				// generated/ is someone else's: logs need no override.
+				p, done, err := byName(cfg.ProjectName(args[0]))
+				if err != nil {
+					return err
+				}
+				defer done()
+				return p.Run(ctx, append(a, args[1:]...)...)
 			}
 			for _, s := range args[1:] {
 				if _, ok := pa.Model.Services[s]; !ok {
@@ -747,6 +765,16 @@ func logsCmd() *cobra.Command {
 	c.Flags().BoolVarP(&follow, "follow", "f", false, "keep following")
 	c.Flags().IntVarP(&tail, "tail", "n", defaults.LogTail, "lines to show from the end of each log")
 	return c
+}
+
+// logsProject is the project whose logs to show: the prepared one, or the bare name when
+// generated/ isn't hl's to write in (logs need no override).
+func logsProject(cfg *config.Config, project string, prepare func() (*compose.Project, error)) (*compose.Project, func(), error) {
+	if config.ForeignState(cfg.Dir) != nil {
+		return byName(project)
+	}
+	p, err := prepare()
+	return p, func() {}, err
 }
 
 // serviceRunning reports whether one of the containers runs service.
@@ -801,11 +829,12 @@ func logsAll(ctx context.Context, cfg *config.Config, names []string, args []str
 		f     = &failures{total: len(names)}
 	)
 	for _, n := range names {
-		p, err := prepared(ctx, cfg, n)
+		p, done, err := logsProject(cfg, cfg.ProjectName(n), func() (*compose.Project, error) { return prepared(ctx, cfg, n) })
 		if err != nil {
 			f.add(n, err)
 			continue
 		}
+		defer done()
 		cmd := p.Command(append(args, "--no-color")...)
 		r, w := io.Pipe()
 		cmd.Stdout, cmd.Stderr = w, w

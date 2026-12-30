@@ -168,7 +168,9 @@ one of this machine's, and suggests a free one if it does.
 
 `hl set env.NAME=value` passes a variable to every app; an app's own `env.NAME` wins over it.
 Without a `TZ` here, apps get this machine's time zone (see
-[Variables hl provides](#variables-hl-provides)). Applied by `hl up`.
+[Variables hl provides](#variables-hl-provides)). A shared value also overrides the same variable in an app's `.env`
+(the order is below, under [Variables hl provides](#variables-hl-provides)).
+Applied by `hl up`.
 
 ### Where hl init looks for apps
 

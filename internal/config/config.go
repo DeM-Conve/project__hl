@@ -371,6 +371,19 @@ func (c *Config) BackupConfigured(name string) bool {
 	return v != ""
 }
 
+// DotEnvBackupLocation is the BACKUP_LOCATION the app's own .env gives it, "" when it sets
+// none or hl.yml (the app's env or the shared one) overrides it.
+func (c *Config) DotEnvBackupLocation(name string) string {
+	a := c.Apps[name]
+	for _, env := range []map[string]string{a.Env, c.Env} {
+		if _, ok := env[defaults.BackupLocationVar]; ok {
+			return ""
+		}
+	}
+	v, _ := EnvFileValue(filepath.Join(c.AppDir(a), defaults.AppEnvFile), defaults.BackupLocationVar)
+	return v
+}
+
 // EnvVar is one variable hl gives an app's compose files: its value (expanded), the value as
 // written in hl.yml, and where it came from (a Source* constant). Overrides is the source it
 // replaced, if any (an app's env over the shared one).

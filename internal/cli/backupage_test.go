@@ -76,7 +76,7 @@ func TestStatusShowsBackups(t *testing.T) {
 		ctr("hl-notes", "backup", "running", "Up 1 minute", "")+"\t1",
 	)
 	r := f.must("status")
-	contains(t, "status", r.out, "BACKUP", "backups are only on this disk: hl set 'env.BACKUP_LOCATION=<folder>/${HL_APP}'")
+	contains(t, "status", r.out, "BACKUP", "backups are only on this disk; optional, to keep them on another disk or a synced folder: hl set 'env.BACKUP_LOCATION=<folder>/${HL_APP}'")
 	if !lineHas(r.out, "notes", "none") || !lineHas(r.out, "static", " - ") {
 		t.Errorf("BACKUP column:\n%s", r.out)
 	}

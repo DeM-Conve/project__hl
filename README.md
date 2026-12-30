@@ -203,7 +203,8 @@ copy the homelab folder with ownership kept (`sudo rsync -a`), `hl up`. Guide:
   an untrusted network. hl doesn't run the Traefik dashboard.
 - The proxy mounts the Docker socket read-only; like any Docker tool, hl runs with your user's
   Docker rights.
-- hl's only network request of its own is `hl doctor` asking GitHub for the latest release.
+- On its own hl makes one network request: `hl doctor` asks GitHub for the latest release.
+  (`hl update`, when you run it, pulls or downloads hl.)
 
 Report vulnerabilities privately: [SECURITY.md](SECURITY.md).
 

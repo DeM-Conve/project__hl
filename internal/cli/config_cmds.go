@@ -377,15 +377,37 @@ func overriddenBackupLocation(home string, changes []config.Change) {
 		if err != nil {
 			return
 		}
-		apps := ownBackupLocation(cfg)
-		if len(apps) == 0 {
-			return
+		if apps := ownBackupLocation(cfg); len(apps) > 0 {
+			say("%snote:%s these apps set their own %s, which wins over this one; to use this one:", yellow, reset, defaults.BackupLocationVar)
+			for _, a := range apps {
+				say("  %s", unsetOwnBackupLocation(a))
+			}
 		}
-		say("%snote:%s these apps set their own %s, which wins over this one; to use this one:", yellow, reset, defaults.BackupLocationVar)
-		for _, a := range apps {
-			say("  %s", unsetOwnBackupLocation(a))
-		}
+		warnDotEnvOverridden(cfg)
 		return
+	}
+}
+
+// warnDotEnvOverridden names the apps whose .env sets a BACKUP_LOCATION that the homelab-wide
+// value now overrides, with the command that keeps each.
+func warnDotEnvOverridden(cfg *config.Config) {
+	var keep []string
+	for _, n := range cfg.Names() {
+		a := cfg.Apps[n]
+		if ownsEnv(a, defaults.BackupLocationVar) {
+			continue
+		}
+		v, _ := config.EnvFileValue(filepath.Join(cfg.AppDir(a), defaults.AppEnvFile), defaults.BackupLocationVar)
+		if v != "" {
+			keep = append(keep, "hl set "+n+" 'env."+defaults.BackupLocationVar+"="+v+"'")
+		}
+	}
+	if len(keep) == 0 {
+		return
+	}
+	say("%snote:%s this overrides the %s these apps set in their own %s; to keep theirs:", yellow, reset, defaults.BackupLocationVar, defaults.AppEnvFile)
+	for _, c := range keep {
+		say("  %s", c)
 	}
 }
 
@@ -485,8 +507,8 @@ func renameApp(ctx context.Context, home, old, new string) error {
 		say("moved its data to %s", newData)
 	}
 	// Generated files and the build record: disposable, but moving them saves a rebuild.
-	_ = os.RemoveAll(cfg.StateDir(new))
-	if exists(cfg.StateDir(old)) {
+	removeState(cfg, new)
+	if config.ForeignState(cfg.Dir) == nil && exists(cfg.StateDir(old)) {
 		if err := os.Rename(cfg.StateDir(old), cfg.StateDir(new)); err != nil {
 			warn("%s stays where it is: %v", cfg.StateDir(old), err)
 		}

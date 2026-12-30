@@ -59,7 +59,7 @@ release differs from earlier builds of `main`.
   verification and 4 when the restore was rolled back. Apps without the contract are not
   touched, and nothing goes in `hl.yml`.
 
-- `hl sync` follows a moved or renamed app folder: when an app's folder is gone and exactly one
+- `hl init` on an existing homelab follows a moved or renamed app folder: when an app's folder is gone and exactly one
   new folder routes the same service and port (and has the app's data volumes; folders its
   `${HL_DATA}` env puts there, such as `BACKUP_LOCATION`'s `backups`, and empty ones don't
   count), the plan says
@@ -74,7 +74,7 @@ release differs from earlier builds of `main`.
   printing nothing.
 
 - `hl remove <app>` of an app in a projects folder adds the folder to `ignore` (and says so), so
-  `hl sync` doesn't add it straight back; `hl add` of that folder later takes it out again.
+  `hl init` doesn't add it straight back; `hl add` of that folder later takes it out again.
 
 - `hl init` creates a homelab folder (a short `hl.yml`, `data/`, `.gitignore`) and makes it the
   default; without a folder it uses the homelab hl already uses, else `~/homelab`. It works out
@@ -82,48 +82,46 @@ release differs from earlier builds of `main`.
   port when 80 is busy, a `name` when another homelab runs one), every web app found with its
   service, port and env, and the folders it skips and why - shows it and asks once;
   `--projects` and `--strip-prefix`
-  change the plan and `--yes` applies it without asking (required without a terminal, as for
-  `hl sync`). It checks Docker and compose first, and on an existing homelab never overwrites
+  change the plan and `--yes` applies it without asking (required without a terminal). It checks Docker and compose first, and on an existing homelab never overwrites
   `hl.yml` but adds the new apps. The `hl.yml` it writes
   holds only the projects folders, the proxy settings that differ from the defaults, and the
   apps; every other setting is documented in the README.
 - `projects:` in `hl.yml`: folders whose subfolders with a compose file are apps; `ignore:`
   patterns or a `.hlignore` file control what is picked up. Each projects folder is looked
   into one level deep.
-- `hl sync` keeps `hl.yml` in step with the projects folders: adds new apps, removes ones whose
+- Run again on an existing homelab, `hl init` keeps `hl.yml` in step with the projects folders: adds new apps, removes ones whose
   folder is gone (data kept), re-detects a pinned service or port that disappeared. It shows the
   plan first and asks (answer n to only see it; without a terminal it needs `--yes`). `hl status` says when
-  `hl sync` has something to do.
+  `hl init` has something to do.
 - `hl add` adds any folder with a compose file as an app, finding the service that publishes a
   port; when several services or ports could be the one, it asks on a terminal and otherwise
   names the flag to pass. `hl remove` takes an app out again and keeps its data.
 - One Traefik proxy in front of every app, with `path` (`http://localhost/<app>/`), `host`
   (`http://<app>.localhost`) or `none` routing, per homelab or per app.
 - Every named volume kept as a plain folder under `data/<app>/<volume>`.
-- Apps run unmodified: hl layers a generated compose override on top (`hl show <app> --compose`).
+- Apps run unmodified: hl layers a generated compose override on top (`hl status <app> --compose`).
 - Shared `env` for every app, per-app `env`, and `${HL_URL}`, `${HL_PREFIX}`,
   `${HL_HOST}`, `${HL_DATA}`, `${HL_APP}` for an app's settings.
-- Commands: `status`, `up`, `down`, `restart`, `rebuild`, `logs`,
-  `open`, `shell`, `show`, `doctor`,
-  `version` and shell `completion` (which offers app and service names).
+- Commands: `init`, `add`, `remove`, `up`, `down`, `status`, `logs`, `shell`, `set`, `backup`,
+  `restore`, `doctor`, `update`, and shell `completion` (which offers app and service names).
 - `hl status` has a HEALTH column: `healthy`, `starting: <services>`, `unhealthy: <services>`,
   or `-` for apps without healthchecks.
-- `--wait` on `hl up` and `hl rebuild`: wait (up to 2 minutes per app) until
+- `--wait` on `hl up`: wait (up to 2 minutes per app) until
   each app's service behind the proxy and the services it depends on (`depends_on`) are running
   and healthy, and for an app that isn't, name those services and show their last log lines. A
   sidecar nothing depends on (say, a backup job with a long healthcheck interval) no longer fails
   `--wait`; for an app with routing `none` it waits for every service.
 - Apps get this machine's time zone as `TZ` (from `$TZ`, `/etc/localtime` or `/etc/timezone`)
-  unless the shared env, the app's env or its `.env` set one; `hl show` shows it
+  unless the shared env, the app's env or its `.env` set one; `hl status <app>` shows it
   and where it came from. When the zone can't be told, no `TZ` is set.
 - `hl logs` with no app shows every app's logs at once, each line prefixed by its app; `-n`/`--tail`
   sets how many lines (default 200).
-- `hl rebuild --pull` runs `git pull --ff-only` in each app's folder before rebuilding it; a folder
+- `hl up --pull` runs `git pull --ff-only` in each app's folder before rebuilding it; a folder
   that isn't a git repo or has uncommitted changes is rebuilt from its own code without a pull, and the summary says which and why;
-  `hl rebuild proxy --pull` pulls the proxy's image.
+  `hl up proxy --pull` pulls the proxy's image.
 - `hl shell` opens the service behind the proxy by default, also when hl detected it rather than
   `hl.yml` pinning it, and exits with the shell's own status.
-- `hl version` shows the Go version, platform and whether the build had local changes.
+- `hl --version` shows the Go version, platform and whether the build had local changes.
 - `name:` in `hl.yml` runs a second homelab on the same Docker: its apps become `hl-<name>-<app>`
   and its proxy project and network `hl-<name>-proxy`. hl never starts, stops or replaces a
   compose project that another homelab's folder runs (`hl down` leaves it alone, `hl status`
@@ -144,56 +142,56 @@ release differs from earlier builds of `main`.
 - `hl.yml`, the default-homelab note and every generated file are written atomically (an existing
   file keeps its mode, a symlink stays a symlink).
 - The proxy runs with one readable Traefik static config file, `generated/proxy/traefik.yml`, generated
-  from `hl.yml`; `hl show proxy` names it.
+  from `hl.yml`; `hl status proxy` names it.
 - `proxy.debug` (Traefik's INFO log and access log, in `hl logs proxy`); a
   healthcheck for the proxy.
-- The proxy works like an app: `hl up proxy`, `hl down proxy`, `hl restart proxy`,
-  `hl rebuild proxy` (recreates it), `hl logs proxy [-f]`, and `hl show proxy` for its state,
+- The proxy works like an app: `hl up proxy`, `hl down proxy`,
+  `hl logs proxy [-f]`, and `hl status proxy` for its state,
   health, listen address, every setting, and warnings (a running proxy behind `hl.yml`, an old
   image).
 - The Traefik image is pinned to the tested version (`traefik:v3.6.25`); `hl doctor` warns when
   `proxy.image` is older.
 - Reserved app name: `proxy` (its compose project would be the proxy's, and `hl up proxy` and
-  the like mean the proxy). `hl add`, `hl.yml`, `hl init` and `hl sync` refuse it.
+  the like mean the proxy). `hl add`, `hl.yml`, and `hl init` refuse it.
 - `hl.yml` is versioned (`version: 1`). Older files without it keep working and get the line,
   with a message, the first time hl edits them; a newer file asks you to update hl.
-- `hl set <app> key=value` and `hl unset <app> key` change an app's settings, keeping `hl.yml`'s
+- `hl set <app> key=value` and `hl set <app> key=` change an app's settings, keeping `hl.yml`'s
   comments and writing only a valid result. `hl set proxy port=8080 bind=0.0.0.0` changes the
-  proxy and `hl set env.TZ=UTC` (no app) the env every app gets; `hl unset proxy port` and
-  `hl unset env.TZ` remove them. hl says which command applies the change, and shell completion
+  proxy and `hl set env.TZ=UTC` (no app) the env every app gets; `hl set proxy port=` and
+  `hl set env.TZ=` remove them. hl says which command applies the change, and shell completion
   offers the keys.
-- `hl show [app]` shows what hl stores and works out for an app (folder, service and port, routing,
-  URL, data folder, and each env variable with where its value comes from), or with no app the
-  homelab: its folder, the proxy's settings, the shared env and the apps.
+- `hl status <app>` shows what hl stores and works out for an app (folder, service and port,
+  routing, URL, data folder, and each env variable with where its value comes from), and
+  `hl status proxy` the proxy's settings.
 - `hl doctor` warns when hl is older than the latest release on GitHub (a 3-second request,
   silently skipped offline and for development builds) and tells a `go install` build of a
   commit how to install a release. It is the only network request hl makes.
-- Windows gets a short "not supported" error suggesting WSL 2; `hl version` and `hl completion`
+- Windows gets a short "not supported" error suggesting WSL 2; `hl --version` and `hl completion`
   still work there.
 - Release archives for Linux and macOS (amd64, arm64) with `checksums.txt` and an SPDX SBOM per
   archive. Without a release, install with `go install` (the README also has a Docker-only way).
 - Example apps in `examples/` and guides in `docs/guides/`: base paths, moving an existing compose
   app into hl, reaching apps from your network, backups, putting hl behind HTTPS.
-- `hl add`, `hl init` and `hl sync` fill in an app's `env` from the variables its compose file
+- `hl add` and `hl init` fill in an app's `env` from the variables its compose file
   uses (`docker compose config --variables`): `<X>_BASE_PATH` gets `${HL_PREFIX}` (path
-  routing), the matching `<X>_URL` gets `${HL_URL}`, `DATA_LOCATION` gets `${HL_DATA}` and
-  `BACKUP_LOCATION` `${HL_DATA}/backups`. They print what they mapped;
-  `hl add <folder> env.NAME=` leaves one variable out, `hl unset <app> env` drops them all.
+  routing), the matching `<X>_URL` gets `${HL_URL}` and `DATA_LOCATION` gets `${HL_DATA}`. They print what they mapped;
+  `hl add <folder> env.NAME=` leaves one variable out, `hl set <app> env=` drops them all.
 - `hl add <folder> key=value...` takes the settings `hl set <app>` takes, plus `name`:
   `hl add ~/code/wiki routing=host service=web port=8080 env.TZ=UTC`. `env.NAME=value` wins over
   the mapped values.
 - `strip_prefix:` in `hl.yml` (and `hl init --strip-prefix`): folder-name prefixes left out of
-  app names, so folder `project__blog` becomes app `blog` in `hl init`, `hl sync` and `hl add`.
+  app names, so folder `project__blog` becomes app `blog` in and `hl add`.
 - `hl set` changes the homelab's own settings too: `projects`, `ignore`,
   `strip_prefix` and `name`. A list is replaced with `=`, and `+=` / `-=` add and remove entries
   (`hl set projects+=~/src ignore-=old`, also for an app's `compose`);
-  `hl unset ignore` drops one. `name` is refused while any of the homelab's apps or its proxy
+  `hl set ignore=` empties it. `name` is refused while any of the homelab's apps or its proxy
   runs. Every setting is reachable from the command line.
 
 ### Changed
 
 - **Breaking:** twelve commands instead of 21, with nothing lost: `init`, `add`, `remove`, `up`,
-  `down`, `status`, `logs`, `shell`, `set`, `backup`, `restore`, `doctor`.
+  `down`, `status`, `logs`, `shell`, `set`, `backup`, `restore`, `doctor` (`update`, above, is
+  the thirteenth).
   - `hl rebuild` is `hl up --build`; `hl rebuild --pull` is `hl up --pull` (same git rules);
     `hl up proxy --pull` pulls and recreates the proxy.
   - `hl restart <app>` is `hl down <app> && hl up <app>` (the data stays).
@@ -216,7 +214,7 @@ release differs from earlier builds of `main`.
   nor `$HL_HOME` was given; otherwise it says the default stays.
 
 - Backup contract (still version 1): `BACKUP_SCHEDULE` defaults to `@hourly` (retention keeps
-  the newest per day; a run missed while the machine slept is not made up, the next runs
+  the last 3, the newest with data and the fullest; a run missed while the machine slept is not made up, the next runs
   within the hour); archives are written `0600` and synced to disk before the rename; an archive
   the backup uid can't read fails with exit 1 naming the owner and `PUID`, not exit 3; and
   `BACKUP_LOCATION` may be any folder, a drive or a synced one.
@@ -346,6 +344,19 @@ release differs from earlier builds of `main`.
   `hl set my-app service=...`) instead of the `hl.yml` key to edit.
 
 ### Fixed
+
+- Setting a homelab-wide `BACKUP_LOCATION` names the apps whose own `.env` value it overrides,
+  with the command that keeps each; while an app has one, hl's hints configure backups per app.
+- A `generated/` folder with your own files in it no longer fails every command: `hl down`,
+  `status` and `logs` work, and hl neither writes into it nor removes from it.
+- The `.gitignore` lines hl writes are `/generated/` and `/.hl`, so folders of those names
+  further down aren't ignored.
+- `hl update` of an hl without a source checkout no longer replaces it with an older version.
+- A value in an app's `.env` with an inline ` # comment` is read without the comment, as
+  compose does.
+- `hl ls` and `hl ps` say to use `hl status` instead of suggesting `logs` and `up`.
+- `hl backup` with no app says so when nothing was backed up because no app is running.
+- The "backups are only on this disk" line of `hl status` says that moving them is optional.
 
 - `hl status` and `hl doctor` no longer miss a renamed app's backups: in a backup folder that is
   only the app's (such as `data/<app>/backups` or `<folder>/<app>`), the newest archive counts

@@ -119,6 +119,10 @@ func doctor(ctx context.Context) error {
 	if !c.check(migrateState(ctx, cfg.Dir), "generated files in "+cfg.StateRoot()) {
 		return c.result()
 	}
+	if err := ownState(cfg); err != nil {
+		c.check(err, "generated folder")
+		return c.result()
+	}
 
 	// The proxy.
 	p := cfg.Proxy
@@ -188,7 +192,7 @@ func doctorBackups(c *checks, cfg *config.Config, inv *inventory, contracts map[
 		// follows the contract.
 		unset := (b.known || contracts[n]) && !cfg.BackupConfigured(n)
 		if unset {
-			c.warn(fmt.Sprintf("app %s: backups not configured, so hl backup and restore refuse", n), configureBackups)
+			c.warn(fmt.Sprintf("app %s: backups not configured, so hl backup and restore refuse", n), configureHint(dotEnvBackups(cfg), []string{n}))
 		}
 		switch {
 		case b.problem != "":

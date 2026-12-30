@@ -23,6 +23,11 @@ func MigrateState(ctx context.Context, dir string) (moved bool, err error) {
 	if !isDir(old) {
 		return false, nil
 	}
+	// A generated/ folder with someone's files is theirs: nothing moves into it. Commands that
+	// would write there refuse (ForeignState); the others go on.
+	if ForeignState(dir) != nil {
+		return false, nil
+	}
 	if _, err := os.Stat(filepath.Join(dir, FileName)); err != nil {
 		return false, nil
 	}
@@ -52,6 +57,24 @@ func MigrateState(ctx context.Context, dir string) (moved bool, err error) {
 	return true, nil
 }
 
+// ForeignState is an error when the homelab's generated folder holds something hl didn't
+// write: hl neither writes into nor removes from such a folder.
+func ForeignState(dir string) error {
+	state := filepath.Join(dir, defaults.StateDir)
+	entries, err := os.ReadDir(state)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return nil
+	case err != nil:
+		if st, serr := os.Stat(state); serr != nil || st.IsDir() {
+			return nil // unreadable: writing there says why
+		}
+	case onlyGenerated(state, entries):
+		return nil
+	}
+	return fmt.Errorf("%s holds files hl didn't generate - hl needs that folder for its own: move it away", state)
+}
+
 // isDir reports whether path is a folder itself, not a link to one.
 func isDir(path string) bool {
 	st, err := os.Lstat(path)
@@ -67,9 +90,6 @@ func moveState(old, state string) error {
 	}
 	if err != nil {
 		return err
-	}
-	if !onlyGenerated(state, entries) {
-		return fmt.Errorf("%s holds files hl didn't generate - hl needs that folder: move it away", state)
 	}
 	if len(entries) == 0 {
 		if err := os.Remove(state); err != nil {
@@ -108,7 +128,8 @@ func moveState(old, state string) error {
 func onlyGenerated(state string, entries []fs.DirEntry) bool {
 	ours := []string{defaults.OverrideFile, defaults.BuildStateFile, defaults.ProxyComposeFile, defaults.TraefikStaticFile}
 	for _, e := range entries {
-		if e.Name() == defaults.LockFile {
+		// Dot files are the lock and the system's own; edit/ held an earlier hl's drafts.
+		if e.Name() == defaults.LockFile || strings.HasPrefix(e.Name(), ".") || e.Name() == "edit" {
 			continue
 		}
 		files, err := os.ReadDir(filepath.Join(state, e.Name()))
@@ -137,7 +158,7 @@ func ignoreState(path string) {
 		switch strings.TrimSpace(l) {
 		case defaults.OldStateDir, defaults.OldStateDir + "/", "/" + defaults.OldStateDir, "/" + defaults.OldStateDir + "/":
 			// Without a slash the old name also matches the link left there.
-			lines[i] = defaults.StateDir + "/\n" + defaults.OldStateDir
+			lines[i] = "/" + defaults.StateDir + "/\n/" + defaults.OldStateDir
 			_ = fsutil.WriteFile(path, []byte(strings.Join(lines, "\n")), defaults.FileMode)
 			return
 		}

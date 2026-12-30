@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"os"
 	"path/filepath"
 	"strings"
 	"text/tabwriter"
@@ -136,7 +135,7 @@ func applyPlan(out io.Writer, cfg *config.Config, plan []scan.Action) error {
 			if err := config.RemoveApp(cfg.Dir, a.Name); err != nil {
 				return err
 			}
-			_ = os.RemoveAll(cfg.StateDir(a.Name))
+			removeState(cfg, a.Name)
 			fmt.Fprintf(out, "removed %s; its data stays in %s\n", a.Name, relTo(cfg.Dir, cfg.DataDir(a.Name)))
 		case scan.Update:
 			if err := config.PinApp(cfg.Dir, a.Name, a.Service, a.Port); err != nil {
