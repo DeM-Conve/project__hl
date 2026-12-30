@@ -1,9 +1,10 @@
 package config
 
 import (
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 
 	"github.com/DeM-Conve/project__hl/internal/defaults"
@@ -52,8 +53,8 @@ func (c *Config) HomeTaken(name string) bool {
 	return false
 }
 
-// AppsTaken reports whether apps/ holds apps' own folders or projects: git rules for hl's things
-// there would be wrong for them.
+// AppsTaken reports whether apps/ holds apps' own folders or projects: git rules for all of apps/
+// would be wrong for them.
 func (c *Config) AppsTaken() bool {
 	for _, a := range c.Apps {
 		if inside(c.AppDir(a), c.AppsRoot()) {
@@ -156,29 +157,54 @@ func inside(path, dir string) bool {
 	return path == dir || strings.HasPrefix(path, strings.TrimSuffix(dir, string(filepath.Separator))+string(filepath.Separator))
 }
 
-// IgnoresApps reports whether the homelab's .gitignore has every rule for apps/, or there is no
+// IgnoresApps reports whether the homelab's .gitignore has every rule apps/ needs, or there is no
 // .gitignore: one removed on purpose isn't put back.
-func IgnoresApps(dir string) bool {
-	b, err := os.ReadFile(filepath.Join(dir, ".gitignore"))
+func (c *Config) IgnoresApps() bool {
+	b, err := os.ReadFile(filepath.Join(c.Dir, ".gitignore"))
 	if err != nil {
+		return errors.Is(err, fs.ErrNotExist) // IgnoreApps reports any other error
+	}
+	return c.missingIgnores(string(b)) == ""
+}
+
+// missingIgnores are the rules for apps/ that gitignore lacks: one set for every app, or, when
+// apps' own folders are in apps/ too (AppsTaken), a set for each app whose folder there is hl's.
+func (c *Config) missingIgnores(gitignore string) string {
+	have := map[string]bool{}
+	for _, l := range strings.Split(gitignore, "\n") {
+		have[strings.TrimSpace(l)] = true
+	}
+	hasAll := func(rules string) bool {
+		for _, l := range strings.Split(strings.TrimSpace(rules), "\n") {
+			if !have[l] {
+				return false
+			}
+		}
 		return true
 	}
-	have := strings.Split(string(b), "\n")
-	for _, l := range strings.Split(strings.TrimSpace(defaults.GitignoreApps), "\n") {
-		if !slices.ContainsFunc(have, func(h string) bool { return strings.TrimSpace(h) == l }) {
-			return false
+	if hasAll(defaults.GitignoreApps) {
+		return ""
+	}
+	if !c.AppsTaken() {
+		return defaults.GitignoreApps
+	}
+	missing := ""
+	for _, n := range c.Names() {
+		rules := strings.ReplaceAll(defaults.GitignoreApps, "/"+defaults.AppsDir+"/*/", "/"+defaults.AppsDir+"/"+n+"/")
+		if !c.HomeTaken(n) && !hasAll(rules) {
+			missing += rules
 		}
 	}
-	return true
+	return missing
 }
 
 // IgnoreApps adds the rules IgnoresApps misses to the homelab's .gitignore, at its end so that
 // they win over the ones there.
-func IgnoreApps(dir string) error {
-	if IgnoresApps(dir) {
+func (c *Config) IgnoreApps() error {
+	if c.IgnoresApps() {
 		return nil
 	}
-	path := filepath.Join(dir, ".gitignore")
+	path := filepath.Join(c.Dir, ".gitignore")
 	b, err := os.ReadFile(path)
 	if err != nil {
 		return err
@@ -190,5 +216,5 @@ func IgnoreApps(dir string) error {
 	if !strings.Contains(s, defaults.StateDir) {
 		s += "/" + defaults.StateDir + "/\n"
 	}
-	return fsutil.WriteFile(path, []byte(s+defaults.GitignoreApps), defaults.FileMode)
+	return fsutil.WriteFile(path, []byte(s+c.missingIgnores(s)), defaults.FileMode)
 }

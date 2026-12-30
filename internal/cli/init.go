@@ -223,10 +223,8 @@ func runInit(in io.Reader, out io.Writer, args []string, o initOptions) error {
 		gi := filepath.Join(dir, ".gitignore")
 		if _, err := os.Stat(gi); err != nil {
 			_ = os.WriteFile(gi, []byte(defaults.Gitignore), defaults.FileMode)
-			if !cfg.AppsTaken() {
-				if err := config.IgnoreApps(dir); err != nil {
-					return err
-				}
+			if err := cfg.IgnoreApps(); err != nil {
+				return err
 			}
 		}
 	}

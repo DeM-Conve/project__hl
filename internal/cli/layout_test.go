@@ -2,6 +2,7 @@ package cli
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -72,7 +73,8 @@ func TestInitMovesToAppFolders(t *testing.T) {
 	}
 
 	r = f.must("init", lab, "--yes")
-	contains(t, "init", r.out, "moved data/notes to apps/notes", "copied notes's .env to apps/notes/.env", "keep that repository private")
+	contains(t, "init", r.out, "moved data/notes to apps/notes", "copied notes's .env to apps/notes/.env")
+	contains(t, "init", r.errOut, "git commits these files", "apps/notes/.env - keep the repository private")
 	lacks(t, "init", r.out+r.errOut, "hunter2")
 	home := filepath.Join(lab, "apps", "notes")
 	for _, p := range []string{"data/pgdata/PG_VERSION", "backups/" + newest, "generated/builds.json", ".env"} {
@@ -306,5 +308,86 @@ func TestSecrets(t *testing.T) {
 	contains(t, "override", f.hlInput("x\n", "set", "notes", "--secret", "BACKUP_LOCATION").errOut, "hl gives BACKUP_LOCATION a value of its own (shared env)")
 	if got := f.read(filepath.Join(lab, config.FileName)); got != yml {
 		t.Errorf("hl.yml changed:\n%s", got)
+	}
+}
+
+// hl up adds the .gitignore rules before it makes apps/<app>, and stops when it can't.
+func TestUpIgnoresAppsFirst(t *testing.T) {
+	f, lab := backupLab(t)
+	gi := filepath.Join(lab, ".gitignore")
+	if err := os.Mkdir(gi, 0o755); err != nil { // unreadable as a file
+		t.Fatal(err)
+	}
+	r := f.hl("up", "notes")
+	contains(t, "up", r.errOut, "adding the rules for apps/ to the homelab's .gitignore")
+	if r.code == 0 || exists(filepath.Join(lab, "apps", "notes")) || len(f.find("--project-name hl-notes ", "up --detach")) > 0 {
+		t.Errorf("went on without the rules: %s", r)
+	}
+	if err := os.Remove(gi); err != nil {
+		t.Fatal(err)
+	}
+	write(t, gi, "mine\n")
+	f.must("up", "notes")
+	got := f.read(gi)
+	contains(t, ".gitignore", got, "mine\n", "\n/apps/*/data/\n", "\n/apps/*/generated/\n")
+	f.must("up", "notes")
+	if f.read(gi) != got {
+		t.Errorf("added twice:\n%s", f.read(gi))
+	}
+}
+
+// With app folders of the user's own in apps/, only the apps whose folder is hl's get rules.
+func TestIgnoreRulesPerApp(t *testing.T) {
+	f, lab := backupLab(t)
+	yml := filepath.Join(lab, config.FileName)
+	write(t, filepath.Join(lab, "apps", "blog", "compose.yml"), "services: {}\n")
+	write(t, filepath.Join(lab, "apps", "blog", "model.json"), staticModel)
+	write(t, yml, f.read(yml)+"  blog: {path: apps/blog, port: 80, service: web}\n")
+	gi := filepath.Join(lab, ".gitignore")
+	write(t, gi, "mine\n")
+	f.must("up", "notes")
+	got := f.read(gi)
+	contains(t, ".gitignore", got, "\n/apps/notes/data/\n", "\n/apps/notes/generated/\n", "\n!/apps/notes/backups/*.tar.gz\n", "\n/apps/static/data/\n")
+	lacks(t, ".gitignore", got, "/apps/*", "blog")
+	f.must("up")
+	if f.read(gi) != got {
+		t.Errorf("added twice:\n%s", f.read(gi))
+	}
+
+	// A new name gets its rules too.
+	f.must("set", "static", "name=site")
+	contains(t, ".gitignore", f.read(gi), "\n/apps/site/data/\n")
+}
+
+// hl says that git commits the .env it writes a secret to, unless the user's own rule, which
+// stays in force, ignores it.
+func TestSecretCommitWarning(t *testing.T) {
+	git, err := exec.LookPath("git")
+	if err != nil {
+		t.Skip("no git")
+	}
+	const warning = "git commits these files, passwords in them included: apps/notes/.env - keep the repository private"
+	for _, c := range []struct {
+		rules string
+		warns bool
+	}{{"mine\n", true}, {".env\n", false}, {"/apps/*/.env\n", false}} {
+		f, lab := backupLab(t)
+		if err := os.Remove(filepath.Join(f.bin, "git")); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(git, filepath.Join(f.bin, "git")); err != nil {
+			t.Fatal(err)
+		}
+		if out, err := exec.Command(git, "init", "-q", lab).CombinedOutput(); err != nil {
+			t.Fatalf("%v\n%s", err, out)
+		}
+		write(t, filepath.Join(lab, ".gitignore"), c.rules)
+		r := f.hlInput("hunter2\n", "set", "notes", "--secret", "DB_PASSWORD")
+		if r.code != 0 || strings.Contains(r.errOut, warning) != c.warns {
+			t.Errorf("%q: %s", c.rules, r)
+		}
+		contains(t, ".gitignore", f.read(filepath.Join(lab, ".gitignore")), c.rules, "/apps/*/data/")
+		// Removing one writes no secret.
+		lacks(t, "remove", f.must("set", "notes", "--secret", "DB_PASSWORD=").errOut, "git commits")
 	}
 }

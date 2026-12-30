@@ -1022,14 +1022,15 @@ func TestInitUnreadableHomelabPort(t *testing.T) {
 }
 
 // The .gitignore hl writes keeps live data out of git and lets each app's .env and backup
-// archives in; an existing homelab's keeps its lines and gets the rules for apps/ at its end.
+// archives in; an existing homelab's keeps its lines, one that ignores .env in force, and gets the
+// rules for apps/ at its end.
 func TestInitGitignore(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
 	home := initSyncEnv(t)
 	lab := filepath.Join(home, "lab")
-	check := func() {
+	check := func(envIgnored bool) {
 		t.Helper()
 		git := func(args ...string) error {
 			return exec.Command("git", append([]string{"-C", lab, "-c", "core.excludesFile=" + os.DevNull}, args...)...).Run()
@@ -1044,7 +1045,7 @@ func TestInitGitignore(t *testing.T) {
 			"apps/blog/backups/.backup.lock":         true,
 			"apps/blog/backups/pgdata-cold-1.tar.gz": true,
 			"apps/blog/backups/sub/x.tar.gz":         true,
-			"apps/blog/.env":                         false,
+			"apps/blog/.env":                         envIgnored,
 			"apps/blog/data/db/base/1":               true,
 			"apps/blog/data/db.tar.gz":               true,
 			"apps/blog/generated/override.yml":       true,
@@ -1070,7 +1071,7 @@ func TestInitGitignore(t *testing.T) {
 	if out, err := runHL(t, "", "init", lab, "--yes"); err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
-	check()
+	check(false)
 
 	gi := filepath.Join(lab, ".gitignore")
 	header := "# App data (databases, uploads) and files hl generates.\n"
@@ -1090,7 +1091,7 @@ func TestInitGitignore(t *testing.T) {
 		if got := readFile(t, gi); !strings.HasPrefix(got, body) {
 			t.Errorf("%q was not kept:\n%s", body, got)
 		}
-		check()
+		check(strings.Contains(body, ".env"))
 		before := readFile(t, gi)
 		if out, err := runHL(t, "", "init", lab, "--yes"); err != nil || readFile(t, gi) != before {
 			t.Errorf("added twice: %v\n%s", err, out)

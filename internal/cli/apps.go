@@ -160,7 +160,7 @@ the mapped ones; env.NAME= with no value leaves that variable out.`,
 				say("url: %s/", cfg.URL(name, &a))
 			}
 			printEnv(stdout, "", a.Env)
-			if err := ignoreApps(cfg); err != nil {
+			if err := ignoreApps(cmd.Context(), cfg); err != nil {
 				return err
 			}
 			if err := importEnv(cmd.Context(), stdout, cfg, []string{name}); err != nil {

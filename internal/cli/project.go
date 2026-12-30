@@ -147,6 +147,12 @@ func prepare(ctx context.Context, cfg *config.Config, name string) (*preparedApp
 	if err != nil {
 		return nil, err
 	}
+	if !cfg.OldLayout(name) {
+		// Before anything is in apps/<app>, so git never sees live data there.
+		if err := ignoreApps(ctx, cfg); err != nil {
+			return nil, err
+		}
+	}
 	p, err := project(cfg, name, a)
 	if err != nil {
 		return nil, err

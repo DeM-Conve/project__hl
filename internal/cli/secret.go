@@ -54,6 +54,7 @@ func setSecrets(ctx context.Context, in io.Reader, app string, args []string) er
 	}
 	file := cfg.HomeEnvFile(app)
 	p := newPrompter(in, stderr)
+	warned := cfg.ImportsEnv(app, cfg.Apps[app]) // importEnv warns for the file it copies
 	for _, arg := range args {
 		key, _, remove := strings.Cut(arg, "=")
 		var value *string
@@ -67,10 +68,10 @@ func setSecrets(ctx context.Context, in io.Reader, app string, args []string) er
 			}
 			value = &v
 		}
-		if err := importEnv(ctx, stdout, cfg, []string{app}); err != nil {
+		if err := ignoreApps(ctx, cfg); err != nil {
 			return err
 		}
-		if err := ignoreApps(cfg); err != nil {
+		if err := importEnv(ctx, stdout, cfg, []string{app}); err != nil {
 			return err
 		}
 		var had bool
@@ -89,6 +90,10 @@ func setSecrets(ctx context.Context, in io.Reader, app string, args []string) er
 			say("%s isn't in %s", key, relTo(cfg.Dir, file))
 		}
 		if value != nil {
+			if !warned {
+				warnCommitted(ctx, cfg, app)
+				warned = true
+			}
 			for _, v := range cfg.EnvVars(app, cfg.Apps[app]) {
 				if v.Name == key {
 					warn("hl gives %s a value of its own (%s), which wins over this one", key, envSource(app, v.Source))

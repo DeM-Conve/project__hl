@@ -130,14 +130,14 @@ const (
 	OldStateDir = ".hl"
 	// GitignoreHeader is the first line of the .gitignore hl writes into a new homelab.
 	GitignoreHeader = "# App data (databases, uploads) and files hl generates."
-	// GitignoreApps are its rules for AppsDir: git gets each app's .env (also when a user-wide
-	// ignore file names it) and backup archives, not the live data and the generated files.
+	// GitignoreApps are its rules for AppsDir: git gets each app's .env and backup archives, not
+	// the live data and the generated files. None names .env, so a rule of the user's that
+	// ignores it stays in force.
 	GitignoreApps = "/" + AppsDir + "/*/" + DataDir + "/\n" +
 		"/" + AppsDir + "/*/" + StateDir + "/\n" +
 		"/" + AppsDir + "/*/" + BackupsDir + "/*\n" +
 		"!/" + AppsDir + "/*/" + BackupsDir + "/*.tar.gz\n" +
-		"/" + AppsDir + "/*/" + BackupsDir + "/pgdata-cold-*\n" +
-		"!/" + AppsDir + "/*/" + AppEnvFile + "\n"
+		"/" + AppsDir + "/*/" + BackupsDir + "/pgdata-cold-*\n"
 	// Gitignore is that file, with the rules for the layout before AppsDir.
 	Gitignore = GitignoreHeader + "\n" +
 		DataDir + "/*/*\n" +

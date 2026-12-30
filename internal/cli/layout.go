@@ -32,7 +32,7 @@ func (p layoutPlan) empty() bool { return !p.ignore && len(p.move)+len(p.imports
 
 // planLayout looks at the apps in hl.yml, except those in gone. Nothing changes.
 func planLayout(ctx context.Context, cfg *config.Config, gone map[string]bool) layoutPlan {
-	p := layoutPlan{ignore: !cfg.AppsTaken() && !config.IgnoresApps(cfg.Dir)}
+	p := layoutPlan{ignore: !cfg.IgnoresApps()}
 	inv, err := containers(ctx)
 	if err != nil {
 		inv = nil
@@ -127,7 +127,7 @@ func hasArchives(dir string) bool {
 // print adds the plan's lines to hl init's plan.
 func (p layoutPlan) print(cfg *config.Config, w func(label, format string, a ...any)) {
 	if p.ignore {
-		w("gitignore", "+ rules for apps/: git gets each app's .env and backup archives, not its data")
+		w("gitignore", "+ rules for apps/: git gets the apps' backup archives, not their data")
 	}
 	for _, n := range p.move {
 		w("layout", "move %s/%s to %s (backups to %s)", defaults.DataDir, n,
@@ -145,10 +145,8 @@ func (p layoutPlan) print(cfg *config.Config, w func(label, format string, a ...
 // fails leaves the app as it was.
 func (p layoutPlan) apply(ctx context.Context, out io.Writer, cfg *config.Config) error {
 	// Before anything is in apps/, so git never sees live data there.
-	if p.ignore {
-		if err := config.IgnoreApps(cfg.Dir); err != nil {
-			return err
-		}
+	if err := ignoreApps(ctx, cfg); err != nil {
+		return err
 	}
 	if len(p.move) > 0 {
 		if err := upgradeConfig(cfg.Dir); err != nil {
@@ -185,15 +183,31 @@ func (p layoutPlan) apply(ctx context.Context, out io.Writer, cfg *config.Config
 }
 
 // ignoreApps adds the .gitignore rules for apps/ that are missing, and says so.
-func ignoreApps(cfg *config.Config) error {
-	if cfg.AppsTaken() || config.IgnoresApps(cfg.Dir) {
+func ignoreApps(ctx context.Context, cfg *config.Config) error {
+	if cfg.IgnoresApps() {
 		return nil
 	}
-	if err := config.IgnoreApps(cfg.Dir); err != nil {
-		return err
+	if err := config.Locked(ctx, cfg.Dir, cfg.IgnoreApps); err != nil {
+		return withHint(fmt.Errorf("adding the rules for %s/ to the homelab's .gitignore: %w", defaults.AppsDir, err),
+			"without them git would commit the apps' live data: make %s a file you can write", filepath.Join(cfg.Dir, ".gitignore"))
 	}
-	say("added the rules for apps/ to the homelab's .gitignore")
+	fmt.Fprintf(stderr, "%snote:%s added the rules for %s/ to the homelab's .gitignore\n", yellow, reset, defaults.AppsDir)
 	return nil
+}
+
+// warnCommitted warns that git gets the apps' .env files in the homelab, except those a rule of
+// the user's ignores. When git can't tell (no repository yet) it warns too.
+func warnCommitted(ctx context.Context, cfg *config.Config, apps ...string) {
+	var files []string
+	for _, n := range apps {
+		file := relTo(cfg.Dir, cfg.HomeEnvFile(n))
+		if _, err := run2(ctx, "git", "-C", cfg.Dir, "check-ignore", "--quiet", "--", file); err != nil {
+			files = append(files, file)
+		}
+	}
+	if len(files) > 0 {
+		warn("git commits these files, passwords in them included: %s - keep the repository private", strings.Join(files, ", "))
+	}
 }
 
 // moveApp moves an app's backups, then its data. Until the data has moved the app is in the old
@@ -233,7 +247,7 @@ func adoptState(cfg *config.Config, name string) {
 
 // importEnv copies the apps' own .env files into the homelab, once each.
 func importEnv(ctx context.Context, out io.Writer, cfg *config.Config, apps []string) error {
-	copied := false
+	var copied []string
 	for _, n := range apps {
 		var did bool
 		err := config.Locked(ctx, cfg.Dir, func() (err error) {
@@ -244,12 +258,10 @@ func importEnv(ctx context.Context, out io.Writer, cfg *config.Config, apps []st
 			return fmt.Errorf("%s: copying its .env: %w", n, err)
 		}
 		if did {
-			copied = true
 			fmt.Fprintf(out, "copied %s's .env to %s; hl reads that one from now on\n", n, relTo(cfg.Dir, cfg.HomeEnvFile(n)))
+			copied = append(copied, n)
 		}
 	}
-	if copied {
-		fmt.Fprintf(out, "%snote:%s git commits these files with the homelab, passwords in them included: keep that repository private\n", yellow, reset)
-	}
+	warnCommitted(ctx, cfg, copied...)
 	return nil
 }

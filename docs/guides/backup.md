@@ -153,9 +153,13 @@ On a new machine, clone the homelab and the apps, `hl init <the clone>`, `hl up`
 `hl restore <app> latest` for each app. The apps start with the `.env` files from the clone; hl
 makes those readable by you only again.
 
-A homelab set up by an earlier hl gets the rules for `apps/` from `hl init`, `hl add` or
-`hl set <app> --secret`, at the end of its `.gitignore`; the lines there stay. A homelab without a
-`.gitignore`, or with app folders of your own in `apps/`, is left as it is.
+To keep the `.env` files out of git, add `/apps/*/.env` to the `.gitignore`; hl leaves your rule in
+force. Without one, hl warns when it writes a secret.
+
+A homelab set up by an earlier hl gets the rules for `apps/` from `hl init`, `hl add`, `hl up` or
+`hl set <app> --secret`, at the end of its `.gitignore`; the lines there stay. With app folders of
+your own in `apps/`, only the apps whose folder there is hl's get rules, by name. A homelab without a
+`.gitignore` is left as it is.
 
 ## Restore
 

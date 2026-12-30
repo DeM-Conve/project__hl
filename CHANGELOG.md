@@ -25,8 +25,10 @@ release differs from earlier builds of `main`.
 - hl runs an app with `apps/<app>/.env` when it exists, not the app's own `.env`; services with
   `env_file: .env` get it too. `hl add` and `hl init` copy the app's `.env` there once (mode 0600).
   Changes to the app's own file no longer matter under hl.
-- The homelab's `.gitignore` gets rules for `apps/` (from `hl init`, `hl add` or `--secret`): git sees
-  each app's `.env` and archives, not its data. **Both are unencrypted:** keep the repository private.
+- The homelab's `.gitignore` gets rules for `apps/` (from `hl init`, `hl add`, `hl up` or `--secret`),
+  one set per app when app folders of your own are in `apps/`: git sees each app's `.env` and archives,
+  not its data. **Both are unencrypted:** keep the repository private. A rule of yours that ignores
+  `.env` stays in force; without one, hl warns when it writes a secret that git commits the file.
 - hl deletes old backups itself, by one rule for every app: it keeps 3 archives (scheduled, manual,
   tagged and `pre-restore` together), the one with the most user data and the 2 newest others.
   Tagged and `pre-restore` archives are no longer kept forever: copy one out of the backup folder to

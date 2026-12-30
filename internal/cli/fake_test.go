@@ -124,6 +124,9 @@ func fakeMain(name string, args []string) int {
 		}
 		return r.Exit
 	}
+	if name == "git" && strings.Contains(joined, "check-ignore") {
+		return 1 // not ignored
+	}
 	if name != "docker" {
 		return 0
 	}

@@ -521,6 +521,11 @@ func renameApp(ctx context.Context, home, old, new string) error {
 				"move or remove that folder, or pick another name")
 		}
 	}
+	// The .gitignore may name each app: the new name needs its rules before the data moves.
+	cfg.Apps[new] = cfg.Apps[old]
+	if err := ignoreApps(ctx, cfg); err != nil {
+		return err
+	}
 	// hl.yml first: it is checked (a clash with another app's host or project) and
 	// nothing has moved if it is refused.
 	if err := config.RenameApp(home, old, new); err != nil {
