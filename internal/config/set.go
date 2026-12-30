@@ -396,9 +396,6 @@ func applyChange(app *yaml.Node, fields map[string]reflect.Type, c Change) error
 		}
 		return nil
 	}
-	if t.Kind() == reflect.Pointer {
-		t = t.Elem()
-	}
 	var v any
 	switch t.Kind() {
 	case reflect.Int:

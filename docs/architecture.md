@@ -380,13 +380,18 @@ warns. Kept apps are never re-mapped.
   `fsutil`), tagged with their hash, so the same hl never builds twice. `Rotate` holds two locks:
   `locks/<app>`, which `hl restore` holds from picking the archive to the end, and the app's own
   `.backup.lock`. `config.AppEnv` ends with `BACKUP_KEEP_LAST=1000000`, so apps don't prune.
-- `hl backup` ends with `pushBackups` (`internal/cli/backuppush.go`) when no app failed and at least one
-  was backed up. It does nothing with `push_backups: false`, when the homelab folder isn't the top of a
-  git work tree, or when its branch has no upstream. `git status` lists the changed `*.tar.gz` in the
-  apps' `backups/` (`.gitignore` applies; `pgdata-cold-*` and an app's own folder in `apps/` are left
-  out), `git add` and `git commit --only` take exactly those paths, so the user's staged changes stay
-  staged, then a plain `git push`. A failure is a warning with git's output, exit 0. Nothing about the
-  account, identity or remote is passed: git's own config decides.
+- `hl backup` ends with `pushBackups` (`internal/cli/backuppush.go`) when `push_backups` is true, no app
+  failed and at least one was backed up. git runs without the variables of `git rev-parse
+  --local-env-vars` (a `GIT_DIR` from a hook would redirect it) and, without a terminal, without
+  prompts. hl warns and commits nothing unless the homelab folder is the top of the work tree, on a
+  branch with an upstream, with no merge, rebase, cherry-pick or revert in progress. `git status` lists
+  the changed `*.tar.gz` in the apps' `backups/` (`.gitignore` applies; `pgdata-cold-*` and an app's own
+  folder in `apps/` are left out), `git add` and `git commit --only` take exactly those paths, so the
+  user's staged changes stay staged; after a refused commit they are unstaged again, since `git merge
+  --abort` deletes staged new files. The push names the upstream's remote and ref and the checked
+  commit, and is skipped when a commit not in the upstream isn't hl's (another subject than
+  `BackupCommitPrefix`, or other files). A failure is a warning with git's output, exit 0. git's own
+  config decides the account and identity.
 - `backup` and `restore` (`internal/cli/backup.go`) drive an app's own `backup` service as
   [backup-contract.md](backup-contract.md) describes.
   `loadBackupApp` reads the app's model first, without preparing it (`project` + `Model`), and

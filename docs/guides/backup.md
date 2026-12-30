@@ -149,20 +149,26 @@ people stored). Neither is encrypted.** Push them only to a private repository y
 remember that git history keeps them after hl deletes or changes the files, so the repository
 grows. Git hosts also limit file size.
 
-**hl does it for the archives.** When the homelab folder is a git repository and its branch has an
-upstream (`git push -u origin main` once), a successful `hl backup` commits the archives in
-`apps/<app>/backups` that are new or that hl deleted, scheduled ones included, and runs `git push`:
+**hl can do it for the archives.** It is off by default, because the archives are not encrypted and hl
+can't tell whether your repository is private. Give the branch an upstream (`git push -u origin main`
+once), then `hl set push_backups=true`. From then on a successful `hl backup` commits the archives in
+`apps/<app>/backups` that are new or that hl deleted, scheduled ones included, and pushes them to that
+upstream, printing its URL:
 
-- Nothing else goes into the commit: your other changes, staged or not, stay as they are. `git push`
-  does send commits of yours that weren't pushed yet, as it always does.
-- git uses the repository's own settings: your name, credentials, remote and hooks.
-- When the push fails (no network, say), the backup still counts. hl shows git's error; the commit
-  waits, and goes with the next push, yours or the next `hl backup`'s.
+- Nothing else goes into the commit: your other changes, staged or not, stay as they are.
+- hl pushes only its own commits. While you have commits that aren't pushed yet, it commits the
+  archives, warns, and leaves the push to you.
+- git uses the repository's own settings: your name, credentials, remote and hooks. Without a
+  terminal (cron, say) git and ssh fail instead of asking for a password: use a credential helper or
+  an ssh agent there.
+- When the push fails (no network, or the remote has commits you haven't pulled), the backup still
+  counts. hl shows git's error; the commit waits, and goes with the next push, yours or the next
+  `hl backup`'s.
+- hl commits nothing, and warns, when the homelab folder isn't itself the git repository, isn't on a
+  branch with an upstream, or is in the middle of a merge, rebase, cherry-pick or revert.
 - When an app's backup failed, hl commits nothing; the next successful `hl backup` does.
 - Backups an app makes on its own schedule, and the safety backup of a restore, go with the next
   `hl backup`. Archives outside the homelab (`BACKUP_LOCATION` on a drive) are not committed.
-
-If the repository isn't private, or you'd rather commit yourself: `hl set push_backups=false`.
 
 On a new machine, clone the homelab and the apps, `hl init <the clone>`, `hl up`, then
 `hl restore <app> latest` for each app. The apps start with the `.env` files from the clone; hl

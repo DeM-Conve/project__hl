@@ -182,10 +182,10 @@ the rest after every backup, the scheduled ones too; copy one you want to keep
 out of the folder. Another number: hl set keep_backups=5, or for one app
 hl set my-app keep_backups=5.
 
-In a homelab that is a git repository whose branch has an upstream, a successful
-hl backup also commits the archives in apps/<app>/backups, nothing else, and runs
-git push. They are not encrypted: push to a private repository only. A failed
-push is a warning. To turn it off: hl set push_backups=false.
+After hl set push_backups=true, a successful hl backup also commits the archives
+in apps/<app>/backups, nothing else, and pushes them to the upstream of the
+homelab's git branch. They are NOT encrypted: only for a private repository. It
+is off by default. A failed push is a warning.
 
 A tagged backup is the app's own command, in the app's folder:
 docker compose run --rm backup backup create --tag <tag>

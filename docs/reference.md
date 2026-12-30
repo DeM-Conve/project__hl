@@ -225,7 +225,7 @@ Sets this homelab apart from others on the same Docker; see
 
 | Key | Default | What it does |
 | --- | --- | --- |
-| `push_backups` | `true` | After a successful `hl backup`, commit the archives in `apps/<app>/backups` and run `git push`, when the homelab folder is a git repository whose branch has an upstream. `hl set push_backups=false` turns it off ([details](guides/backup.md#backups-in-git)). |
+| `push_backups` | `false` | After a successful `hl backup`, commit the archives in `apps/<app>/backups` and push them to the upstream of the homelab's git branch. The archives are not encrypted: only for a private repository. `hl set push_backups=true` turns it on ([details](guides/backup.md#backups-in-git)). |
 
 ## Variables hl provides
 

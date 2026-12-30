@@ -44,6 +44,7 @@ func gitLab(t *testing.T) (f *fake, lab, remote string, git func(args ...string)
 	git("config", "user.email", "owner@example.com")
 	git("config", "commit.gpgsign", "false")
 	git("remote", "add", "origin", remote)
+	f.must("set", "push_backups=true")
 	git("add", "hl.yml")
 	git("commit", "--quiet", "--message", "start")
 	git("push", "--quiet", "--set-upstream", "origin", "main")
@@ -60,7 +61,7 @@ const (
 func inBackups(name string) string { return "apps/notes/backups/" + name }
 
 func TestBackupPushes(t *testing.T) {
-	f, lab, _, git, put := gitLab(t)
+	f, lab, remote, git, put := gitLab(t)
 	for _, a := range []string{backup1, backup2, backup3, "pgdata-cold-1.tar.gz"} {
 		put(a)
 	}
@@ -77,7 +78,7 @@ func TestBackupPushes(t *testing.T) {
 	write("apps/notes/backups/half.tmp", "x")
 
 	r := f.must("backup", "notes")
-	contains(t, "backup", r.out, "committed the backups of notes; pushing to origin/main", "pushed the backups to origin/main")
+	contains(t, "backup", r.out, "committed the backups of notes", "pushing the backups to origin/main ("+remote+")", "pushed the backups to origin/main")
 	lacks(t, "backup", r.errOut, "warning")
 	want := strings.Join([]string{"A\t" + inBackups(backup1), "A\t" + inBackups(backup2), "A\t" + inBackups(backup3)}, "\n")
 	if got := git("show", "--name-status", "--format=", "origin/main"); got != want {
@@ -154,6 +155,9 @@ func TestBackupCommitFails(t *testing.T) {
 	r := f.must("backup", "notes")
 	contains(t, "refused commit", r.errOut, "warning: the backups are made but not committed", "refused by the hook")
 
+	if got := git("diff", "--cached", "--name-only"); got != "" {
+		t.Errorf("left staged: %s", got)
+	}
 	// As if git had left them staged; the new one is then rotated away.
 	git("add", "--all", "apps/notes/backups")
 	if err := os.Remove(hook); err != nil {
@@ -171,22 +175,21 @@ func TestBackupCommitFails(t *testing.T) {
 }
 
 func TestBackupDoesNotPush(t *testing.T) {
-	t.Run("push_backups=false", func(t *testing.T) {
+	t.Run("off by default", func(t *testing.T) {
 		f, _, _, git, put := gitLab(t)
 		put(backup1)
-		lacks(t, "set", f.must("set", "push_backups=false").out, "apply it")
-		head := git("rev-parse", "HEAD")
-		f.must("backup", "notes")
-		if git("rev-parse", "HEAD") != head {
-			t.Error("committed though it is off")
+		for _, v := range []string{"push_backups=", "push_backups=false"} {
+			lacks(t, "set", f.must("set", v).out, "apply it")
+			head := git("rev-parse", "HEAD")
+			r := f.must("backup", "notes")
+			lacks(t, v, r.errOut, "push_backups")
+			if git("rev-parse", "HEAD") != head {
+				t.Errorf("committed with %s", v)
+			}
+			f.must("set", "push_backups=true")
 		}
 		if r := f.hl("set", "push_backups=maybe"); r.code != 2 {
 			t.Errorf("want a usage error: %s", r)
-		}
-		f.must("set", "push_backups=") // the default again
-		f.must("backup", "notes")
-		if git("rev-parse", "origin/main") == head {
-			t.Error("not pushed with the default")
 		}
 	})
 	t.Run("no upstream", func(t *testing.T) {
@@ -194,8 +197,9 @@ func TestBackupDoesNotPush(t *testing.T) {
 		put(backup1)
 		git("branch", "--unset-upstream")
 		head := git("rev-parse", "HEAD")
-		r := f.must("backup", "notes")
-		lacks(t, "backup", r.errOut, "warning")
+		contains(t, "backup", f.must("backup", "notes").errOut, "not committed", "has no upstream")
+		git("checkout", "--quiet", "--detach")
+		contains(t, "detached", f.must("backup", "notes").errOut, "not committed", "isn't on a branch")
 		if git("rev-parse", "HEAD") != head {
 			t.Error("committed without an upstream")
 		}
@@ -221,9 +225,166 @@ func TestBackupDoesNotPush(t *testing.T) {
 			t.Fatal(err)
 		}
 		head := git("rev-parse", "HEAD")
-		f.must("backup", "notes")
+		contains(t, "backup", f.must("backup", "notes").errOut, "inside a bigger git repository")
 		if git("rev-parse", "HEAD") != head {
 			t.Error("committed to the repository around the homelab")
 		}
 	})
+}
+
+// hl leaves a merge or revert of the user's alone: aborting a merge deletes what was staged meanwhile.
+func TestBackupDuringMerge(t *testing.T) {
+	for _, op := range []string{"merge", "revert"} {
+		t.Run(op, func(t *testing.T) {
+			f, lab, _, git, put := gitLab(t)
+			commit := func(s string) {
+				t.Helper()
+				if err := os.WriteFile(filepath.Join(lab, "file"), []byte(s), 0o644); err != nil {
+					t.Fatal(err)
+				}
+				git("add", "file")
+				git("commit", "--quiet", "--message", s)
+			}
+			commit("base")
+			git("checkout", "--quiet", "-b", "other")
+			commit("theirs")
+			git("checkout", "--quiet", "main")
+			commit("ours")
+			commit("ours again")
+			args := []string{"-C", lab, op, "other"}
+			if op == "revert" {
+				args[3] = "HEAD~1"
+			}
+			if err := exec.Command("git", args...).Run(); err == nil {
+				t.Fatal("want a conflict")
+			}
+			put(backup1)
+			head := git("rev-parse", "HEAD")
+			contains(t, op, f.must("backup", "notes").errOut, "not committed", "is in progress")
+			if git("rev-parse", "HEAD") != head {
+				t.Error("committed")
+			}
+			git(op, "--abort")
+			if _, err := os.Stat(filepath.Join(lab, inBackups(backup1))); err != nil {
+				t.Errorf("the archive is gone after the abort: %v", err)
+			}
+			git("push", "--quiet")
+			f.must("backup", "notes")
+			if git("rev-parse", "origin/main") == head {
+				t.Error("not pushed after the abort")
+			}
+		})
+	}
+}
+
+// Commits hl didn't make are the user's to push.
+func TestBackupPushesOnlyItsOwn(t *testing.T) {
+	for _, message := range []string{"wip", "chore: back up by hand"} {
+		t.Run(message, func(t *testing.T) {
+			f, lab, remote, git, put := gitLab(t)
+			if err := os.WriteFile(filepath.Join(lab, "private.txt"), []byte("x"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			git("add", "private.txt")
+			git("commit", "--quiet", "--message", message)
+			put(backup1)
+			r := f.must("backup", "notes")
+			contains(t, "backup", r.out, "committed the backups of notes")
+			contains(t, "backup", r.errOut, "not pushed", "commits that hl didn't make")
+			if got := git("--git-dir", remote, "rev-list", "--count", "main"); got != "1" {
+				t.Errorf("the remote has %s commits, want 1", got)
+			}
+			git("push", "--quiet")
+			put(backup2)
+			lacks(t, "after the push", f.must("backup", "notes").errOut, "warning")
+			if got := git("--git-dir", remote, "rev-list", "--count", "main"); got != "4" {
+				t.Errorf("the remote has %s commits, want 4", got)
+			}
+		})
+	}
+}
+
+// The push goes to the upstream only, whatever push.default, other branches and tags say.
+func TestBackupPushesToUpstream(t *testing.T) {
+	f, _, remote, git, put := gitLab(t)
+	git("push", "--quiet", "origin", "main:lab", "main:other")
+	git("fetch", "--quiet")
+	git("branch", "--quiet", "--set-upstream-to", "origin/lab")
+	git("branch", "other")
+	git("config", "push.default", "matching")
+	git("config", "push.followTags", "true")
+	git("tag", "--annotate", "--message", "mine", "mine")
+	start := git("rev-parse", "HEAD")
+	put(backup1)
+	lacks(t, "backup", f.must("backup", "notes").errOut, "warning")
+	if got := git("--git-dir", remote, "rev-parse", "lab"); got != git("rev-parse", "HEAD") || got == start {
+		t.Errorf("lab is at %s", got)
+	}
+	if got := git("--git-dir", remote, "rev-parse", "main"); got != start {
+		t.Error("pushed to main too")
+	}
+	if got := git("--git-dir", remote, "tag"); got != "" {
+		t.Errorf("pushed the tag %s", got)
+	}
+}
+
+func TestBackupPushRejected(t *testing.T) {
+	f, _, remote, git, put := gitLab(t)
+	clone := filepath.Join(f.home, "clone")
+	git("clone", "--quiet", remote, clone)
+	git("-C", clone, "-c", "user.name=O", "-c", "user.email=o@example.com", "commit", "--quiet", "--allow-empty", "--message", "elsewhere")
+	git("-C", clone, "push", "--quiet")
+	put(backup1)
+	contains(t, "rejected", f.must("backup", "notes").errOut, "committed but not pushed", "rejected", "git pull --rebase")
+	git("pull", "--quiet", "--rebase")
+	put(backup2)
+	lacks(t, "after the pull", f.must("backup", "notes").errOut, "warning")
+	if git("rev-parse", "origin/main") != git("rev-parse", "HEAD") {
+		t.Error("not pushed after the pull")
+	}
+}
+
+// Run from a git hook, say, hl inherits variables that name another repository.
+func TestBackupIgnoresGitEnv(t *testing.T) {
+	f, _, _, git, put := gitLab(t)
+	other := filepath.Join(f.home, "other")
+	git("init", "--quiet", "--initial-branch=main", other)
+	put(backup1)
+	t.Setenv("GIT_DIR", filepath.Join(other, ".git"))
+	t.Setenv("GIT_WORK_TREE", other)
+	t.Setenv("GIT_INDEX_FILE", filepath.Join(other, ".git", "index"))
+	t.Setenv("GIT_LITERAL_PATHSPECS", "1")
+	r := f.must("backup", "notes")
+	for _, v := range []string{"GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_LITERAL_PATHSPECS"} {
+		_ = os.Unsetenv(v)
+	}
+	lacks(t, "backup", r.errOut, "warning")
+	if got := git("show", "--name-only", "--format=", "origin/main"); got != inBackups(backup1) {
+		t.Errorf("committed: %s", got)
+	}
+}
+
+func TestGitEnv(t *testing.T) {
+	t.Setenv("SSH_ASKPASS", "")
+	t.Setenv("GIT_DIR", "/elsewhere")
+	env := strings.Join(gitEnv([]string{"GIT_DIR"}, false), "\n")
+	contains(t, "no terminal", env, "GIT_TERMINAL_PROMPT=0", "SSH_ASKPASS=false", "SSH_ASKPASS_REQUIRE=force")
+	lacks(t, "no terminal", env, "GIT_DIR=")
+	lacks(t, "terminal", strings.Join(gitEnv(nil, true), "\n"), "GIT_TERMINAL_PROMPT=0", "SSH_ASKPASS_REQUIRE")
+	t.Setenv("SSH_ASKPASS", "/my/askpass")
+	lacks(t, "own askpass", strings.Join(gitEnv(nil, false), "\n"), "SSH_ASKPASS=false")
+}
+
+func TestWithoutLogin(t *testing.T) {
+	for in, want := range map[string]string{
+		"https://me:token@example.com/lab.git": "https://example.com/lab.git",
+		"https://token@example.com/lab.git":    "https://example.com/lab.git",
+		"git@example.com:me/lab.git":           "git@example.com:me/lab.git",
+		"ssh://git@example.com/me/lab.git":     "ssh://git@example.com/me/lab.git",
+		"/srv/lab.git":                         "/srv/lab.git",
+	} {
+		if got := withoutLogin(in); got != want {
+			t.Errorf("%s: %s, want %s", in, got, want)
+		}
+	}
 }

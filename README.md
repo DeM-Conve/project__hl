@@ -181,8 +181,8 @@ hl set my-app 'env.MY_APP_BASE_PATH=${HL_PREFIX}' 'env.MY_APP_URL=${HL_URL}'
 The `.gitignore` `hl init` writes keeps `data/` and `generated/` out of git and lets the rest in, so one
 git repository has your settings, secrets and backups. **Secrets and archives are not
 encrypted:** push it only to a private repository
-([backups in git](docs/guides/backup.md#backups-in-git)). When its branch has an upstream, `hl backup`
-commits the new archives and pushes; `hl set push_backups=false` turns that off.
+([backups in git](docs/guides/backup.md#backups-in-git)). After
+`hl set push_backups=true`, `hl backup` commits the new archives and pushes them (off by default).
 
 **Secrets.** `hl add` and `hl init` copy an app's own `.env` to `apps/<app>/.env` once; from then on hl
 runs the app with that copy only, so the app's repository needs none and can be public. Without hl
