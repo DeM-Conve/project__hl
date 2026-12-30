@@ -12,7 +12,6 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -63,7 +62,7 @@ func putInfo(t *testing.T, dir, name, info string, size int) string {
 func at(day int) string { return fmt.Sprintf("notes-202612%02d-030000.tar.gz", day) }
 
 func folder(t *testing.T, keep int) Folder {
-	return Folder{App: "notes", Dir: t.TempDir(), Keep: keep, Lock: filepath.Join(t.TempDir(), "notes")}
+	return Folder{Dir: t.TempDir(), Keep: keep}
 }
 
 func left(t *testing.T, f Folder) string {
@@ -262,68 +261,20 @@ func TestKeepTooSmall(t *testing.T) {
 	check(t, f, at(1), at(2), at(3), at(4))
 }
 
-// While the app's backup command or hl restore holds its lock, nothing is deleted.
+// While the app's backup command holds its lock, nothing is deleted.
 func TestBusy(t *testing.T) {
 	f := folder(t, 3)
 	for d := 1; d <= 5; d++ {
 		put(t, f.Dir, at(d), "1", 0)
 	}
-	for _, l := range []string{f.Lock, filepath.Join(f.Dir, ".backup.lock")} {
-		unlock, err := fsutil.Lock(context.Background(), l)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if res, err := f.Rotate(context.Background()); !errors.Is(err, ErrBusy) || len(res.Deleted) > 0 {
-			t.Errorf("%s held: %v %v", l, res, err)
-		}
-		unlock()
-	}
-	rotate(t, f)
-	check(t, f, at(3), at(4), at(5))
-}
-
-// Watch rotates at the start and again when an archive appears, and says a problem once.
-func TestWatch(t *testing.T) {
-	f := folder(t, 2)
-	for d := 1; d <= 3; d++ {
-		put(t, f.Dir, at(d), "1", 0)
-	}
-	if err := os.WriteFile(filepath.Join(f.Dir, at(9)), []byte("damaged"), 0o600); err != nil {
+	unlock, err := fsutil.Lock(context.Background(), filepath.Join(f.Dir, ".backup.lock"))
+	if err != nil {
 		t.Fatal(err)
 	}
-	gone := Folder{App: "gone", Dir: filepath.Join(f.Dir, "gone"), Keep: 2, Lock: f.Lock + "2"}
-	var mu sync.Mutex
-	log := ""
-	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		Watch(ctx, []Folder{gone, f}, 5*time.Millisecond, func(format string, a ...any) {
-			mu.Lock()
-			defer mu.Unlock()
-			log += fmt.Sprintf(format, a...) + "\n"
-		})
-	}()
-	wait := func(name string) {
-		t.Helper()
-		for i := 0; i < 1000; i++ {
-			if _, err := os.Stat(filepath.Join(f.Dir, name)); errors.Is(err, os.ErrNotExist) {
-				return
-			}
-			time.Sleep(5 * time.Millisecond)
-		}
-		t.Errorf("%s wasn't deleted", name)
+	if res, err := f.Rotate(context.Background()); !errors.Is(err, ErrBusy) || len(res.Deleted) > 0 {
+		t.Errorf("held: %v %v", res, err)
 	}
-	wait(at(1))
-	put(t, f.Dir, at(4), "1", 0)
-	wait(at(2))
-	time.Sleep(50 * time.Millisecond)
-	cancel()
-	<-done
-	check(t, f, at(3), at(4), at(9))
-	mu.Lock()
-	defer mu.Unlock()
-	if strings.Count(log, "left alone") != 1 || strings.Count(log, "gone: open") != 1 || !strings.Contains(log, "notes: deleted "+at(1)+" (keeping 2)") {
-		t.Errorf("log:\n%s", log)
-	}
+	unlock()
+	rotate(t, f)
+	check(t, f, at(3), at(4), at(5))
 }

@@ -119,7 +119,7 @@ Thirteen commands. Those that take `[app...]` act on every app when none is name
 | `hl set [app\|proxy] key=value...` | Change settings; `key=` with no value removes one: see [Changing settings](#changing-settings). |
 | `hl backup [app...]` | Back up the apps that follow the [backup contract](docs/backup-contract.md) (a `backup` service labelled `backup.contract: "1"`) with their own `backup create`; with no app, every running app that has it (the others are listed as skipped, a stopped one with the age of its newest backup). |
 | `hl restore <app> [backup\|latest]` | With no backup: list the app's backups, newest first. With one, restore an app that follows the contract (`latest`: the newest backup that isn't a `pre-restore` safety backup; when its manifest says `user_rows=0` and an older backup has data, hl refuses with exit 2 and names that one, to restore by name): verify the archive, ask (`--yes` doesn't; without a terminal `--yes` is required), stop the services its `backup.stop` label names (the database keeps running), restore (the app takes a pre-restore safety backup and rolls back on failure), start them again and wait until they're healthy. The app must be running. Exits 3 when the archive fails verification (nothing changed), 4 when the restore was rolled back. |
-| `hl doctor` | Check Docker, compose, the settings, the proxy and every app; fails an app whose backup folder is unusable (not a folder, not yours - a root-owned one is what Docker leaves when the drive wasn't mounted -, or read-only) or whose backup service is restarting or unhealthy (`hl logs <app> backup` says why); warns about an old Traefik or hl, a running proxy started before hl.yml's last change, an app whose newest backup is over a day old (or missing), and backups kept only on this disk; notes a backup folder outside the homelab that is on the same disk. Starts with hl's version (`hl --version` prints only that). |
+| `hl doctor` | Check Docker, compose, the settings, the proxy and every app; fails an app whose backup folder is unusable (not a folder, not yours - a root-owned one is what Docker leaves when the drive wasn't mounted -, or read-only); warns about an old Traefik or hl, a running proxy started before hl.yml's last change, an app whose newest backup is over a day old (or missing), and backups kept only on this disk; notes a backup folder outside the homelab that is on the same disk. Starts with hl's version (`hl --version` prints only that). |
 | `hl update` (`hl upgrade`) | Update hl itself, not your apps: run `hl up` afterwards to apply what changed. An hl built from a source checkout runs `git pull --ff-only` there and rebuilds with Go (the checkout must be clean, on the default branch, with an upstream); any other install is rebuilt from the latest release with `go install`. When anything fails, the hl you have stays. |
 
 `hl completion <shell>` and `hl help <command>` work too; they aren't listed. A command hl had
@@ -208,12 +208,11 @@ The app's folder is never edited: on every command hl writes `apps/<app>/generat
 to `docker compose` after the app's own files. `hl remove` keeps `apps/<app>/.env`, `backups/` and `data/`; delete them yourself
 when you're sure.
 
-**Backups:** an app that follows the [backup contract](docs/backup-contract.md) backs itself up
-(its own `backup` service, on its own schedule, into `BACKUP_LOCATION`, which hl sets to
-`apps/<app>/backups` unless you set it). `hl backup` and `hl restore` drive it on demand, once
-you have said where backups go: until `BACKUP_LOCATION` is set in `hl.yml` or the app's `.env`
-they refuse, and `hl status` says `not configured`. To keep them there:
-`hl set 'env.BACKUP_LOCATION=${HL_BACKUPS}'` (the app's own schedule runs either way). hl
+**Backups:** an app that follows the [backup contract](docs/backup-contract.md) is backed up
+when you run `hl backup`, and only then: hl runs the app's own `backup` service for it, never its
+schedule. First say where backups go: until `BACKUP_LOCATION` is set in `hl.yml` or the app's `.env`,
+`hl backup` and `hl restore` refuse, and `hl status` says `not configured`. To keep them there:
+`hl set 'env.BACKUP_LOCATION=${HL_BACKUPS}'`. hl
 reads the rest from the app's compose labels, and keeps 3 backups per app, the fullest one always
 among them (`hl set keep_backups=5`; [how](docs/guides/backup.md#how-many-backups-are-kept)). To keep backups when the machine is lost, point
 `BACKUP_LOCATION` at an external drive or a synced folder, once for every app:

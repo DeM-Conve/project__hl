@@ -130,7 +130,7 @@ func onlyGenerated(state string, entries []fs.DirEntry) bool {
 	for _, e := range entries {
 		// Dot files are the lock and the system's own; edit/ held an earlier hl's drafts.
 		if e.Name() == defaults.LockFile || strings.HasPrefix(e.Name(), ".") || e.Name() == "edit" ||
-			e.Name() == defaults.RotationStateDir {
+			e.Name() == defaults.OldRotationStateDir {
 			continue
 		}
 		files, err := os.ReadDir(filepath.Join(state, e.Name()))

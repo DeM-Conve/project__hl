@@ -1,24 +1,11 @@
 package cli
 
 import (
-	"context"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/DeM-Conve/project__hl/internal/fsutil"
 )
-
-const rotationUp = "--project-name hl_backup-rotation"
-
-// scheduled is notes running with its backup service, which backs up on a schedule.
-func scheduled(lab string) []string {
-	override := filepath.Join(lab, "apps", "notes", "generated", "override.yml")
-	return []string{ctr("hl-notes", "web", "running", "Up 1 minute (healthy)", override),
-		ctr("hl-notes", "backup", "running", "Up 1 minute", override) + "\t1"}
-}
 
 func backupFiles(t *testing.T, dir string) string {
 	t.Helper()
@@ -52,7 +39,7 @@ func TestBackupRotates(t *testing.T) {
 	}
 
 	// The archive restored and the safety backup stay, whatever the number.
-	f.must("set", "notes", "keep_backups=2")
+	contains(t, "set", f.must("set", "notes", "keep_backups=2").out, "apply it: hl backup")
 	writeArchive(t, filepath.Join(dir, d2), "backup-info.txt", manifest("1"))
 	const safety = "notes-pre-restore-20261118-030000.tar.gz" // named by a clock that is behind
 	writeArchive(t, filepath.Join(dir, safety), "backup-info.txt", manifest("1"))
@@ -73,98 +60,37 @@ func TestBackupRotates(t *testing.T) {
 	}
 }
 
-// While hl restore runs, the rotation container can't delete the archive picked.
-func TestRestoreHoldsRotation(t *testing.T) {
-	f, lab := backupLab(t)
-	unlock, err := fsutil.Lock(context.Background(), filepath.Join(lab, "generated", "_backup-rotation", "locks", "notes"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer unlock()
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-	if r := f.hlCtx(ctx, "restore", "notes", older, "--yes"); r.code == 0 || len(f.find(runBackupArgs+" restore")) > 0 {
-		t.Errorf("restored without the rotation's lock: %s", r)
-	}
-}
+// hl up and hl down remove the container an earlier hl ran for scheduled backups, with its image
+// and folder, but not another homelab's; without one they ask Docker nothing about it.
+func TestOldRotationContainerGoes(t *testing.T) {
+	const down, rm = "--project-name hl_backup-rotation", "image rm hl-backup-rotation:abc"
+	for _, args := range [][]string{{"up"}, {"up", "static"}, {"down"}} {
+		f, lab := backupLab(t, "")
+		dir := filepath.Join(lab, "generated", "_backup-rotation")
+		write(t, filepath.Join(dir, "compose.yml"), "")
+		write(t, filepath.Join(dir, "locks", "notes"), "")
+		f.rules = nil
+		f.on(rule{Match: []string{"image ls", "reference=hl-backup-rotation"}, Stdout: "hl-backup-rotation:abc\nhl-backup-rotation:def\n"})
+		f.containers(ctr("hl_backup-rotation", "rotation", "running", "Up", filepath.Join(dir, "compose.yml")))
+		f.must(args...)
+		if len(f.find(down, " down")) != 1 || len(f.find(rm)) != 1 || len(f.find("image rm hl-backup-rotation:def")) != 1 || exists(dir) {
+			t.Errorf("hl %v left it: %v", args, f.calls())
+		}
 
-// hl up starts the rotation container for the apps that back up on a schedule.
-func TestUpStartsRotation(t *testing.T) {
-	f, lab := backupLab(t, "")
-	f.rules = nil
-	f.containers(scheduled(lab)...)
-	r := f.must("up")
-	if ups := f.find(rotationUp, "up --detach"); len(ups) != 1 {
-		t.Fatalf("rotation started %d times: %s", len(ups), r)
-	}
-	file := f.read(filepath.Join(lab, "generated", "_backup-rotation", "compose.yml"))
-	contains(t, "compose.yml", file, "name: hl_backup-rotation", "network_mode: none", "cap_drop: [ALL]",
-		`[{"app":"notes","dir":"/backups/notes","keep":3,"lock":"/locks/notes"}]`,
-		"source: '"+filepath.Join(lab, "apps", "notes", "backups")+"'", "create_host_path: false")
-	lacks(t, "compose.yml", file, "static", "docker.sock")
-
-	contains(t, "set", f.must("set", "keep_backups=7").out, "apply it: hl up")
-	f.must("up", "notes")
-	contains(t, "compose.yml", f.read(filepath.Join(lab, "generated", "_backup-rotation", "compose.yml")), `"keep":7`)
-	contains(t, "status", f.must("status", "notes").out, "backups  7 kept")
-
-	// It isn't what the user asked for: a failure is a warning, and the apps run.
-	f.rules = nil
-	f.on(rule{Match: []string{rotationUp, "up"}, Stderr: "no such host\n", Exit: 1})
-	f.containers(scheduled(lab)...)
-	contains(t, "failed rotation", f.must("up").errOut, "warning: backup rotation")
-	contains(t, "doctor", f.hl("doctor").out, "backup rotation isn't running")
-}
-
-// The rotation container goes when nothing is left to rotate, and with a bare hl down.
-func TestRotationGoes(t *testing.T) {
-	f, lab := backupLab(t, "")
-	rot := ctr("hl_backup-rotation", "rotation", "running", "Up", filepath.Join(lab, "generated", "_backup-rotation", "compose.yml"))
-	for _, c := range []struct {
-		args       []string
-		containers []string
-		up, down   int
-	}{
-		{[]string{"down"}, append(scheduled(lab), rot), 0, 1},
-		{[]string{"down", "static"}, append(scheduled(lab), rot), 1, 0},
-		{[]string{"down", "static"}, []string{rot}, 0, 1},
-		{[]string{"down", "static"}, scheduled(lab), 0, 0},
-		{[]string{"up", "static"}, []string{rot}, 0, 1},
-		{[]string{"remove", "notes"}, append(scheduled(lab), rot), 0, 1},
-	} {
 		f.rules = nil
 		f.reset()
-		f.containers(c.containers...)
-		f.must(c.args...)
-		if up, down := len(f.find(rotationUp, " up ")), len(f.find(rotationUp, " down")); up != c.up || down != c.down {
-			t.Errorf("hl %v: %d up, %d down, want %d and %d", c.args, up, down, c.up, c.down)
+		f.containers("")
+		f.must(args...)
+		if len(f.find(down)) != 0 || len(f.find("image ls")) != 0 {
+			t.Errorf("hl %v again: %v", args, f.calls())
 		}
-	}
-	f.rules = nil
-	f.containers(rot)
-	if r := f.hl("set", "name=other"); r.code == 0 || !strings.Contains(r.errOut, "the backup rotation") {
-		t.Errorf("renamed the homelab under a running rotation: %s", r)
-	}
-}
 
-// The source hl carries is complete: it builds on its own, without a network.
-func TestRotationSourceBuilds(t *testing.T) {
-	gobin, err := exec.LookPath("go")
-	if err != nil {
-		t.Skip("needs go")
-	}
-	dir := t.TempDir()
-	hash, err := writeRotationSource(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if again, err := writeRotationSource(t.TempDir()); err != nil || again != hash {
-		t.Errorf("the hash changes: %s, %s, %v", hash, again, err)
-	}
-	cmd := exec.Command(gobin, "build", "-o", filepath.Join(t.TempDir(), "rotation"), "./internal/rotation/service")
-	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), "CGO_ENABLED=0", "GOPROXY=off", "GOFLAGS=", "GOWORK=off")
-	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Errorf("%v\n%s", err, out)
+		f.rules = nil
+		f.reset()
+		f.containers(ctr("hl_backup-rotation", "rotation", "running", "Up", "/other/generated/_backup-rotation/compose.yml"))
+		f.must(args...)
+		if len(f.find(down)) != 0 {
+			t.Errorf("hl %v removed another homelab's", args)
+		}
 	}
 }

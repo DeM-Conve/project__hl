@@ -81,8 +81,10 @@ func TestBackupAge(t *testing.T) {
 func TestStatusShowsBackups(t *testing.T) {
 	f, lab := backupLab(t,
 		ctr("hl-notes", "web", "running", "Up 1 minute", ""),
-		ctr("hl-notes", "backup", "running", "Up 1 minute", "")+"\t1",
+		ctr("hl-notes", "backup", "running", "Up 1 minute", ""),
 	)
+	f.must("up") // its override says that notes has the contract
+	f.reset()
 	r := f.must("status")
 	contains(t, "status", r.out, "BACKUP", "backups are only on this disk; optional, to keep them on another disk or a synced folder: hl set 'env.BACKUP_LOCATION=<folder>/${HL_APP}'")
 	if !lineHas(r.out, "notes", "none") || !lineHas(r.out, "static", " - ") {
@@ -192,7 +194,7 @@ func lineHas(out, app, want string) bool {
 func TestBadBackupFolder(t *testing.T) {
 	f, lab := backupLab(t,
 		ctr("hl-notes", "web", "running", "Up 1 minute", ""),
-		ctr("hl-notes", "backup", "running", "Up 1 minute", "")+"\t1",
+		ctr("hl-notes", "backup", "running", "Up 1 minute", ""),
 	)
 	dir := filepath.Join(lab, "apps", "notes", "backups")
 	if err := os.MkdirAll(filepath.Dir(dir), 0o755); err != nil {
@@ -201,6 +203,7 @@ func TestBadBackupFolder(t *testing.T) {
 	if err := os.WriteFile(dir, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
+	f.must("up")
 	r := f.must("status")
 	if !lineHas(r.out, "notes", "failing !") {
 		t.Errorf("BACKUP column:\n%s", r.out)
@@ -224,23 +227,4 @@ func TestBadBackupFolder(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
 	contains(t, "doctor", f.hl("doctor").out, "✗ app notes: backup folder "+dir+" isn't writable")
-}
-
-// A backup service that keeps restarting, or is unhealthy, takes no backups: hl doctor fails it
-// and points at its logs.
-func TestDoctorBackupService(t *testing.T) {
-	for _, c := range []struct{ state, status, want string }{
-		{"restarting", "Restarting (1) 3 seconds ago", "restarting"},
-		{"running", "Up 1 minute (unhealthy)", "unhealthy"},
-	} {
-		f, _ := backupLab(t,
-			ctr("hl-notes", "web", "running", "Up 1 minute", ""),
-			ctr("hl-notes", "backup", c.state, c.status, "")+"\t1",
-		)
-		r := f.hl("doctor")
-		if r.code != 1 {
-			t.Errorf("%s: want exit 1: %s", c.want, r)
-		}
-		contains(t, "doctor", r.out, "✗ app notes: its backup service is "+c.want+", so it takes no backups", "see why: hl logs notes backup")
-	}
 }

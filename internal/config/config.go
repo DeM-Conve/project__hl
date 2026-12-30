@@ -155,10 +155,9 @@ func (c *Config) ProjectName(app string) string { return c.projectPrefix() + ID(
 // ProxyProject is the proxy's compose project: hl-proxy, or hl-<name>-proxy in a named homelab.
 func (c *Config) ProxyProject() string { return c.Proxy.Project }
 
-// RotationProject is the backup rotation container's compose project: hl_backup-rotation, or
-// hl-<name>_backup-rotation in a named homelab.
-func (c *Config) RotationProject() string {
-	return strings.TrimSuffix(c.projectPrefix(), "-") + defaults.RotationSuffix
+// OldRotationProject is the compose project of the backup rotation container an earlier hl ran.
+func (c *Config) OldRotationProject() string {
+	return strings.TrimSuffix(c.projectPrefix(), "-") + defaults.OldRotationSuffix
 }
 
 func (c *Config) projectPrefix() string {
@@ -315,7 +314,7 @@ func (c *Config) hostPort(host string) string {
 // File is the homelab's hl.yml.
 func (c *Config) File() string { return filepath.Join(c.Dir, FileName) }
 
-// StateRoot holds what hl generates for the proxy and the backup rotation, and the lock file.
+// StateRoot holds what hl generates for the proxy, and the lock file.
 func (c *Config) StateRoot() string { return filepath.Join(c.Dir, defaults.StateDir) }
 
 // OverrideFile is the app's generated override.
@@ -328,9 +327,6 @@ func (c *Config) ProxyDir() string { return filepath.Join(c.StateRoot(), default
 
 // ProxyFile is the proxy's generated compose file.
 func (c *Config) ProxyFile() string { return filepath.Join(c.ProxyDir(), defaults.ProxyComposeFile) }
-
-// RotationDir holds the backup rotation container's generated files.
-func (c *Config) RotationDir() string { return filepath.Join(c.StateRoot(), defaults.RotationStateDir) }
 
 // Keep is how many backup archives hl keeps of the app.
 func (c *Config) Keep(a *App) int {
