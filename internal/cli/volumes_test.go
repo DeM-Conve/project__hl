@@ -62,3 +62,45 @@ func TestUpStopsWhenAMovedVolumeIsInUse(t *testing.T) {
 		t.Errorf("started anyway: %v", u)
 	}
 }
+
+// After the move to apps/<app>, a volume the app doesn't use any more (compose's model lacks it)
+// still points to data/<app>: up removes it, and nothing that isn't surely such a pointer.
+func TestUpRemovesLeftoverVolumes(t *testing.T) {
+	f, lab := movedVolumes(t)
+	old := filepath.Join(lab, "data", "blog")
+	write(t, filepath.Join(lab, "apps", "blog", "data", "pgdata", "PG_VERSION"), "17")
+	f.on(rule{Match: []string{"volume ls", "label=com.docker.compose.project=hl-blog"}, Stdout: "v_gone\tgone\nv_plain\tplain\n" +
+		"v_else\telse\nv_nfs\tnfs\nv_other\tother\nv_there\tthere\nv_nokey\t\n"})
+	bind := "\tlocal none bind\n"
+	f.on(rule{Match: []string{"volume inspect"}, Stdout: "v_gone\t" + filepath.Join(old, "gone") + bind +
+		"v_plain\t\tlocal  \n" + // an ordinary volume: its data is in Docker
+		"v_else\t/srv/else" + bind + // not in the homelab
+		"v_nfs\t" + filepath.Join(old, "nfs") + "\tlocal nfs addr=x\n" +
+		"v_other\t" + filepath.Join(lab, "data", "shop", "other") + bind + // another app's folder
+		"v_there\t" + filepath.Join(old, "there") + bind})
+	write(t, filepath.Join(old, "there", "x"), "data")
+
+	r := f.must("up", "blog")
+	contains(t, "up", r.out, "removed Docker volume v_gone")
+	if rm := f.find("volume rm"); len(rm) != 1 || rm[0].String() != "docker volume rm v_gone" {
+		t.Errorf("want only v_gone removed: %v", rm)
+	}
+	if len(f.find("--project-name hl-blog", " down")) != 0 || len(f.find("--project-name hl-blog", "up --detach")) != 1 {
+		t.Error("want no down, one up")
+	}
+	if !exists(filepath.Join(old, "there", "x")) || !exists(filepath.Join(lab, "apps", "blog", "data", "pgdata", "PG_VERSION")) {
+		t.Error("data was touched")
+	}
+}
+
+// A leftover some container still uses stays, and doesn't stop the app.
+func TestUpKeepsALeftoverVolumeInUse(t *testing.T) {
+	f, lab := movedVolumes(t)
+	f.on(rule{Match: []string{"volume ls"}, Stdout: "v_gone\tgone\n"})
+	f.on(rule{Match: []string{"volume inspect"}, Stdout: "v_gone\t" + filepath.Join(lab, "data", "blog", "gone") + "\tlocal none bind\n"})
+	f.on(rule{Match: []string{"volume rm"}, Stderr: "Error response from daemon: volume is in use\n", Exit: 1})
+	contains(t, "up", f.must("up", "blog").errOut, "v_gone still points to", "volume is in use")
+	if len(f.find("--project-name hl-blog", "up --detach")) != 1 {
+		t.Error("the app didn't start")
+	}
+}

@@ -110,6 +110,25 @@ func TestInitMovesToAppFolders(t *testing.T) {
 	}
 }
 
+// Docker's volumes still point at the folder that moved: init removes them, not an ordinary one.
+func TestInitRemovesOldVolumes(t *testing.T) {
+	f, lab := oldLayoutLab(t)
+	f.on(rule{Match: []string{"volume ls", "label=com.docker.compose.project=hl-notes"}, Stdout: "hl-notes_pgdata\tpgdata\nhl-notes_cache\tcache\n"})
+	f.on(rule{Match: []string{"volume inspect"}, Stdout: "hl-notes_pgdata\t" + filepath.Join(lab, "data", "notes", "pgdata") + "\tlocal none bind\nhl-notes_cache\t\tlocal  \n"})
+	f.hl("init", lab) // only the plan
+	f.must("up", "notes")
+	if rm := f.find("volume rm"); len(rm) != 0 {
+		t.Fatalf("removed before the move: %v", rm)
+	}
+	contains(t, "init", f.must("init", lab, "--yes").out, "removed Docker volume hl-notes_pgdata")
+	if rm := f.find("volume rm"); len(rm) != 1 || rm[0].String() != "docker volume rm hl-notes_pgdata" {
+		t.Errorf("want only pgdata removed: %v", rm)
+	}
+	if !exists(filepath.Join(lab, "apps", "notes", "data", "pgdata", "PG_VERSION")) {
+		t.Error("the data is gone")
+	}
+}
+
 // Apps that can't be moved safely stay, and the plan says why.
 func TestInitLeavesDataInPlace(t *testing.T) {
 	for _, c := range []struct {

@@ -373,6 +373,10 @@ release differs from earlier builds of `main`.
 
 ### Fixed
 
+- Moving an app to `apps/<app>/` no longer leaves Docker volumes that point at its old `data/<app>`
+  folder: `hl init` removes them after the move, and `hl up` removes one an earlier move left, also
+  when the app no longer uses it. Only volumes hl made, whose folder is gone and that no container
+  uses; data is never touched.
 - Setting a homelab-wide `BACKUP_LOCATION` names the apps whose own `.env` value it overrides,
   with the command that keeps each; while an app has one, hl's hints configure backups per app.
 - A `generated/` folder with your own files in it no longer fails every command: `hl down`,

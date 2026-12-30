@@ -211,8 +211,9 @@ app stays, with the reason, when it has containers or Docker doesn't answer, bot
 or archives, a folder is a link or not writable by the user, or a value in `hl.yml` or its `.env` names
 the old path. `moveApp` renames `data/<app>/backups` (when it has archives), then `data/<app>`: only
 those folders need the user's permission, not a database's inside. An interrupted move is
-finished by the next `hl init`. Docker volumes still point at the old folder; `staleVolumes`
-re-creates them on `hl up`.
+finished by the next `hl init`. The app's Docker volumes still point at the old folder: after the move
+init removes them (`leftover`: labelled with the app's project, a local bind volume on
+`data/<app>/<volume>`, and that folder is gone) and `hl up` creates the ones the app uses.
 
 **`.env`**: `config.ImportEnv` copies the app's own one once (`hl add`, `hl init`, `hl set --secret`).
 `config.EnvFile` is the one in use everywhere: `project()` passes it as `--env-file` and closes its
@@ -263,8 +264,10 @@ warns. Kept apps are never re-mapped.
 
 - Docker keeps the folder a bind volume was created with, so before an app's `up`, `staleVolumes`
   removes the app's containers and any volume hl manages whose device isn't `apps/<app>/data/<volume>`
-  (a moved homelab); `up` creates it again. Data is untouched. Compose gets no stdin (except
-  `hl shell`), so it can't wait on a question.
+  (a moved homelab); `up` creates it again. Data is untouched. Compose's model lacks volumes no
+  service uses (the app's data location is a folder now): of those only a `leftover` of the old
+  layout is removed, with a warning instead when a container still uses it. Compose gets no stdin
+  (except `hl shell`), so it can't wait on a question.
 - Every read-modify-write of `hl.yml` and starting or replacing the proxy hold an exclusive lock
   on `<homelab>/generated/.lock` (`config.Locked`), so two hl processes don't lose each other's change
   or start the proxy twice. Reading takes no lock.

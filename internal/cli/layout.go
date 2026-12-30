@@ -170,6 +170,12 @@ func (p layoutPlan) apply(ctx context.Context, out io.Writer, cfg *config.Config
 				return withHint(fmt.Errorf("%s stays in %s: %w", n, cfg.OldDataDir(n), err), "fix that, then hl init again")
 			}
 			fmt.Fprintf(out, "moved %s/%s to %s\n", defaults.DataDir, n, relTo(cfg.Dir, cfg.AppHome(n)))
+			// The app has no containers now, so its volumes are free; `up` makes the ones it needs.
+			for _, v := range appVolumes(ctx, cfg.ProjectName(n), func(string) bool { return true }) {
+				if leftover(cfg, n, v) {
+					dropLeftover(ctx, n, v)
+				}
+			}
 		}
 		if len(p.move) > 0 {
 			_ = os.Remove(filepath.Join(cfg.Dir, defaults.DataDir)) // only when it is empty now
