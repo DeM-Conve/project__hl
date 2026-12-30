@@ -123,6 +123,19 @@ const (
 	// under the old name until the proxy no longer mounts from it; containers started before
 	// still carry it in their labels.
 	OldStateDir = ".hl"
+	// GitignoreHeader is the first line of the .gitignore hl writes into a new homelab.
+	GitignoreHeader = "# App data (databases, uploads) and files hl generates."
+	// Gitignore is that file: git ignores the apps' live data and the generated files, but not
+	// the backup archives in data/<app>/backups, except cold database copies (pgdata-cold-*).
+	// The /.hl line is for the link left under the old name of StateDir.
+	Gitignore = GitignoreHeader + "\n" +
+		DataDir + "/*/*\n" +
+		"!" + DataDir + "/*/backups/\n" +
+		DataDir + "/*/backups/*\n" +
+		"!" + DataDir + "/*/backups/*.tar.gz\n" +
+		DataDir + "/*/backups/pgdata-cold-*\n" +
+		"/" + StateDir + "/\n" +
+		"/" + OldStateDir + "\n"
 	// LockFile in <homelab>/generated/ serialises hl.yml edits and starting the proxy between hl
 	// processes; LockRetry is how often a waiting one tries again. No app name starts with a
 	// dot, so it can't clash with an app's folder there.

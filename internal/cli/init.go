@@ -177,7 +177,8 @@ func runInit(in io.Reader, out io.Writer, args []string, o initOptions) error {
 	// Ask once, when there is something to write (or the default homelab changes).
 	old, record := defaultChange(dir)
 	newDefault := record && old != "" && !samePath(old, dir)
-	nothing := existing && !saveProjects && !saveStrip && changes == 0
+	oldIgnore := existing && config.OldGitignore(dir)
+	nothing := existing && !saveProjects && !saveStrip && changes == 0 && !oldIgnore
 	if nothing && newDefault && !o.yes && !stdinTerminal(in) {
 		// Only the default homelab would change: not worth an error without a terminal.
 		say("nothing to change in %s; the default homelab stays %s (hl init --yes %q makes this one the default)",
@@ -187,7 +188,7 @@ func runInit(in io.Reader, out io.Writer, args []string, o initOptions) error {
 	if nothing {
 		say("nothing to change in %s", config.FileName)
 	}
-	if !existing || saveProjects || saveStrip || changes > 0 || newDefault {
+	if !existing || saveProjects || saveStrip || changes > 0 || newDefault || oldIgnore {
 		switch {
 		case o.yes:
 		case !stdinTerminal(in):
@@ -222,7 +223,7 @@ func runInit(in io.Reader, out io.Writer, args []string, o initOptions) error {
 		// Only for a new homelab: one removed on purpose isn't put back.
 		gi := filepath.Join(dir, ".gitignore")
 		if _, err := os.Stat(gi); err != nil {
-			_ = os.WriteFile(gi, []byte("# App data (databases, uploads) and files hl generates.\n"+defaults.DataDir+"/\n/"+defaults.StateDir+"/\n/"+defaults.OldStateDir+"\n"), defaults.FileMode)
+			_ = os.WriteFile(gi, []byte(defaults.Gitignore), defaults.FileMode)
 		}
 	}
 	if err := migrateState(context.Background(), dir); err != nil {
@@ -230,6 +231,13 @@ func runInit(in io.Reader, out io.Writer, args []string, o initOptions) error {
 	}
 	if err := os.MkdirAll(filepath.Join(dir, defaults.DataDir), defaults.DataDirMode); err != nil {
 		return err
+	}
+	// After migrateState, which may rewrite the same file.
+	if oldIgnore {
+		if err := config.UpdateGitignore(dir); err != nil {
+			return err
+		}
+		say("updated %s: git can now see the backup archives (they hold account data, unencrypted)", filepath.Join(dir, ".gitignore"))
 	}
 	if record {
 		if err := config.SetDefaultHome(dir); err != nil {
@@ -273,6 +281,9 @@ func initPlan(out io.Writer, cfg *config.Config, o initOptions, dockerOK bool, w
 			kept = "hl.yml updated as below"
 		}
 		w("homelab", "existing homelab %s (%s)", cfg.Dir, kept)
+		if config.OldGitignore(cfg.Dir) {
+			w("gitignore", "updated: git ignores live data, no longer the backup archives in %s/<app>/backups", defaults.DataDir)
+		}
 	} else {
 		w("homelab", "%s (new hl.yml, data/)", cfg.Dir)
 	}

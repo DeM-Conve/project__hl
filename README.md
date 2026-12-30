@@ -169,7 +169,10 @@ hl set my-app 'env.MY_APP_BASE_PATH=${HL_PREFIX}' 'env.MY_APP_URL=${HL_URL}'
 ## Data folder
 
 The homelab folder holds `hl.yml`, `data/` (every app's data) and `generated/` (files hl generates; safe
-to delete). `hl init` writes a `.gitignore` for `data/` and `generated/`, so you can keep `hl.yml` in git.
+to delete). `hl init` writes a `.gitignore` that keeps live data and `generated/` out of git, so you can keep
+`hl.yml`, and the backup archives in `data/<app>/backups`, in git. **Archives hold account data,
+unencrypted:** commit them only to a private repository
+([backups in git](docs/guides/backup.md#backups-in-git)).
 
 Every named volume an app declares becomes a plain folder, `data/<app>/<volume>`. Volumes marked
 `external` or with a non-local driver are left as the app defines them. Bind mounts

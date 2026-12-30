@@ -164,3 +164,36 @@ func ignoreState(path string) {
 		}
 	}
 }
+
+// OldGitignore reports whether the homelab's .gitignore is one an earlier hl wrote, unchanged:
+// it ignores all of data/, backup archives included. A file anyone edited is left to them.
+func OldGitignore(dir string) bool {
+	path := filepath.Join(dir, ".gitignore")
+	if st, err := os.Lstat(path); err != nil || !st.Mode().IsRegular() {
+		return false
+	}
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return false
+	}
+	rest, ok := strings.CutPrefix(string(b), defaults.GitignoreHeader+"\n"+defaults.DataDir+"/\n")
+	if !ok {
+		return false
+	}
+	now, old := defaults.StateDir, defaults.OldStateDir
+	// What earlier builds wrote after data/, and what ignoreState made of it.
+	return slices.Contains([]string{
+		old + "/\n",
+		now + "/\n",
+		now + "/\n" + old + "\n",
+		"/" + now + "/\n/" + old + "\n",
+	}, rest)
+}
+
+// UpdateGitignore replaces a .gitignore that OldGitignore reports with the current one.
+func UpdateGitignore(dir string) error {
+	if !OldGitignore(dir) {
+		return nil
+	}
+	return fsutil.WriteFile(filepath.Join(dir, ".gitignore"), []byte(defaults.Gitignore), defaults.FileMode)
+}

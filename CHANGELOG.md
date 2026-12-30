@@ -15,6 +15,11 @@ release differs from earlier builds of `main`.
 
 ### Changed
 
+- The homelab's `.gitignore` no longer ignores backup archives (`data/<app>/backups/*.tar.gz`),
+  so they can be committed; live data, `pgdata-cold-*` copies and `generated/` stay ignored.
+  **The archives hold account data unencrypted:** commit them only to a private repository.
+  `hl init` updates a `.gitignore` still as an earlier build wrote it; edit a changed one by hand
+  ([backups in git](docs/guides/backup.md#backups-in-git)).
 - The `install.sh` script is gone. Install and update with
   `go install github.com/DeM-Conve/project__hl/cmd/hl@latest`; a copy the script put in
   `~/.local/bin` is updated with `GOBIN=$HOME/.local/bin` in front. `hl doctor` suggests the new

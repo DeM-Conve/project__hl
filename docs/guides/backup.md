@@ -103,6 +103,38 @@ make an empty archive the newest one. hl guards that case too: when `latest` has
 (`backup-info.txt` and the database dump, `db.sql`, or the SQLite file, such as `user.db`), so
 you can still open them by hand if you ever need to, without hl.
 
+## Backups in git
+
+The `.gitignore` `hl init` writes ignores the apps' live data but not the archives in
+`data/<app>/backups` (`*.tar.gz`; cold database copies named `pgdata-cold-*` stay ignored), so
+you can commit them along with `hl.yml`:
+
+```sh
+cd ~/homelab
+git add .gitignore hl.yml data/*/backups
+git commit -m "chore: back up"
+```
+
+**The archives hold account data (users, password hashes, what people stored) and are not
+encrypted.** Push them only to a private repository you control, and remember that git history
+keeps them after retention deletes the files, so the repository grows. Git hosts also limit file
+size.
+
+A homelab set up by an earlier hl ignores all of `data/`. `hl init` replaces that `.gitignore`,
+listing it in its plan, when it is still exactly as hl wrote it. In one you have edited, replace
+the `data/` line with:
+
+```gitignore
+data/*/*
+!data/*/backups/
+data/*/backups/*
+!data/*/backups/*.tar.gz
+data/*/backups/pgdata-cold-*
+```
+
+A `data/` line also ignored folders called `data` deeper down (an app folder kept inside the
+homelab, say); these lines don't.
+
 ## Restore
 
 For an app that follows the backup contract, `hl restore <app> <backup|latest>` restores one of

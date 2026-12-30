@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -1017,5 +1018,78 @@ func TestInitUnreadableHomelabPort(t *testing.T) {
 	lacks(t, "plan", out, "may be another homelab's")
 	if cfg, err := config.Load(c); err != nil || cfg.Proxy.Port != 80 {
 		t.Errorf("c: %v %+v\n%s", err, cfg, out)
+	}
+}
+
+// The .gitignore hl writes keeps live data out of git and lets backup archives in; an existing
+// homelab's is upgraded only when it is still the one hl wrote.
+func TestInitGitignore(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	home := initSyncEnv(t)
+	lab := filepath.Join(home, "lab")
+	check := func() {
+		t.Helper()
+		git := func(args ...string) error {
+			return exec.Command("git", append([]string{"-C", lab, "-c", "core.excludesFile=" + os.DevNull}, args...)...).Run()
+		}
+		if err := git("init", "-q"); err != nil {
+			t.Fatal(err)
+		}
+		for path, ignored := range map[string]bool{
+			"hl.yml":                                 false,
+			"data/blog/backups/blog-1.tar.gz":        false,
+			"data/blog/backups/blog-1.partial":       true,
+			"data/blog/backups/.backup.lock":         true,
+			"data/blog/backups/pgdata-cold-1.tar.gz": true,
+			"data/blog/backups/sub/x.tar.gz":         true,
+			"data/blog/db/base/1":                    true,
+			"data/blog/db.tar.gz":                    true,
+			"data/blog/.env":                         true,
+			"generated/blog/override.yml":            true,
+		} {
+			full := filepath.Join(lab, path)
+			if !exists(full) {
+				if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(full, nil, 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if got := git("check-ignore", "-q", path) == nil; got != ignored {
+				t.Errorf("%s: ignored = %v, want %v", path, got, ignored)
+			}
+		}
+	}
+	if out, err := runHL(t, "", "init", lab, "--yes"); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	check()
+
+	gi := filepath.Join(lab, ".gitignore")
+	header := "# App data (databases, uploads) and files hl generates.\n"
+	for body, upgraded := range map[string]bool{
+		header + "data/\n/generated/\n/.hl\n":         true,
+		header + "data/\n.hl/\n":                      true,
+		header + "data/\ngenerated/\n":                true,
+		header + "data/\n/generated/\n/.hl\nsecret\n": false,
+		"data/\n/generated/\n":                        false,
+	} {
+		if err := os.WriteFile(gi, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		out, err := runHL(t, "", "init", lab, "--yes")
+		if err != nil {
+			t.Fatalf("%v\n%s", err, out)
+		}
+		if got := readFile(t, gi) != body; got != upgraded {
+			t.Errorf("%q: upgraded = %v, want %v\n%s", body, got, upgraded, out)
+		}
+		if upgraded {
+			contains(t, "plan", out, "gitignore", "unencrypted")
+			check()
+		}
 	}
 }
