@@ -290,7 +290,7 @@ func ReadManifest(file string) (m Manifest, ok bool) { return readArchive(file, 
 // readArchive is ReadManifest; with whole it also reads the file to its end, so that ok is false
 // for a truncated or damaged one (gzip's own length and checksum), whose manifest may be fine.
 func readArchive(file string, whole bool) (m Manifest, ok bool) {
-	f, err := os.Open(file)
+	f, err := fsutil.OpenRegular(file)
 	if err != nil {
 		return m, false
 	}

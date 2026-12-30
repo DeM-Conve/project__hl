@@ -11,5 +11,6 @@ import "embed"
 //go:embed internal/rotation/service/main.go internal/rotation/rotation.go
 //go:embed internal/defaults/defaults.go
 //go:embed internal/fsutil/fsutil.go internal/fsutil/lock_unix.go internal/fsutil/lock_other.go
+//go:embed internal/fsutil/open_unix.go internal/fsutil/open_other.go
 //go:embed internal/fsutil/stat_unix.go internal/fsutil/stat_windows.go
 var RotationSource embed.FS

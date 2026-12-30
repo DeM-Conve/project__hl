@@ -73,7 +73,7 @@ func newestArchive(dir, app string) (string, time.Time, bool) {
 	name := ""
 	var newest time.Time
 	for _, e := range entries {
-		if e.IsDir() || !rotation.IsArchive(e.Name(), app) || safetyName.MatchString(e.Name()) {
+		if !e.Type().IsRegular() || !rotation.IsArchive(e.Name(), app) || safetyName.MatchString(e.Name()) {
 			continue
 		}
 		if t, ok := rotation.NameTime(e.Name()); ok && (name == "" || t.After(newest)) {
