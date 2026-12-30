@@ -418,16 +418,18 @@ warns. Kept apps are never re-mapped.
   to a safety backup is a choice made by name) so the name it verifies, shows and restores is the
   same; reads `user_rows` from that archive's `backup-info.txt` on the host (`manifest.go`;
   `rotation.ReadManifest` opens the tar.gz in the app's backup folder and looks at its first few entries)
-  and refuses with exit 2 when it is 0 and an older archive has data (`emptyLatest`; it
+  and refuses with exit 2 when it is 0 and another backup has data (`emptyLatest`; it
   names a safety backup only when no other has data;
-  no `user_rows` counts as data, an archive it can't read is skipped), then: `verify` (exit 3: nothing changed), the question, `compose stop <backup.stop>`,
+  no `user_rows` counts as data, and so does a backup from before the contract (a `.sql.gz` dump), named
+  only when no contract archive has data; a contract archive it can't read is skipped), then: `verify` (exit 3: nothing changed), the question, `compose stop <backup.stop>`,
   `restore` (exit 4: rolled back), `compose start <backup.stop>` whatever the
   restore did, and `waitHealthy`, which polls the inventory every `defaults.HealthPollInterval`
   up to `waitTimeout` until those services run and are healthy (or have no healthcheck); an
   unhealthy one fails at once with its last log lines (`unhealthy`). `compose start --wait` is
   not used: older compose versions hl supports don't have it. An interrupted restore leaves the
   services stopped, with a hint. Empty stdout after a successful restore means
-  there was no data, so no safety backup (said so, not an error). hl exits with the contract's 3 and 4 itself (`codedError`,
+  there was no safety backup: no database yet, or one too damaged to back up (hl says both, the app's
+  messages say which; not an error). hl exits with the contract's 3 and 4 itself (`codedError`,
   printed like any error, then `report` returns its code); any other failure is 1.
 - `update` (`internal/cli/update.go`; alias `upgrade`) replaces the running binary and reads no
   homelab. The source checkout is found from the path the compiler records for `update.go`

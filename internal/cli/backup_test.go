@@ -139,8 +139,8 @@ func TestBackupNewerContract(t *testing.T) {
 	if r.code != 1 {
 		t.Fatalf("want a failure: %s", r)
 	}
-	contains(t, "version", r.errOut, `contract version "2"`, "hl update", "own backup service")
-	lacks(t, "hint", r.errOut, "script")
+	contains(t, "version", r.errOut, `contract version "2"`, "hl update")
+	lacks(t, "hint", r.errOut, "docker compose run") // it would act on another project than hl's
 	if runs := f.find("run --rm"); len(runs) > 0 {
 		t.Errorf("ran a contract hl doesn't know: %v", runs)
 	}
@@ -324,17 +324,28 @@ func TestRestoreBadStopLabel(t *testing.T) {
 	contains(t, "no label", r.errOut, "has no backup.stop label")
 }
 
-// No data before: the restore takes no safety backup and prints nothing on stdout - not an error.
+// No database, or one too damaged to back up: the restore takes no safety backup and prints
+// nothing on stdout - not an error, and hl doesn't claim there was no data.
 func TestRestoreWithoutSafetyBackup(t *testing.T) {
 	f, _ := backupLab(t)
-	f.on(rule{Match: []string{runBackupArgs + " restore"}, Stderr: "no data yet, no safety backup\n"})
+	f.on(rule{Match: []string{runBackupArgs + " restore"}, Stderr: "the current database is damaged; kept as notes_damaged\n"})
 	r := f.must("restore", "notes", older, "--yes")
-	contains(t, "restore without data", r.out, "restored notes from "+older, "no safety backup: there was no data before")
-	lacks(t, "restore without data", r.out, "the data from before is in")
+	contains(t, "restore without data", r.out, "restored notes from "+older, "no safety backup: there was no database yet, or it was too damaged to back up and was kept aside")
+	contains(t, "the app's messages", r.errOut, "kept as notes_damaged")
+	lacks(t, "restore without data", r.out, "the data from before is in", "there was no data before")
 }
 
 // configured is the hl.yml line that lets hl back up and restore.
 const configured = "env: {BACKUP_LOCATION: '${HL_DATA}/backups'}\n"
+
+// A plain docker compose command in the app's folder acts on another project than hl-<app>, so
+// the help doesn't suggest one.
+func TestBackupHelpNamesNoComposeCommand(t *testing.T) {
+	f, _ := backupLab(t)
+	for _, c := range []string{"backup", "restore"} {
+		lacks(t, c+" --help", f.must(c, "--help").out, "docker compose run")
+	}
+}
 
 // BACKUP_LOCATION: hl's default puts archives in data/<app>/backups; a homelab-wide value (with
 // ${HL_APP}) wins over it, and an app's own value wins over that. hl creates the folder as the

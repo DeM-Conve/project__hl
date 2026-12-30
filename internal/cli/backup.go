@@ -46,7 +46,7 @@ func contract(name string, m *compose.Model) (stop []string, err error) {
 	}
 	if v != defaults.BackupContractVersion {
 		return nil, withHint(fmt.Errorf("%s: its %s service follows backup contract version %q; this hl knows version %s",
-			name, defaults.BackupService, v, defaults.BackupContractVersion), "update hl (hl update), or back up with the app's own backup service (docker compose run --rm %s), as its README says", defaults.BackupService)
+			name, defaults.BackupService, v, defaults.BackupContractVersion), "update hl: hl update")
 	}
 	for _, svc := range strings.Split(s.Labels[defaults.BackupStopLabel], ",") {
 		if svc = strings.TrimSpace(svc); svc == "" {
@@ -189,9 +189,6 @@ in apps/<app>/backups, nothing else, and pushes them to the upstream of the
 homelab's git branch. They are NOT encrypted: only for a private repository. It
 is off by default. A failed push is a warning.
 
-A tagged backup is the app's own command, in the app's folder:
-docker compose run --rm backup backup create --tag <tag>
-
 The contract: ` + defaults.BackupContractURL,
 		ValidArgsFunction: completeApps,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -208,7 +205,7 @@ The contract: ` + defaults.BackupContractURL,
 	}
 	removedFlags(c, map[string]removedFlag{
 		"list": {use: "hl restore <app>"},
-		"tag":  {hint: "a tagged backup is the app's own command, in its folder: docker compose run --rm " + defaults.BackupService + " " + defaults.BackupCommand + " create --tag <tag>"},
+		"tag":  {hint: "hl makes no tagged backups; to keep one for good, run `hl backup <app>` and copy the archive out of the backup folder"},
 	})
 	return c
 }
@@ -526,11 +523,12 @@ func restore(ctx context.Context, cfg *config.Config, name, backup string, yes b
 	switch code := backupExit(rerr); {
 	case rerr == nil:
 		say("%srestored %s from %s%s", green, name, backup, reset)
-		// Nothing on stdout: there was no data yet, so the restore took no safety backup.
+		// Nothing on stdout: no safety backup, because there was no database yet or it was too
+		// damaged to back up. Only the app's messages (stderr, shown above) say which (contract §2).
 		if safety := lastLine(out); safety != "" {
 			say("the data from before is in %s, until newer backups replace it", safety)
 		} else {
-			say("no safety backup: there was no data before")
+			say("no safety backup: there was no database yet, or it was too damaged to back up and was kept aside (the messages above say where)")
 		}
 		rotateBackups(ctx, cfg, name, backup, lastLine(out))
 		return serr

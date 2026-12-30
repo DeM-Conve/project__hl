@@ -177,3 +177,48 @@ func TestRestoreRefusesEmptyLatest(t *testing.T) {
 		t.Errorf("restore latest: %v", f.calls())
 	}
 }
+
+// A dump from before the contract has no manifest: it counts as having data, as it does for the
+// apps, and is named when no contract archive has any.
+func TestRestoreLatestCountsOlderDumps(t *testing.T) {
+	const (
+		empty  = "notes-20261204-030000.tar.gz"
+		safety = "notes-pre-restore-20261203-030000.tar.gz"
+		dump   = "daily/notes-20261101.sql.gz"
+	)
+	line := func(name, tag string) string { return name + "\t10\t2026-12-01T03:00:00+00:00\t" + tag + "\n" }
+	for _, c := range []struct {
+		name, list, emptyRows, safetyRows string
+		code                              int
+		names                             string
+	}{
+		{"only a dump", line(empty, "") + line(dump, ""), "0", "", 2, dump},
+		{"the newest dump", line(empty, "") + line(dump, "") + line("notes-20261001-030000.sql.gz", ""), "0", "", 2, dump},
+		{"a safety dump", line(empty, "") + line("notes-pre-restore-20261101-030000.sql.gz", "pre-restore"), "0", "", 2, "notes-pre-restore-20261101-030000.sql.gz"},
+		{"a dump before a newer safety dump", line(empty, "") + line("notes-pre-restore-20261101-030000.sql.gz", "pre-restore") + line(dump, ""), "0", "", 2, dump},
+		{"a contract archive has data", line(empty, "") + line(safety, "pre-restore") + line(dump, ""), "0", "9", 2, safety},
+		{"an empty safety backup", line(empty, "") + line(safety, "pre-restore") + line(dump, ""), "0", "0", 2, dump},
+		{"latest has data", line(empty, "") + line(dump, ""), "3", "", 0, ""},
+		{"latest is a dump", line(dump, ""), "0", "", 0, ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f, lab := backupLab(t)
+			dir := filepath.Join(lab, "apps", "notes", "backups")
+			writeArchive(t, filepath.Join(dir, empty), "backup-info.txt", manifest(c.emptyRows))
+			writeArchive(t, filepath.Join(dir, safety), "backup-info.txt", manifest(c.safetyRows))
+			f.on(rule{Match: []string{runBackupArgs + " list"}, Stdout: c.list})
+			f.on(rule{Match: []string{runBackupArgs + " restore"}, Stdout: "notes-pre-restore-20261204-050000.tar.gz\n"})
+			r := f.hl("restore", "notes", "latest", "--yes")
+			if r.code != c.code {
+				t.Fatalf("want exit %d: %s", c.code, r)
+			}
+			if c.names == "" {
+				return
+			}
+			contains(t, "refusal", r.errOut, "latest ("+empty+") has no user data", "hint: hl restore notes "+c.names)
+			if n := len(f.find(runBackupArgs+" restore")) + len(f.find("stop web")); n > 0 {
+				t.Errorf("went on after refusing: %v", f.calls())
+			}
+		})
+	}
+}

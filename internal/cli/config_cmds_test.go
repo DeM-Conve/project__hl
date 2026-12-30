@@ -397,7 +397,7 @@ func TestRemovedFlags(t *testing.T) {
 	}{
 		{[]string{"status", "--settings"}, []string{"hl status --settings was removed", "hl.yml"}},
 		{[]string{"backup", "--list", "notes"}, []string{"hl backup --list was removed: use hl restore <app>"}},
-		{[]string{"backup", "--tag", "v2", "notes"}, []string{"hl backup --tag was removed", "create --tag <tag>"}},
+		{[]string{"backup", "--tag", "v2", "notes"}, []string{"hl backup --tag was removed", "hint: hl makes no tagged backups", "hl backup <app>"}},
 		{[]string{"backup", "--tag=v2"}, []string{"hl backup --tag was removed"}},
 	} {
 		r := f.hl(c.args...)
@@ -405,6 +405,7 @@ func TestRemovedFlags(t *testing.T) {
 			t.Errorf("%v: want exit 2: %s", c.args, r)
 		}
 		contains(t, strings.Join(c.args, " "), r.errOut, c.want...)
+		lacks(t, strings.Join(c.args, " "), r.errOut, "docker compose run")
 	}
 	if r := f.hl("backup", "--nope"); r.code != 2 || !strings.Contains(r.errOut, "unknown flag: --nope") {
 		t.Errorf("an unknown flag: %s", r)
