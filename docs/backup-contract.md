@@ -96,11 +96,12 @@ the image is **`backup`**.
 
 ## 4. Settings (env, with defaults; old names keep working as fallbacks)
 
-`BACKUP_LOCATION` (./backups), `BACKUP_SCHEDULE` (@hourly), `BACKUP_KEEP_HOURS` (24), `BACKUP_KEEP_DAYS` (7),
-`BACKUP_KEEP_WEEKS` (4), `BACKUP_KEEP_MONTHS` (6), `TZ`, `PUID`/`PGID` (the backup files are owned by the host user).
+`BACKUP_LOCATION` (./backups), `BACKUP_SCHEDULE` (@hourly), `BACKUP_KEEP_LAST` (3), `BACKUP_KEEP_HOURS` (0),
+`BACKUP_KEEP_DAYS` (0), `BACKUP_KEEP_WEEKS` (0), `BACKUP_KEEP_MONTHS` (0), `TZ`, `PUID`/`PGID` (the backup files are owned by the host user).
 
 Retention keeps an untagged archive when any of these holds, and deletes the others:
 
+- it is one of the newest `BACKUP_KEEP_LAST` untagged archives;
 - it is younger than `BACKUP_KEEP_HOURS` hours;
 - it is the newest of its day (for `BACKUP_KEEP_DAYS` days), of its ISO week (`BACKUP_KEEP_WEEKS`)
   or of its month (`BACKUP_KEEP_MONTHS`);
@@ -110,8 +111,12 @@ Retention keeps an untagged archive when any of these holds, and deletes the oth
 
 Tagged archives (`pre-restore` and any `--tag`) are never deleted by retention.
 
-- `BACKUP_SCHEDULE` defaults to `@hourly`: retention keeps the newest per day, so hourly runs
-  don't pile up. A run missed while the machine was off or asleep is not made up; the next one
+By default only the last 3 untagged archives (and the newest one with data) are kept; the hours,
+days, weeks and months rules are off at `0` and, when set, only keep more. A value that is not a
+whole number makes retention fail (exit `2`) without removing anything.
+
+- `BACKUP_SCHEDULE` defaults to `@hourly`: retention keeps the last 3, so hourly runs don't pile
+  up (and, by default, reach back only the last 3 runs). A run missed while the machine was off or asleep is not made up; the next one
   runs within the hour.
 - `BACKUP_LOCATION` may be any folder, including an external drive or a synced folder
   (Syncthing, Dropbox, a mounted share): every archive (scheduled, `create`, the pre-restore
