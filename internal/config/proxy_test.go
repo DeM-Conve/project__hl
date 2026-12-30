@@ -21,7 +21,7 @@ func TestProxyDefaultsAndFiles(t *testing.T) {
 	if p.Image != "traefik:v"+defaults.TestedTraefikVersion {
 		t.Errorf("the default image is the tested version: %s", p.Image)
 	}
-	if got := c.ProxyStaticFile(); got != filepath.Join(dir, ".hl", defaults.ProxyStateDir, defaults.TraefikStaticFile) {
+	if got := c.ProxyStaticFile(); got != filepath.Join(dir, "generated", defaults.ProxyStateDir, defaults.TraefikStaticFile) {
 		t.Errorf("generated static file: %s", got)
 	}
 }

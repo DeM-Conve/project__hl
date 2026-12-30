@@ -79,6 +79,9 @@ func loadBackupApp(ctx context.Context, cfg *config.Config, inv *inventory, name
 	if err != nil {
 		return nil, err
 	}
+	if !cfg.BackupConfigured(name) {
+		return nil, notConfigured(name)
+	}
 	if err := inv.mine(cfg, cfg.ProjectName(name), name); err != nil {
 		return nil, err
 	}
@@ -88,6 +91,16 @@ func loadBackupApp(ctx context.Context, cfg *config.Config, inv *inventory, name
 	}
 	return &backupApp{preparedApp: pa, app: name, stop: stop}, nil
 }
+
+// notConfigured is why hl neither backs up nor restores an app whose BACKUP_LOCATION is only
+// hl's default: where its backups go is a choice to make first.
+func notConfigured(name string) error {
+	return withHint(fmt.Errorf("%s: backups are not configured (%s is not set)", name, defaults.BackupLocationVar),
+		"%s (keeps them in each app's data folder; use <folder>/${%s} for another disk)", configureBackups, defaults.AppVar)
+}
+
+// configureBackups is the command that configures every app's backups.
+const configureBackups = "hl set 'env." + defaults.BackupLocationVar + "=${" + defaults.DataVar + "}/backups'"
 
 // noContract is the error for an app named on the command line that has no contract.
 func noContract(name string) error {
@@ -132,9 +145,12 @@ func backupCmd() *cobra.Command {
 "backup create". With no app, every app that has one; the others are listed
 as skipped, and so are apps that aren't running (their data hasn't changed;
 name one to back it up anyway, which needs it running). hl stops nothing: the
-app's backup is consistent while it runs. Archives go to the app's
-BACKUP_LOCATION; point it off this machine with
-hl set 'env.BACKUP_LOCATION=<folder>/${HL_APP}'.
+app's backup is consistent while it runs.
+
+hl backup and hl restore need BACKUP_LOCATION set first, in hl.yml or the
+app's .env: ` + configureBackups + `
+keeps them in each app's data folder, and
+hl set 'env.BACKUP_LOCATION=<folder>/${HL_APP}' puts them off this machine.
 
   hl backup             back up every running app that can
   hl backup my-app      one app
@@ -338,7 +354,8 @@ pre-restore safety backup):
      the old data back if the restore fails
   5. start those services again and wait until they are healthy
 
-The app must be running (its database is needed). The contract: ` + defaults.BackupContractURL,
+The app must be running (its database is needed), and its BACKUP_LOCATION set
+(see hl backup --help). The contract: ` + defaults.BackupContractURL,
 		Args: func(cmd *cobra.Command, args []string) error {
 			if err := cobra.RangeArgs(1, 2)(cmd, args); err != nil {
 				return err

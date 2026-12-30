@@ -225,6 +225,9 @@ func runInit(in io.Reader, out io.Writer, args []string, o initOptions) error {
 			_ = os.WriteFile(gi, []byte("# App data (databases, uploads) and files hl generates.\n"+defaults.DataDir+"/\n"+defaults.StateDir+"/\n"), defaults.FileMode)
 		}
 	}
+	if err := migrateState(context.Background(), dir); err != nil {
+		return err
+	}
 	if err := os.MkdirAll(filepath.Join(dir, defaults.DataDir), defaults.DataDirMode); err != nil {
 		return err
 	}
@@ -321,6 +324,10 @@ func initPlan(out io.Writer, cfg *config.Config, o initOptions, dockerOK bool, w
 	}
 	w("proxy", "%s:%d (%s), %s routing: apps at %s/", cfg.Proxy.Bind, cfg.Proxy.Port, reach, cfg.Proxy.Routing,
 		cfg.URL("<app>", &config.App{}))
+	if !existing {
+		// Not written: where backups go is the user's choice to make.
+		w("backups", "not configured - for hl backup and restore: %s", configureBackups)
+	}
 
 	var plan []scan.Action
 	if len(cfg.Projects) > 0 {
@@ -448,8 +455,8 @@ func otherHomelabPorts(dir string, dockerOK bool) map[int]string {
 		if inv, err := containers(context.Background()); err == nil {
 			for _, cs := range inv.byProject {
 				for _, c := range cs {
-					if strings.Contains(c.configFiles, string(filepath.Separator)+defaults.StateDir+string(filepath.Separator)) {
-						homes = append(homes, homelabOf(c.configFiles))
+					if h := homelabOf(c.configFiles); h != c.configFiles {
+						homes = append(homes, h)
 					}
 				}
 			}

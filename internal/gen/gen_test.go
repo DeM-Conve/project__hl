@@ -71,8 +71,8 @@ func TestOverrideHostAndNone(t *testing.T) {
 
 func TestProxy(t *testing.T) {
 	out := Proxy(config.Proxy{Bind: "0.0.0.0", Port: 8080, Domain: "lab.example", Network: "hl-proxy", Subnet: "10.123.0.0/16", Image: "traefik:v3.6", Project: "hl-proxy"},
-		ProxyFiles{Static: "/lab/.hl/proxy/traefik.yml", Hash: "abc"})
-	for _, want := range []string{"'0.0.0.0:8080:80'", "'/lab/.hl/proxy/traefik.yml:/etc/traefik/traefik.yml:ro'", "subnet: '10.123.0.0/16'", "healthcheck:", "hl.static-config: 'abc'"} {
+		ProxyFiles{Static: "/lab/generated/proxy/traefik.yml", Hash: "abc"})
+	for _, want := range []string{"'0.0.0.0:8080:80'", "'/lab/generated/proxy/traefik.yml:/etc/traefik/traefik.yml:ro'", "subnet: '10.123.0.0/16'", "healthcheck:", "hl.static-config: 'abc'"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("proxy is missing %q:\n%s", want, out)
 		}
@@ -89,8 +89,8 @@ func TestProxy(t *testing.T) {
 // A homelab path with `$` (lab$USER) is mounted as it is, not interpolated by compose.
 func TestEscapesDollarInHomelabPaths(t *testing.T) {
 	out := Proxy(config.Proxy{Bind: "127.0.0.1", Port: 80, Network: "hl-proxy", Image: "traefik:v3.6", Project: "hl-proxy"},
-		ProxyFiles{Static: "/home/u/lab$USER/.hl/proxy/traefik.yml"})
-	if want := "'/home/u/lab$$USER/.hl/proxy/traefik.yml:/etc/traefik/traefik.yml:ro'"; !strings.Contains(out, want) {
+		ProxyFiles{Static: "/home/u/lab$USER/generated/proxy/traefik.yml"})
+	if want := "'/home/u/lab$$USER/generated/proxy/traefik.yml:/etc/traefik/traefik.yml:ro'"; !strings.Contains(out, want) {
 		t.Errorf("missing %q:\n%s", want, out)
 	}
 	m := &compose.Model{Volumes: map[string]compose.Volume{"db": {}}}

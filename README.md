@@ -164,22 +164,25 @@ hl set my-app 'env.MY_APP_BASE_PATH=${HL_PREFIX}' 'env.MY_APP_URL=${HL_URL}'
 
 ## Data folder
 
-The homelab folder holds `hl.yml`, `data/` (every app's data) and `.hl/` (files hl generates; safe
-to delete). `hl init` writes a `.gitignore` for `data/` and `.hl/`, so you can keep `hl.yml` in git.
+The homelab folder holds `hl.yml`, `data/` (every app's data) and `generated/` (files hl generates; safe
+to delete). `hl init` writes a `.gitignore` for `data/` and `generated/`, so you can keep `hl.yml` in git.
 
 Every named volume an app declares becomes a plain folder, `data/<app>/<volume>`. Volumes marked
 `external` or with a non-local driver are left as the app defines them. Bind mounts
 (`./uploads:/uploads`) stay in the app's own folder, unless the app takes their location from a
 variable (`DATA_LOCATION: ${HL_DATA}`); hl creates those folders before it starts the app.
 
-The app's folder is never edited: on every command hl writes `.hl/<app>/override.yml` and passes it
+The app's folder is never edited: on every command hl writes `generated/<app>/override.yml` and passes it
 to `docker compose` after the app's own files. `hl remove` keeps `data/<app>`; delete it yourself
 when you're sure.
 
 **Backups:** an app that follows the [backup contract](docs/backup-contract.md) backs itself up
 (its own `backup` service, on its own schedule, into `BACKUP_LOCATION`, which hl sets to
-`data/<app>/backups` unless you set it); `hl backup` and `hl restore` drive it on demand. hl
-reads all of it from the app's compose labels. To keep backups when the machine is lost, point
+`data/<app>/backups` unless you set it). `hl backup` and `hl restore` drive it on demand, once
+you have said where backups go: until `BACKUP_LOCATION` is set in `hl.yml` or the app's `.env`
+they refuse, and `hl status` says `not configured`. To keep them in the data folder:
+`hl set 'env.BACKUP_LOCATION=${HL_DATA}/backups'` (the app's own schedule runs either way). hl
+reads the rest from the app's compose labels. To keep backups when the machine is lost, point
 `BACKUP_LOCATION` at an external drive or a synced folder, once for every app:
 `hl set 'env.BACKUP_LOCATION=<folder>/${HL_APP}'` (single quotes; on a new machine the same
 line, `hl up`, then `hl restore <app> latest`). It names any app whose own

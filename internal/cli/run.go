@@ -394,7 +394,13 @@ func proxyRunning(ctx context.Context, cfg *config.Config) (p *compose.Project, 
 // only when its files changed, or always with --force-recreate in args).
 func upProxy(ctx context.Context, cfg *config.Config, args ...string) error {
 	// One hl at a time looks at the proxy and starts or replaces it.
-	return config.Locked(ctx, cfg.Dir, func() error { return upProxyLocked(ctx, cfg, args...) })
+	return config.Locked(ctx, cfg.Dir, func() error {
+		if err := upProxyLocked(ctx, cfg, args...); err != nil {
+			return err
+		}
+		dropOldState(ctx, cfg)
+		return nil
+	})
 }
 
 func upProxyLocked(ctx context.Context, cfg *config.Config, args ...string) error {

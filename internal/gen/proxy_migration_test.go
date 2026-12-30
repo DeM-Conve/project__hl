@@ -81,7 +81,7 @@ func TestGeneratedProxyEquivalentToLegacy(t *testing.T) {
 		{Bind: "127.0.0.1", Port: 80, Domain: "localhost", Network: "my-net", Image: "traefik:v3.6", Project: defaults.DefaultProxyProject},
 	} {
 		static := Traefik(p)
-		newC := Proxy(p, ProxyFiles{Static: "/lab/.hl/proxy/traefik.yml", Hash: Hash([]byte(static))})
+		newC := Proxy(p, ProxyFiles{Static: "/lab/generated/proxy/traefik.yml", Hash: Hash([]byte(static))})
 		oldC := legacyProxy(p)
 
 		// Networks: the exact same text, so compose sees the same network config.

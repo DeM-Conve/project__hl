@@ -26,15 +26,15 @@ const (
 )
 
 // backupLab is a homelab with notes and static; Docker lists these containers (default: notes
-// running and healthy).
+// running and healthy). Backups are configured, at the default's place.
 func backupLab(t *testing.T, containers ...string) (f *fake, lab string) {
 	t.Helper()
 	f = newFake(t)
 	notes := f.app("notes", notesModel)
 	static := f.app("static", staticModel)
-	lab = f.lab("lab", "apps:\n  notes: {path: '"+notes+"'}\n  static: {path: '"+static+"'}\n")
+	lab = f.lab("lab", "env: {BACKUP_LOCATION: '${HL_DATA}/backups'}\napps:\n  notes: {path: '"+notes+"'}\n  static: {path: '"+static+"'}\n")
 	if containers == nil {
-		override := filepath.Join(lab, ".hl", "notes", "override.yml")
+		override := filepath.Join(lab, "generated", "notes", "override.yml")
 		containers = []string{
 			ctr("hl-notes", "web", "running", "Up 1 minute (healthy)", override),
 			ctr("hl-notes", "db", "running", "Up 1 minute", override),
@@ -67,12 +67,12 @@ func TestBackupAll(t *testing.T) {
 		t.Fatalf("want one backup create: %v", creates)
 	}
 	contains(t, "create", creates[0].String(), "--project-name hl-notes",
-		"--file "+filepath.Join(lab, ".hl", "notes", "override.yml"))
+		"--file "+filepath.Join(lab, "generated", "notes", "override.yml"))
 	if creates[0].Env["HL_DATA"] != filepath.Join(lab, "data", "notes") {
 		t.Errorf("not run with the app's env: %v", creates[0].Env)
 	}
 	// An app without the contract is only read: nothing is generated for it.
-	if _, err := os.Stat(filepath.Join(lab, ".hl", "static")); err == nil {
+	if _, err := os.Stat(filepath.Join(lab, "generated", "static")); err == nil {
 		t.Errorf("hl backup prepared an app without the contract")
 	}
 }
@@ -302,14 +302,14 @@ func TestRestoreWaitsForHealth(t *testing.T) {
 
 func TestRestoreBadStopLabel(t *testing.T) {
 	f := newFake(t)
-	f.lab("lab", "apps:\n  notes: {path: '"+f.app("notes", strings.Replace(notesModel, `"backup.stop":"web"`, `"backup.stop":"web,worker"`, 1))+"'}\n")
+	f.lab("lab", configured+"apps:\n  notes: {path: '"+f.app("notes", strings.Replace(notesModel, `"backup.stop":"web"`, `"backup.stop":"web,worker"`, 1))+"'}\n")
 	r := f.hl("restore", "notes", older, "--yes")
 	if r.code != 1 {
 		t.Fatalf("want a failure: %s", r)
 	}
 	contains(t, "bad label", r.errOut, `backup.stop label names "worker"`)
 
-	f.lab("lab2", "apps:\n  notes: {path: '"+f.app("notes2", strings.Replace(notesModel, `,"backup.stop":"web"`, ``, 1))+"'}\n")
+	f.lab("lab2", configured+"apps:\n  notes: {path: '"+f.app("notes2", strings.Replace(notesModel, `,"backup.stop":"web"`, ``, 1))+"'}\n")
 	r = f.hl("restore", "notes", older, "--yes")
 	if r.code != 1 {
 		t.Fatalf("want a failure: %s", r)
@@ -325,6 +325,9 @@ func TestRestoreWithoutSafetyBackup(t *testing.T) {
 	contains(t, "restore without data", r.out, "restored notes from "+older, "no safety backup: there was no data before")
 	lacks(t, "restore without data", r.out, "the data from before is in")
 }
+
+// configured is the hl.yml line that lets hl back up and restore.
+const configured = "env: {BACKUP_LOCATION: '${HL_DATA}/backups'}\n"
 
 // BACKUP_LOCATION: hl's default puts archives in data/<app>/backups; a homelab-wide value (with
 // ${HL_APP}) wins over it, and an app's own value wins over that. hl creates the folder as the
@@ -342,9 +345,11 @@ func TestBackupLocation(t *testing.T) {
 	}
 	isDir := func(d string) bool { st, err := os.Stat(d); return err == nil && st.IsDir() }
 
-	f.must("backup", "notes")
-	if got, want := location(), filepath.Join(lab, "data", "notes", "backups"); got != want || !isDir(want) {
-		t.Errorf("default: BACKUP_LOCATION = %q (folder made: %v), want %q", got, isDir(want), want)
+	// Unset: the app still gets hl's default (its own schedule runs), written nowhere.
+	f.must("set", "env.BACKUP_LOCATION=")
+	f.must("up", "notes")
+	if want := filepath.Join(lab, "data", "notes", "backups"); !isDir(want) {
+		t.Errorf("default folder not made: %s", want)
 	}
 	if strings.Contains(f.read(filepath.Join(lab, "hl.yml")), "BACKUP_LOCATION") {
 		t.Errorf("the default was written to hl.yml")

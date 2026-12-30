@@ -151,7 +151,7 @@ func printTable(ctx context.Context, cfg *config.Config, inv *inventory) error {
 		}
 		b := backupOf(cfg, inv, n, a, now)
 		backups = append(backups, b)
-		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\n", n, state, health, b.age, u, tilde(cfg.AppDir(a)))
+		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\n", n, state, health, b.column(), u, tilde(cfg.AppDir(a)))
 	}
 	if err := w.Flush(); err != nil {
 		return err
@@ -164,6 +164,15 @@ func printTable(ctx context.Context, cfg *config.Config, inv *inventory) error {
 			say("%s%s: %s%s", yellow, n, p, reset)
 		}
 	}
+	var unset []string
+	for i, n := range cfg.Names() {
+		if backups[i].unconfigured {
+			unset = append(unset, n)
+		}
+	}
+	if len(unset) > 0 {
+		say("%sbackups not configured (hl backup and restore refuse): %s - %s%s", yellow, strings.Join(unset, ", "), configureBackups, reset)
+	}
 	if onlyLocal(backups) {
 		say("%sbackups are only on this disk: %s%s", yellow, localHint(cfg), reset)
 	}
@@ -173,7 +182,7 @@ func printTable(ctx context.Context, cfg *config.Config, inv *inventory) error {
 // printConfigFiles shows the homelab's config and the proxy files hl generated from it.
 func printConfigFiles(cfg *config.Config) {
 	say("%sconfig       %s%s", dim, tilde(filepath.Join(cfg.Dir, config.FileName)), reset)
-	dir := filepath.Join(cfg.Dir, defaults.StateDir, defaults.ProxyStateDir)
+	dir := cfg.ProxyDir()
 	for _, f := range []string{defaults.ProxyComposeFile, defaults.TraefikStaticFile} {
 		path := filepath.Join(dir, f)
 		note := ""

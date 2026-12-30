@@ -281,7 +281,11 @@ func ensureProxy(ctx context.Context, cfg *config.Config, inv *inventory) error 
 		if fresh, err := containers(ctx); err == nil && fresh.running(p.Name) {
 			return nil
 		}
-		return startProxy(ctx, cfg, p)
+		if err := startProxy(ctx, cfg, p); err != nil {
+			return err
+		}
+		dropOldState(ctx, cfg)
+		return nil
 	})
 }
 

@@ -283,3 +283,24 @@ func TestEnvFolders(t *testing.T) {
 		}
 	}
 }
+
+// The homelab's generated files are never an app, even in a projects folder that covers them.
+func TestCompareSkipsGenerated(t *testing.T) {
+	lab := t.TempDir()
+	for _, f := range []string{"generated/compose.yml", "generated/proxy/compose.yml", "blog/compose.yml"} {
+		p := filepath.Join(lab, f)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	d, err := Compare(&config.Config{Dir: lab, Projects: []string{lab, filepath.Join(lab, "generated")}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(d.New) != 1 || d.New[0].Name != "blog" {
+		t.Errorf("new: %+v", d.New)
+	}
+}

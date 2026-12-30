@@ -30,7 +30,7 @@ here changes (a release, a pending item done, a question answered). Last reviewe
   `--strip-prefix` and `--yes` (the proxy is `hl set proxy ...` afterwards); no `--no-env` on
   init (`hl set <app> env=`); no `hl init --dry-run` (answering n, or no terminal, only shows the plan).
 - **Correctness fixes from the 2026-10-27 review**: `hl up` rebuilds images whose build args
-  changed (`.hl/<app>/builds.json`); `hl up proxy` refuses a busy new port instead of taking
+  changed (`generated/<app>/builds.json`); `hl up proxy` refuses a busy new port instead of taking
   the running proxy down; `compose+=` keeps the compose file hl found; `hl set <app> name=<new>`
   renames an app with its data; `hl set proxy port=` says to `hl up` the apps too; `hl add`
   warns about a non-web service, and init/sync's base-path note is one line like add's;

@@ -48,7 +48,7 @@ func TestFreshUserJourney(t *testing.T) {
 		t.Fatalf("want the proxy, then blog, started: %v", ups)
 	}
 	app := ups[1]
-	override := filepath.Join(lab, ".hl", "blog", "override.yml")
+	override := filepath.Join(lab, "generated", "blog", "override.yml")
 	wantArgs := []string{"compose", "--project-name", "hl-blog", "--project-directory", blog,
 		"--file", filepath.Join(blog, "compose.yml"), "--file", override, "up", "--detach"}
 	if strings.Join(app.Args, "\x00") != strings.Join(wantArgs, "\x00") {
@@ -71,8 +71,8 @@ func TestFreshUserJourney(t *testing.T) {
 	if len(ups) != 2 || !strings.Contains(ups[0].String(), "--project-name hl-lab2-proxy") || !strings.Contains(ups[1].String(), "--project-name hl-lab2-blog") {
 		t.Fatalf("named homelab projects: %v", ups)
 	}
-	contains(t, "lab2's override", f.read(filepath.Join(lab2, ".hl", "blog", "override.yml")), "name: 'hl-lab2-proxy'", filepath.Join(lab2, "data"))
-	lacks(t, "lab2's override", f.read(filepath.Join(lab2, ".hl", "blog", "override.yml")), filepath.Join(lab, "data"))
+	contains(t, "lab2's override", f.read(filepath.Join(lab2, "generated", "blog", "override.yml")), "name: 'hl-lab2-proxy'", filepath.Join(lab2, "data"))
+	lacks(t, "lab2's override", f.read(filepath.Join(lab2, "generated", "blog", "override.yml")), filepath.Join(lab, "data"))
 
 	// Without a name, the first homelab's running project is refused, not taken over.
 	f.lab("third lab", "proxy: {port: 8082}\napps:\n  blog: {path: '"+blog+"'}\n")
@@ -263,8 +263,8 @@ func TestRemove(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.containers(
-		ctr("hl-blog", "web", "running", "Up", filepath.Join(lab, ".hl", "blog", "override.yml")),
-		ctr("hl-gone", "web", "running", "Up", filepath.Join(lab, ".hl", "gone", "override.yml")),
+		ctr("hl-blog", "web", "running", "Up", filepath.Join(lab, "generated", "blog", "override.yml")),
+		ctr("hl-gone", "web", "running", "Up", filepath.Join(lab, "generated", "gone", "override.yml")),
 	)
 	r := f.must("remove", "blog")
 	contains(t, "remove", r.out, "its data is still in "+filepath.Join(lab, "data", "blog"))
@@ -292,9 +292,9 @@ func TestStatusShowsHealth(t *testing.T) {
 	a, b := f.app("a", webModel2), f.app("b", apiModel)
 	c, d := f.app("c", apiModel), f.app("d", apiModel)
 	lab := f.lab("lab", "proxy: {port: 8080}\napps:\n  a: {path: '"+a+"'}\n  b: {path: '"+b+"'}\n  c: {path: '"+c+"'}\n  d: {path: '"+d+"', routing: none}\n  e: {path: '"+d+"'}\n")
-	cf := func(app string) string { return filepath.Join(lab, ".hl", app, "override.yml") }
+	cf := func(app string) string { return filepath.Join(lab, "generated", app, "override.yml") }
 	f.containers(
-		ctr("hl-proxy", "traefik", "running", "Up 2 hours (healthy)", filepath.Join(lab, ".hl", "proxy", "compose.yml")),
+		ctr("hl-proxy", "traefik", "running", "Up 2 hours (healthy)", filepath.Join(lab, "generated", "proxy", "compose.yml")),
 		ctr("hl-a", "web", "running", "Up 2 hours (healthy)", cf("a")),
 		ctr("hl-a", "db", "running", "Up 2 hours (unhealthy)", cf("a")),
 		ctr("hl-b", "api", "running", "Up 3 seconds (health: starting)", cf("b")),
@@ -338,8 +338,8 @@ func TestStatusShowsTheRunningProxyAddress(t *testing.T) {
 	a := f.app("a", webModel2)
 	lab := f.lab("lab", "proxy: {port: 8088}\napps:\n  a: {path: '"+a+"'}\n")
 	f.containers(
-		ctr("hl-proxy", "traefik", "running", "Up", filepath.Join(lab, ".hl", "proxy", "compose.yml")),
-		ctr("hl-a", "web", "running", "Up", filepath.Join(lab, ".hl", "a", "override.yml")),
+		ctr("hl-proxy", "traefik", "running", "Up", filepath.Join(lab, "generated", "proxy", "compose.yml")),
+		ctr("hl-a", "web", "running", "Up", filepath.Join(lab, "generated", "a", "override.yml")),
 	)
 	f.on(rule{Match: []string{"ps --filter label=com.docker.compose.project=hl-proxy --format {{.Ports}}"}, Stdout: "127.0.0.1:8080->80/tcp\n"})
 	r := f.must("status")
@@ -350,7 +350,7 @@ func TestStatusShowsTheRunningProxyAddress(t *testing.T) {
 	// Applied: no note, hl.yml's port.
 	f = newFake(t)
 	lab = f.lab("lab", "proxy: {port: 8088}\napps:\n  a: {path: '"+a+"'}\n")
-	f.containers(ctr("hl-proxy", "traefik", "running", "Up", filepath.Join(lab, ".hl", "proxy", "compose.yml")))
+	f.containers(ctr("hl-proxy", "traefik", "running", "Up", filepath.Join(lab, "generated", "proxy", "compose.yml")))
 	f.on(rule{Match: []string{"--format {{.Ports}}"}, Stdout: "0.0.0.0:8088->80/tcp, [::]:8088->80/tcp\n"})
 	r = f.must("status")
 	contains(t, "status", r.out, "proxy running  127.0.0.1:8088", "http://localhost:8088/a/")
@@ -361,7 +361,7 @@ func TestUpBuild(t *testing.T) {
 	f := newFake(t)
 	a, b := f.app("a", webModel2), f.app("b", apiModel)
 	lab := f.lab("lab", "apps:\n  a: {path: '"+a+"'}\n  b: {path: '"+b+"'}\n")
-	proxyFile := filepath.Join(lab, ".hl", "proxy", "compose.yml")
+	proxyFile := filepath.Join(lab, "generated", "proxy", "compose.yml")
 
 	// With the proxy running, it is left alone; --build builds.
 	f.containers(ctr("hl-proxy", "traefik", "running", "Up", proxyFile))
@@ -399,8 +399,8 @@ func TestBareUpAppliesProxyChanges(t *testing.T) {
 	a := f.app("a", webModel2)
 	lab := f.lab("lab", "proxy: {debug: true}\napps:\n  a: {path: '"+a+"'}\n")
 	f.containers(
-		ctr("hl-proxy", "traefik", "running", "Up", filepath.Join(lab, ".hl", "proxy", "compose.yml")),
-		ctr("hl-a", "web", "running", "Up", filepath.Join(lab, ".hl", "a", "override.yml")),
+		ctr("hl-proxy", "traefik", "running", "Up", filepath.Join(lab, "generated", "proxy", "compose.yml")),
+		ctr("hl-a", "web", "running", "Up", filepath.Join(lab, "generated", "a", "override.yml")),
 	)
 	f.must("up")
 	var order []string
@@ -412,7 +412,7 @@ func TestBareUpAppliesProxyChanges(t *testing.T) {
 	if !slices.Equal(order, []string{"hl-proxy", "hl-a"}) {
 		t.Errorf("bare up: want the proxy's up, then the app's, once each: %q\n%v", order, f.calls())
 	}
-	contains(t, "traefik config", f.read(filepath.Join(lab, ".hl", "proxy", "traefik.yml")), "accessLog")
+	contains(t, "traefik config", f.read(filepath.Join(lab, "generated", "proxy", "traefik.yml")), "accessLog")
 
 	f.reset()
 	f.must("up", "a")
@@ -441,7 +441,7 @@ func TestUpRebuildsChangedBuildArgs(t *testing.T) {
 	}
 	a := f.app("a", model("/a"))
 	lab := f.lab("lab", "apps:\n  a: {path: '"+a+"'}\n")
-	state := filepath.Join(lab, ".hl", "a", "builds.json")
+	state := filepath.Join(lab, "generated", "a", "builds.json")
 
 	// The first up builds what is missing, as compose does, and records the build settings.
 	f.must("up", "a")
@@ -488,9 +488,9 @@ func TestUpWait(t *testing.T) {
 	f.on(rule{Match: []string{"--project-name hl-a", "up --detach --wait --wait-timeout 120"}, Stderr: "container hl-a-db-1 is unhealthy\n", Exit: 1})
 	f.on(rule{Match: []string{"--project-name hl-a", "logs"}, Stdout: "db | FATAL: password authentication failed\n"})
 	f.containers(
-		ctr("hl-proxy", "traefik", "running", "Up", filepath.Join(lab, ".hl", "proxy", "compose.yml")),
-		ctr("hl-a", "web", "running", "Up (healthy)", filepath.Join(lab, ".hl", "a", "override.yml")),
-		ctr("hl-a", "db", "running", "Up (unhealthy)", filepath.Join(lab, ".hl", "a", "override.yml")),
+		ctr("hl-proxy", "traefik", "running", "Up", filepath.Join(lab, "generated", "proxy", "compose.yml")),
+		ctr("hl-a", "web", "running", "Up (healthy)", filepath.Join(lab, "generated", "a", "override.yml")),
+		ctr("hl-a", "db", "running", "Up (unhealthy)", filepath.Join(lab, "generated", "a", "override.yml")),
 	)
 	// An app that isn't behind the proxy: --wait waits for every service in the one up call.
 	r := f.hl("up", "--wait")
@@ -515,9 +515,9 @@ func TestUpWaitSkipsSidecars(t *testing.T) {
 		`"api":{"depends_on":{"db":{"condition":"service_healthy"}}},"db":{},"backup":{"depends_on":{"db":{}}}}}`
 	a := f.app("a", model)
 	lab := f.lab("lab", "apps:\n  a: {path: '"+a+"'}\n")
-	override := filepath.Join(lab, ".hl", "a", "override.yml")
+	override := filepath.Join(lab, "generated", "a", "override.yml")
 	f.containers(
-		ctr("hl-proxy", "traefik", "running", "Up", filepath.Join(lab, ".hl", "proxy", "compose.yml")),
+		ctr("hl-proxy", "traefik", "running", "Up", filepath.Join(lab, "generated", "proxy", "compose.yml")),
 		ctr("hl-a", "web", "running", "Up (healthy)", override),
 		ctr("hl-a", "api", "running", "Up", override),
 		ctr("hl-a", "db", "running", "Up (healthy)", override),
@@ -538,9 +538,9 @@ func TestUpWaitSkipsSidecars(t *testing.T) {
 	f = newFake(t)
 	a = f.app("a", model)
 	lab = f.lab("lab", "apps:\n  a: {path: '"+a+"'}\n")
-	override = filepath.Join(lab, ".hl", "a", "override.yml")
+	override = filepath.Join(lab, "generated", "a", "override.yml")
 	f.containers(
-		ctr("hl-proxy", "traefik", "running", "Up", filepath.Join(lab, ".hl", "proxy", "compose.yml")),
+		ctr("hl-proxy", "traefik", "running", "Up", filepath.Join(lab, "generated", "proxy", "compose.yml")),
 		ctr("hl-a", "web", "running", "Up (healthy)", override),
 		ctr("hl-a", "db", "running", "Up (unhealthy)", override),
 		ctr("hl-a", "backup", "running", "Up (health: starting)", override),
@@ -593,7 +593,7 @@ func TestUpWaitWaitsForTheRoute(t *testing.T) {
 	routeReady = probeRoute
 	a := f.app("a", webModel2)
 	lab := f.lab("lab", "proxy: {port: 8095}\napps:\n  a: {path: '"+a+"'}\n")
-	f.containers(ctr("hl-proxy", "traefik", "running", "Up", filepath.Join(lab, ".hl", "proxy", "compose.yml")))
+	f.containers(ctr("hl-proxy", "traefik", "running", "Up", filepath.Join(lab, "generated", "proxy", "compose.yml")))
 	// The proxy really listens on the test server's port.
 	f.on(rule{Match: []string{"--format {{.Ports}}"}, Stdout: "127.0.0.1:" + port + "->80/tcp\n"})
 	r := f.must("up", "a", "--wait")
@@ -693,8 +693,8 @@ func TestDown(t *testing.T) {
 		t.Errorf("nothing to stop, but: %v", d)
 	}
 	f.containers(
-		ctr("hl-proxy", "traefik", "running", "Up", filepath.Join(lab, ".hl", "proxy", "compose.yml")),
-		ctr("hl-a", "web", "running", "Up", filepath.Join(lab, ".hl", "a", "override.yml")),
+		ctr("hl-proxy", "traefik", "running", "Up", filepath.Join(lab, "generated", "proxy", "compose.yml")),
+		ctr("hl-a", "web", "running", "Up", filepath.Join(lab, "generated", "a", "override.yml")),
 	)
 	f.must("down", "a")
 	if d := f.find(" down"); len(d) != 1 || !strings.Contains(d[0].String(), "hl-a") {
@@ -793,7 +793,7 @@ func TestLogs(t *testing.T) {
 		t.Errorf("compose logs ran for nothing: %v", l)
 	}
 
-	f.containers(ctr("hl-a", "web", "exited", "Exited (0) 1 minute ago", filepath.Join(lab, ".hl", "a", "override.yml")))
+	f.containers(ctr("hl-a", "web", "exited", "Exited (0) 1 minute ago", filepath.Join(lab, "generated", "a", "override.yml")))
 	r = f.must("logs", "a", "web", "-f", "--tail", "5")
 	if l := f.find("--project-name hl-a ", "logs"); len(l) != 1 || !strings.HasSuffix(l[0].String(), "logs --tail 5 --follow web") {
 		t.Errorf("logs args: %v", l)
@@ -808,8 +808,8 @@ func TestLogs(t *testing.T) {
 		t.Errorf("only a's logs: %v", f.calls())
 	}
 	f.rules = f.rules[:2] // the logs rules; a new inventory
-	f.containers(ctr("hl-a", "web", "exited", "Exited (0) 1 minute ago", filepath.Join(lab, ".hl", "a", "override.yml")),
-		ctr("hl-bb", "api", "running", "Up", filepath.Join(lab, ".hl", "bb", "override.yml")))
+	f.containers(ctr("hl-a", "web", "exited", "Exited (0) 1 minute ago", filepath.Join(lab, "generated", "a", "override.yml")),
+		ctr("hl-bb", "api", "running", "Up", filepath.Join(lab, "generated", "bb", "override.yml")))
 	f.reset()
 	r = f.must("logs")
 	contains(t, "all logs", r.out, "a  | web-1  | GET /", "bb | api-1  | ready")
@@ -834,7 +834,7 @@ func TestLogs(t *testing.T) {
 
 	// The proxy logs nothing until debug is on: hl says how to see more.
 	f.rules = nil
-	f.containers(ctr("hl-proxy", "traefik", "running", "Up", filepath.Join(lab, ".hl", "proxy", "compose.yml")))
+	f.containers(ctr("hl-proxy", "traefik", "running", "Up", filepath.Join(lab, "generated", "proxy", "compose.yml")))
 	r = f.must("logs", "proxy")
 	contains(t, "empty proxy logs", r.out, "hl set proxy debug=true")
 	f.on(rule{Match: []string{"--project-name hl-proxy", "logs"}, Stdout: "traefik-1  | an error\n"})
@@ -847,10 +847,10 @@ func TestShellAndCompose(t *testing.T) {
 	a, db := f.app("a", webModel2), f.app("db", apiModel)
 	lab := f.lab("lab", "proxy: {port: 8080}\napps:\n  a: {path: '"+a+"'}\n  db: {path: '"+db+"', routing: none}\n")
 	f.containers(
-		ctr("hl-proxy", "traefik", "running", "Up 1 hour", filepath.Join(lab, ".hl", "proxy", "compose.yml")),
-		ctr("hl-a", "web", "running", "Up 1 hour", filepath.Join(lab, ".hl", "a", "override.yml")),
-		ctr("hl-a", "db", "running", "Up 1 hour", filepath.Join(lab, ".hl", "a", "override.yml")),
-		ctr("hl-a", "api", "exited", "Exited (0) 1 hour ago", filepath.Join(lab, ".hl", "a", "override.yml")),
+		ctr("hl-proxy", "traefik", "running", "Up 1 hour", filepath.Join(lab, "generated", "proxy", "compose.yml")),
+		ctr("hl-a", "web", "running", "Up 1 hour", filepath.Join(lab, "generated", "a", "override.yml")),
+		ctr("hl-a", "db", "running", "Up 1 hour", filepath.Join(lab, "generated", "a", "override.yml")),
+		ctr("hl-a", "api", "exited", "Exited (0) 1 hour ago", filepath.Join(lab, "generated", "a", "override.yml")),
 		ctr("other", "x", "running", "Up", "/elsewhere/compose.yml"),
 	)
 	f.must("shell", "a")
@@ -924,10 +924,10 @@ func TestProxyIsAPseudoApp(t *testing.T) {
 		t.Errorf("up proxy started more than the proxy: %v", u)
 	}
 	contains(t, "up proxy", r.out, "proxy", "no apps yet")
-	contains(t, "proxy compose", f.read(filepath.Join(lab, ".hl", "proxy", "compose.yml")), "'127.0.0.1:8080:80'")
-	lacks(t, "proxy compose", f.read(filepath.Join(lab, ".hl", "proxy", "compose.yml")), "api@internal")
+	contains(t, "proxy compose", f.read(filepath.Join(lab, "generated", "proxy", "compose.yml")), "'127.0.0.1:8080:80'")
+	lacks(t, "proxy compose", f.read(filepath.Join(lab, "generated", "proxy", "compose.yml")), "api@internal")
 
-	f.containers(ctr("hl-proxy", "traefik", "running", "Up", filepath.Join(lab, ".hl", "proxy", "compose.yml")))
+	f.containers(ctr("hl-proxy", "traefik", "running", "Up", filepath.Join(lab, "generated", "proxy", "compose.yml")))
 	f.reset()
 	f.must("up", "proxy")
 	f.must("up", "proxy", "--build")
@@ -947,7 +947,7 @@ func TestProxyIsAPseudoApp(t *testing.T) {
 	}
 
 	// Moving the running proxy to a busy port is refused before compose replaces it.
-	f.containers(ctr("hl-proxy", "traefik", "running", "Up", filepath.Join(lab, ".hl", "proxy", "compose.yml")))
+	f.containers(ctr("hl-proxy", "traefik", "running", "Up", filepath.Join(lab, "generated", "proxy", "compose.yml")))
 	f.on(rule{Match: []string{"ps --filter label=com.docker.compose.project=hl-proxy --format {{.Ports}}"}, Stdout: "127.0.0.1:8080->80/tcp\n"})
 	f.lab("lab", "proxy: {port: 8000}\napps: {}\n")
 	portInUse = func(bind string, port int) bool { return port == 8000 }
@@ -1020,7 +1020,7 @@ func TestDoctor(t *testing.T) {
 func TestDoctorWarnsAboutAProxyBehindHlYml(t *testing.T) {
 	f := newFake(t)
 	lab := f.lab("lab", "proxy: {debug: true}\napps: {}\n")
-	f.containers(ctr("hl-proxy", "traefik", "running", "Up", filepath.Join(lab, ".hl", "proxy", "compose.yml")))
+	f.containers(ctr("hl-proxy", "traefik", "running", "Up", filepath.Join(lab, "generated", "proxy", "compose.yml")))
 	f.on(rule{Match: []string{"--project-name hl-proxy", "config --hash traefik"}, Stdout: "traefik new\n"})
 	f.on(rule{Match: []string{"ps --filter label=com.docker.compose.project=hl-proxy --format {{.Label"}, Stdout: "old\n"})
 	f.on(rule{Match: []string{"ps -a --filter label=com.docker.compose.project=hl-proxy --format {{.State}}"}, Stdout: "running|Up|traefik:v3.6.25|old\n"})
@@ -1032,7 +1032,7 @@ func TestDoctorWarnsAboutAProxyBehindHlYml(t *testing.T) {
 	// Up to date: no warning.
 	f = newFake(t)
 	lab = f.lab("lab", "apps: {}\n")
-	f.containers(ctr("hl-proxy", "traefik", "running", "Up", filepath.Join(lab, ".hl", "proxy", "compose.yml")))
+	f.containers(ctr("hl-proxy", "traefik", "running", "Up", filepath.Join(lab, "generated", "proxy", "compose.yml")))
 	f.on(rule{Match: []string{"--project-name hl-proxy", "config --hash traefik"}, Stdout: "traefik same\n"})
 	f.on(rule{Match: []string{"ps --filter label=com.docker.compose.project=hl-proxy --format {{.Label"}, Stdout: "same\n"})
 	r = f.must("doctor")
@@ -1290,7 +1290,7 @@ func TestInterruptStopsCleanly(t *testing.T) {
 	f := newFake(t)
 	a, b := f.app("a", webModel2), f.app("b", apiModel)
 	lab := f.lab("lab", "apps:\n  a: {path: '"+a+"'}\n  b: {path: '"+b+"'}\n")
-	f.containers(ctr("hl-a", "web", "running", "Up", filepath.Join(lab, ".hl", "a", "override.yml")))
+	f.containers(ctr("hl-a", "web", "running", "Up", filepath.Join(lab, "generated", "a", "override.yml")))
 	f.on(rule{Match: []string{"logs"}, Wait: true})
 	ctx, cancel := context.WithCancelCause(context.Background())
 	done := make(chan result)
@@ -1339,9 +1339,9 @@ func TestSettingsReachEveryPlace(t *testing.T) {
 	lab := f.lab("lab", "name: lab-b\nproxy: {port: 8443, domain: lab.example, bind: 127.0.0.2}\napps:\n  a: {path: '"+a+"'}\n")
 	r := f.must("up")
 	contains(t, "status", r.out, "127.0.0.2:8443", "http://lab.example:8443/a/")
-	contains(t, "override", f.read(filepath.Join(lab, ".hl", "a", "override.yml")), "name: 'hl-lab-b-proxy'", "traefik.docker.network: 'hl-lab-b-proxy'")
-	contains(t, "proxy compose", f.read(filepath.Join(lab, ".hl", "proxy", "compose.yml")), "'127.0.0.2:8443:80'", "name: 'hl-lab-b-proxy'", "name: hl-lab-b-proxy")
-	contains(t, "traefik.yml", f.read(filepath.Join(lab, ".hl", "proxy", "traefik.yml")), "network: 'hl-lab-b-proxy'")
+	contains(t, "override", f.read(filepath.Join(lab, "generated", "a", "override.yml")), "name: 'hl-lab-b-proxy'", "traefik.docker.network: 'hl-lab-b-proxy'")
+	contains(t, "proxy compose", f.read(filepath.Join(lab, "generated", "proxy", "compose.yml")), "'127.0.0.2:8443:80'", "name: 'hl-lab-b-proxy'", "name: hl-lab-b-proxy")
+	contains(t, "traefik.yml", f.read(filepath.Join(lab, "generated", "proxy", "traefik.yml")), "network: 'hl-lab-b-proxy'")
 	if u := f.find("--project-name hl-lab-b-a ", "up --detach"); len(u) != 1 || u[0].Env["HL_URL"] != "http://lab.example:8443/a" {
 		t.Errorf("app run: %v", u)
 	}
@@ -1402,7 +1402,7 @@ func TestRemoveIgnoresAndAddUnignores(t *testing.T) {
 func TestProxyClashHints(t *testing.T) {
 	f := newFake(t)
 	f.lab("lab", "apps: {}\n")
-	f.on(rule{Match: []string{"ps -a --filter label=com.docker.compose.project=hl-proxy"}, Stdout: "hl-proxy-traefik-1|/elsewhere/.hl/proxy\n"})
+	f.on(rule{Match: []string{"ps -a --filter label=com.docker.compose.project=hl-proxy"}, Stdout: "hl-proxy-traefik-1|/elsewhere/generated/proxy\n"})
 	r := f.hl("status", "proxy")
 	contains(t, "proxy clash", r.out, "run by another homelab (/elsewhere)", "`hl set name=<name>`")
 	lacks(t, "proxy clash", r.out, "set proxy project", "set proxy network")
@@ -1420,7 +1420,7 @@ func TestUpRefusesNewSubnetOfRunningProxy(t *testing.T) {
 	f := newFake(t)
 	a := f.app("a", webModel2)
 	lab := f.lab("lab", "proxy: {subnet: 10.200.0.0/16}\napps:\n  a: {path: '"+a+"'}\n")
-	f.containers(ctr("hl-proxy", "traefik", "running", "Up", filepath.Join(lab, ".hl", "proxy", "compose.yml")))
+	f.containers(ctr("hl-proxy", "traefik", "running", "Up", filepath.Join(lab, "generated", "proxy", "compose.yml")))
 	f.on(rule{Match: []string{"network ls"}, Stdout: "n1\nn2\n"})
 	f.on(rule{Match: []string{"network inspect", "n1"}, Stdout: "bridge\t172.17.0.0/16 \nhl-proxy\t172.30.0.0/16 \n"})
 	f.on(rule{Match: []string{"ps --all", "network=hl-proxy"}, Stdout: "hl-proxy-traefik-1\thl-proxy\n"})

@@ -357,6 +357,20 @@ func (c *Config) envDefaults(a *App) []string {
 	return out
 }
 
+// BackupConfigured reports whether someone chose where the app's backups go: a non-empty
+// BACKUP_LOCATION in its env, the shared env or its own .env (in the order they win). hl's
+// default doesn't count, nor does the shell's environment.
+func (c *Config) BackupConfigured(name string) bool {
+	a := c.Apps[name]
+	for _, env := range []map[string]string{a.Env, c.Env} {
+		if v, ok := env[defaults.BackupLocationVar]; ok {
+			return v != ""
+		}
+	}
+	v, _ := EnvFileValue(filepath.Join(c.AppDir(a), defaults.AppEnvFile), defaults.BackupLocationVar)
+	return v != ""
+}
+
 // EnvVar is one variable hl gives an app's compose files: its value (expanded), the value as
 // written in hl.yml, and where it came from (a Source* constant). Overrides is the source it
 // replaced, if any (an app's env over the shared one).

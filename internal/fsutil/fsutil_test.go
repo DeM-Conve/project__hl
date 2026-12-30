@@ -50,7 +50,7 @@ func TestWriteFile(t *testing.T) {
 }
 
 func TestLockIsExclusive(t *testing.T) {
-	path := filepath.Join(t.TempDir(), ".hl", ".lock")
+	path := filepath.Join(t.TempDir(), "generated", ".lock")
 	unlock, err := Lock(context.Background(), path)
 	if err != nil {
 		t.Fatal(err)

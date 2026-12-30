@@ -15,7 +15,7 @@ var removedKeys = map[string]string{
 		"): `hl set proxy network=`, then `hl set name=<x>` if another homelab uses " + defaults.DefaultProxyNetwork,
 	"proxy.project": "the homelab's name gives the proxy project its own name (" + defaults.Prefix + "<name>-" + defaults.ProxyProjectSuffix +
 		"): `hl set proxy project=`, then `hl set name=<x>` if another homelab uses " + defaults.DefaultProxyProject,
-	"proxy.config":           "hl always generates the Traefik config (.hl/proxy/traefik.yml); remove it: `hl set proxy config=`",
+	"proxy.config":           "hl always generates the Traefik config (generated/proxy/traefik.yml); remove it: `hl set proxy config=`",
 	"proxy.dynamic":          "hl no longer loads a Traefik dynamic config file; remove it: `hl set proxy dynamic=`",
 	"proxy.dashboard":        "the Traefik dashboard (it had no password) is gone; remove it: `hl set proxy dashboard=`",
 	"proxy.dashboard_public": "the Traefik dashboard is gone; remove it: `hl set proxy dashboard_public=`",

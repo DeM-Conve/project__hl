@@ -116,6 +116,9 @@ func doctor(ctx context.Context) error {
 		return c.result()
 	}
 	c.ok(fmt.Sprintf("homelab %s (%s)", cfg.Dir, plural(len(cfg.Apps), "app", "apps")))
+	if !c.check(migrateState(ctx, cfg.Dir), "generated files in "+cfg.StateRoot()) {
+		return c.result()
+	}
 
 	// The proxy.
 	p := cfg.Proxy
@@ -159,31 +162,41 @@ func doctor(ctx context.Context) error {
 	}
 
 	// The apps: each must resolve (docker compose config) and get its override.
+	contracts := map[string]bool{}
 	for _, n := range cfg.Names() {
-		_, err := prepared(ctx, cfg, n)
-		c.check(err, "app "+n)
+		pa, err := prepare(ctx, cfg, n)
+		if c.check(err, "app "+n) {
+			_, err := contract(n, pa.Model)
+			contracts[n] = !errors.Is(err, errNoContract)
+		}
 	}
-	doctorBackups(c, cfg, inv)
+	doctorBackups(c, cfg, inv, contracts)
 	return c.result()
 }
 
 // doctorBackups fails apps whose backups can't work (a bad folder, a backup service that
 // restarts or is unhealthy) and warns about stale backups and backups kept only on this disk,
 // as hl status shows them.
-func doctorBackups(c *checks, cfg *config.Config, inv *inventory) {
+func doctorBackups(c *checks, cfg *config.Config, inv *inventory, contracts map[string]bool) {
 	now := time.Now()
 	var bs []appBackup
 	for _, n := range cfg.Names() {
 		b := backupOf(cfg, inv, n, cfg.Apps[n], now)
 		bs = append(bs, b)
 		svc := backupServiceTrouble(inv, cfg.ProjectName(n))
+		// Also an app that isn't running and has no archives yet: its compose file says it
+		// follows the contract.
+		unset := (b.known || contracts[n]) && !cfg.BackupConfigured(n)
+		if unset {
+			c.warn(fmt.Sprintf("app %s: backups not configured, so hl backup and restore refuse", n), configureBackups)
+		}
 		switch {
 		case b.problem != "":
 			c.fail(fmt.Sprintf("app %s: %s", n, b.problem), "then: hl up "+n)
 		case svc != "":
 			c.fail(fmt.Sprintf("app %s: its %s service is %s, so it takes no backups", n, defaults.BackupService, svc),
 				"see why: hl logs "+n+" "+defaults.BackupService)
-		case !b.known:
+		case !b.known, unset && (b.age == "none" || b.stale):
 		case b.age == "none":
 			c.warn(fmt.Sprintf("app %s has no backups yet (in %s)", n, tilde(b.dir)), "make one: hl backup "+n)
 		case b.stale:

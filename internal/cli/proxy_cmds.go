@@ -63,7 +63,7 @@ func proxyClash(cfg *config.Config) error {
 	if err == nil {
 		for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
 			name, dir, ok := strings.Cut(line, "|")
-			if ok && dir != "" && !samePath(dir, cfg.ProxyDir()) {
+			if ok && dir != "" && !samePath(dir, cfg.ProxyDir()) && !ownProxyDir(cfg, dir) {
 				return fmt.Errorf("the proxy project %q is run by another homelab (%s) - to run this one beside it, "+
 					"give it a name: `hl set name=<name>` and `hl set proxy port=<free port>` (if that homelab is gone: docker rm -f %s)",
 					p.Project, filepath.Dir(filepath.Dir(dir)), name)
@@ -83,6 +83,16 @@ func proxyClash(cfg *config.Config) error {
 	default:
 		return fmt.Errorf("the Docker network %q belongs to compose project %q (another homelab?) - give this homelab a name, which gives it its own network: `hl set name=<name>`", p.Network, owner)
 	}
+}
+
+// ownProxyDir reports whether dir is this homelab's proxy folder under its current or old
+// name, whether or not the folder is still there.
+func ownProxyDir(cfg *config.Config, dir string) bool {
+	state := filepath.Dir(dir)
+	if base := filepath.Base(state); base != defaults.StateDir && base != defaults.OldStateDir {
+		return false
+	}
+	return filepath.Base(dir) == defaults.ProxyStateDir && samePath(filepath.Dir(state), cfg.Dir)
 }
 
 func samePath(a, b string) bool {

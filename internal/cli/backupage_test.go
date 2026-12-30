@@ -119,6 +119,7 @@ func TestStatusShowsBackups(t *testing.T) {
 // folder's.
 func TestStatusRelativeBackupLocation(t *testing.T) {
 	f, lab := backupLab(t)
+	f.must("set", "env.BACKUP_LOCATION=") // the homelab's value would win over .env
 	cfgDir := filepath.Join(f.home, "my code", "notes")
 	if err := os.WriteFile(filepath.Join(cfgDir, ".env"), []byte("BACKUP_LOCATION=./backups\n"), 0o644); err != nil {
 		t.Fatal(err)

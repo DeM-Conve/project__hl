@@ -117,16 +117,20 @@ const (
 	ConfigFile = "hl.yml"
 	// DataDir holds the apps' data: <homelab>/data/<app>/<volume>.
 	DataDir = "data"
-	// StateDir holds the files hl generates: <homelab>/.hl/.
-	StateDir = ".hl"
-	// LockFile in <homelab>/.hl/ serialises hl.yml edits and starting the proxy between hl
+	// StateDir holds the files hl generates: <homelab>/generated/.
+	StateDir = "generated"
+	// OldStateDir is what StateDir was called. hl moves it to StateDir and leaves a symlink
+	// under the old name until the proxy no longer mounts from it; containers started before
+	// still carry it in their labels.
+	OldStateDir = ".hl"
+	// LockFile in <homelab>/generated/ serialises hl.yml edits and starting the proxy between hl
 	// processes; LockRetry is how often a waiting one tries again. No app name starts with a
 	// dot, so it can't clash with an app's folder there.
 	LockFile  = ".lock"
 	LockRetry = 50 * time.Millisecond
-	// OverrideFile is the generated override in <homelab>/.hl/<app>/.
+	// OverrideFile is the generated override in <homelab>/generated/<app>/.
 	OverrideFile = "override.yml"
-	// BuildStateFile in <homelab>/.hl/<app>/ records, per service, a hash of the build
+	// BuildStateFile in <homelab>/generated/<app>/ records, per service, a hash of the build
 	// settings its image was last built with (compose's resolved build: context, dockerfile,
 	// args, ...), so `hl up` rebuilds an image whose build args changed.
 	BuildStateFile = "builds.json"

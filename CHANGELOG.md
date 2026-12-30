@@ -13,6 +13,21 @@ above it, and update the links at the bottom (RELEASING.md). -->
 Everything below becomes 0.1.0, the first release. **Changed** and **Fixed** describe how this
 release differs from earlier builds of `main`.
 
+### Changed
+
+- The generated files folder is `<homelab>/generated/`, not the hidden `.hl/`. There is nothing
+  to do by hand: the next command in a homelab renames it (also in a `.gitignore` that names
+  it) and leaves `.hl` as a link, because the running proxy mounts its config through the old
+  path; run `hl up` to recreate the proxy, which removes the link. Containers started before
+  still count as this homelab's. A `generated/` folder of your own with other files in it must
+  be moved away first. Don't go back to an older build afterwards.
+- `hl backup` and `hl restore` (listing too) refuse an app until its `BACKUP_LOCATION` is set
+  in `hl.yml` or the app's `.env`; hl's default no longer counts. To keep backups where they
+  were: `hl set 'env.BACKUP_LOCATION=${HL_DATA}/backups'`. `hl status` and `hl doctor` say
+  `not configured`, and `hl init` writes no value. An app's own scheduled backups still run on
+  `hl up`, into `data/<app>/backups`. A shared value may now use `${HL_DATA}` instead of
+  `${HL_APP}`.
+
 ### Added
 
 - Off-machine backups with one setting: `hl set 'env.BACKUP_LOCATION=<folder>/${HL_APP}'` points
@@ -20,7 +35,7 @@ release differs from earlier builds of `main`.
   external drive, a synced folder or a share; on a new machine the same line, `hl up` and
   `hl restore <app> latest` bring the data back. hl creates the folder as you (outside `data/`
   only the last folder, and only when the one above exists, so an unmounted drive gets a warning
-  instead of a folder on this disk). A shared value without `${HL_APP}` is refused.
+  instead of a folder on this disk). A shared value without `${HL_APP}` or `${HL_DATA}` is refused.
 
 - `hl backup [app...]` and `hl restore <app> [backup|latest]` for apps that follow the
   [backup contract](docs/backup-contract.md): a `backup` service in the app's compose file
@@ -46,7 +61,7 @@ release differs from earlier builds of `main`.
   settings and data instead of being removed and added again.
 
 - `hl set <app> name=<new>` renames an app: its settings (and hl.yml's comments) stay, its
-  `data/<app>/` and `.hl/<app>/` move along. Refused while the app has containers (`hl down
+  `data/<app>/` and `generated/<app>/` move along. Refused while the app has containers (`hl down
   <app>` first), when `data/<new>/` exists, or for a name `hl add` would refuse.
 
 - `hl logs <app>` (or `hl logs proxy`) on something that isn't running says so, instead of
@@ -122,7 +137,7 @@ release differs from earlier builds of `main`.
   found, with a free subnet suggested.
 - `hl.yml`, the default-homelab note and every generated file are written atomically (an existing
   file keeps its mode, a symlink stays a symlink).
-- The proxy runs with one readable Traefik static config file, `.hl/proxy/traefik.yml`, generated
+- The proxy runs with one readable Traefik static config file, `generated/proxy/traefik.yml`, generated
   from `hl.yml`; `hl show proxy` names it.
 - `proxy.debug` (Traefik's INFO log and access log, in `hl logs proxy`); a
   healthcheck for the proxy.
@@ -417,7 +432,7 @@ release differs from earlier builds of `main`.
   into the image (`build: args:` fed from `${HL_PREFIX}` or `${HL_URL}`) kept serving the old
   path after `hl set <app> prefix=...`, `routing=` or a proxy `domain`/`port` change, although hl
   said `hl up` applies it. hl now records each service's build settings after `hl up`
-  (`.hl/<app>/builds.json`) and rebuilds the services whose settings changed since.
+  (`generated/<app>/builds.json`) and rebuilds the services whose settings changed since.
 - `hl up proxy` after `hl set proxy port=` (or `bind=`) to an address something else uses took
   the proxy down: compose removed the running one and the new one couldn't bind. hl now checks
   the new address first and refuses, leaving the running proxy as it is, with a free port in the

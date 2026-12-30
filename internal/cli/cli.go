@@ -333,6 +333,25 @@ func supported(cmd *cobra.Command) error {
 }
 
 func load() (*config.Config, error) {
+	cfg, err := read()
+	if err != nil {
+		return nil, err
+	}
+	return cfg, migrateState(config.LockContext, cfg.Dir)
+}
+
+// migrateState moves a homelab's generated folder to its current name, and says so.
+func migrateState(ctx context.Context, dir string) error {
+	moved, err := config.MigrateState(ctx, dir)
+	if moved {
+		fmt.Fprintf(stderr, "%snote:%s renamed %s/ to %s/ in %s - run `hl up` to finish (until then %[3]s is a link to it)\n",
+			yellow, reset, defaults.OldStateDir, defaults.StateDir, dir)
+	}
+	return err
+}
+
+// read is load without changing anything on disk (completion).
+func read() (*config.Config, error) {
 	home, err := config.Home(homeFlag)
 	if err != nil {
 		return nil, err
@@ -386,7 +405,7 @@ const appsHint = "`hl status` lists the apps"
 
 // completeApps completes app names from hl.yml, leaving out the ones already typed.
 func completeApps(cmd *cobra.Command, args []string, _ string) ([]string, cobra.ShellCompDirective) {
-	cfg, err := load()
+	cfg, err := read()
 	if err != nil {
 		return nil, cobra.ShellCompDirectiveNoFileComp
 	}
@@ -431,7 +450,7 @@ func completeAppServices(cmd *cobra.Command, args []string, toComplete string) (
 	if len(args) == 0 {
 		return completeApps(cmd, args, toComplete)
 	}
-	cfg, err := load()
+	cfg, err := read()
 	if err != nil {
 		return nil, cobra.ShellCompDirectiveNoFileComp
 	}

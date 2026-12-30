@@ -127,8 +127,10 @@ type appBackup struct {
 	// known: the app has the backup contract (a container of it has the label) or archives
 	// in its folder; the others show "-".
 	known bool
-	age   string // "3h ago", "2d ago !", "none"
-	stale bool
+	// unconfigured: no one set its BACKUP_LOCATION, so hl backup and restore refuse it.
+	unconfigured bool
+	age          string // "3h ago", "2d ago !", "none"
+	stale        bool
 	// local: its BACKUP_LOCATION is inside the homelab's data folder, on this machine's disk.
 	local bool
 	dir   string
@@ -136,6 +138,14 @@ type appBackup struct {
 	file string
 	// problem is what is wrong with the folder (backupFolderProblem): backups fail.
 	problem string
+}
+
+// column is the BACKUP column of hl status.
+func (b appBackup) column() string {
+	if b.unconfigured {
+		return "not configured"
+	}
+	return b.age
 }
 
 // backupOf reads an app's backup folder; inv may be nil (Docker unreachable). No container is
@@ -149,6 +159,7 @@ func backupOf(cfg *config.Config, inv *inventory, name string, a *config.App, no
 		return b
 	}
 	b.known, b.file = true, file
+	b.unconfigured = !cfg.BackupConfigured(name)
 	b.age, b.stale = backupAge(dir, slug, now)
 	if b.problem = backupFolderProblem(dir); b.problem != "" {
 		b.age, b.stale = "failing !", true

@@ -15,7 +15,7 @@ func TestUpThroughSymlinkKeepsVolumes(t *testing.T) {
 	if err := os.Symlink(lab, link); err != nil {
 		t.Fatal(err)
 	}
-	f.containers(ctr("hl-blog", "web", "running", "Up", filepath.Join(lab, ".hl", "blog", "override.yml")))
+	f.containers(ctr("hl-blog", "web", "running", "Up", filepath.Join(lab, "generated", "blog", "override.yml")))
 	f.on(rule{Match: []string{"volume ls"}, Stdout: "hl-blog_pgdata\tpgdata\n"})
 	f.on(rule{Match: []string{"volume inspect"}, Stdout: "hl-blog_pgdata\t" + filepath.Join(lab, "data", "blog", "pgdata") + "\n"})
 	f.must("--home", link, "up", "blog")
@@ -30,7 +30,7 @@ func TestUpThroughSymlinkKeepsVolumes(t *testing.T) {
 // A moved homelab whose old containers are still there, stopped, starts again.
 func TestUpMovedHomelabWithOldContainers(t *testing.T) {
 	f, _ := movedVolumes(t)
-	f.containers(ctr("hl-blog", "web", "exited", "Exited (0)", "/old/lab/.hl/blog/override.yml"))
+	f.containers(ctr("hl-blog", "web", "exited", "Exited (0)", "/old/lab/generated/blog/override.yml"))
 	f.on(rule{Match: []string{"volume ls"}, Stdout: "hl-blog_pgdata\tpgdata\n"})
 	f.on(rule{Match: []string{"volume inspect"}, Stdout: "hl-blog_pgdata\t/old/lab/data/blog/pgdata\n"})
 	f.must("up", "blog")
@@ -42,7 +42,7 @@ func TestUpMovedHomelabWithOldContainers(t *testing.T) {
 func TestOwnerWithCommaInPath(t *testing.T) {
 	sep := "/srv/a,b/lab"
 	inv := &inventory{byProject: map[string][]container{
-		"p": {{configFiles: "/apps/x/compose.yml," + sep + "/.hl/x/override.yml", state: "running"}},
+		"p": {{configFiles: "/apps/x/compose.yml," + sep + "/generated/x/override.yml", state: "running"}},
 	}}
 	if got := inv.owner(&config.Config{Dir: sep}, "p"); got != "" {
 		t.Errorf("own project reported as %q", got)

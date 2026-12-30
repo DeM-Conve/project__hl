@@ -115,7 +115,8 @@ func folders(cfg *config.Config, dir, written string) ([]Folder, error) {
 		if st, err := os.Stat(sub); err != nil || !st.IsDir() { // follows symlinks
 			continue
 		}
-		if Ignored(cfg, name) {
+		// The homelab's generated files are no app, even if a projects folder covers them.
+		if Ignored(cfg, name) || canonical(sub) == canonical(cfg.StateRoot()) || canonical(dir) == canonical(cfg.StateRoot()) {
 			continue
 		}
 		if _, err := os.Stat(filepath.Join(sub, defaults.IgnoreFile)); err == nil {

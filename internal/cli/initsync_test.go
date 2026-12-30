@@ -445,7 +445,7 @@ func TestStatusOtherHomelabsProxy(t *testing.T) {
 		t.Fatalf("%v\n%s", err, out)
 	}
 	ps := strings.Join([]string{"hl-proxy", "traefik", "running", "Up 1 hour",
-		filepath.Join(other, ".hl", "proxy", "compose.yml"), "hl-proxy-traefik-1"}, "\t") + "\n"
+		filepath.Join(other, "generated", "proxy", "compose.yml"), "hl-proxy-traefik-1"}, "\t") + "\n"
 	if err := os.WriteFile(os.Getenv("HL_TEST_DOCKER_PS"), []byte(ps), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -575,7 +575,7 @@ func TestInitClash(t *testing.T) {
 	// Another homelab runs the default proxy on port 80; 8080 is taken too.
 	other := filepath.Join(home, "other lab")
 	ps := strings.Join([]string{"hl-proxy", "traefik", "running", "Up 1 hour",
-		filepath.Join(other, ".hl", "proxy", "compose.yml"), "hl-proxy-traefik-1"}, "\t") + "\n"
+		filepath.Join(other, "generated", "proxy", "compose.yml"), "hl-proxy-traefik-1"}, "\t") + "\n"
 	if err := os.WriteFile(os.Getenv("HL_TEST_DOCKER_PS"), []byte(ps), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -807,7 +807,7 @@ func TestInitSecondHomelabPort(t *testing.T) {
 	// Known from Docker too (a stopped proxy container), when it isn't the default homelab.
 	third := filepath.Join(home, "third")
 	ps := strings.Join([]string{"hl-proxy", "traefik", "exited", "Exited (0) 1 hour ago",
-		filepath.Join(first, ".hl", "proxy", "compose.yml"), "hl-proxy-traefik-1"}, "\t") + "\n"
+		filepath.Join(first, "generated", "proxy", "compose.yml"), "hl-proxy-traefik-1"}, "\t") + "\n"
 	if err := os.WriteFile(os.Getenv("HL_TEST_DOCKER_PS"), []byte(ps), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -951,7 +951,7 @@ func TestInitUnreadableHomelabPort(t *testing.T) {
 	alt := defaults.AltPorts[0]
 	gone := filepath.Join(home, "gone lab") // no hl.yml
 	ps := strings.Join([]string{"hl-proxy", "traefik", "running", "Up 1 hour",
-		filepath.Join(gone, ".hl", "proxy", "compose.yml"), "hl-proxy-traefik-1"}, "\t") + "\n"
+		filepath.Join(gone, "generated", "proxy", "compose.yml"), "hl-proxy-traefik-1"}, "\t") + "\n"
 	if err := os.WriteFile(os.Getenv("HL_TEST_DOCKER_PS"), []byte(ps), 0o644); err != nil {
 		t.Fatal(err)
 	}

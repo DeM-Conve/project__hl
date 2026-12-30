@@ -22,7 +22,7 @@ func movedVolumes(t *testing.T) (f *fake, lab string) {
 func TestUpRepointsMovedVolumes(t *testing.T) {
 	f, lab := movedVolumes(t)
 	want := filepath.Join(lab, "data", "blog", "pgdata")
-	f.containers(ctr("hl-blog", "web", "exited", "Exited (0)", filepath.Join(lab, ".hl", "blog", "override.yml")))
+	f.containers(ctr("hl-blog", "web", "exited", "Exited (0)", filepath.Join(lab, "generated", "blog", "override.yml")))
 	f.on(rule{Match: []string{"volume ls", "label=com.docker.compose.project=hl-blog"}, Stdout: "hl-blog_pgdata\tpgdata\nhl-blog_own\town\n"})
 	f.on(rule{Match: []string{"volume inspect"}, Stdout: "hl-blog_pgdata\t/old place/lab/data/blog/pgdata\n"})
 

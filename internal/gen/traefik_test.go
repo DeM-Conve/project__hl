@@ -46,7 +46,7 @@ func TestProxySettingsReachEveryFile(t *testing.T) {
 	p := proxySettings()
 	p.Network, p.Project, p.Domain, p.Port, p.Bind = "lab2-net", "lab2-proxy", "lab2.example", 8081, "0.0.0.0"
 	static := Traefik(p)
-	comp := Proxy(p, ProxyFiles{Static: "/lab2/.hl/proxy/traefik.yml", Hash: Hash([]byte(static))})
+	comp := Proxy(p, ProxyFiles{Static: "/lab2/generated/proxy/traefik.yml", Hash: Hash([]byte(static))})
 	for _, c := range []struct{ file, text, want string }{
 		{"traefik.yml", static, "network: 'lab2-net'"},
 		{"compose.yml", comp, "name: lab2-proxy\n"},

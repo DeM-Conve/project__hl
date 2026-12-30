@@ -24,6 +24,10 @@ func Lock(ctx context.Context, path string) (unlock func(), err error) {
 	if err != nil {
 		return nil, err
 	}
+	return flock(ctx, f)
+}
+
+func flock(ctx context.Context, f *os.File) (unlock func(), err error) {
 	for {
 		// Without blocking, so that Ctrl-C ends the wait.
 		err = syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
@@ -41,4 +45,13 @@ func Lock(ctx context.Context, path string) (unlock func(), err error) {
 		case <-time.After(defaults.LockRetry):
 		}
 	}
+}
+
+// LockDir is Lock on an existing folder itself, so that it creates nothing.
+func LockDir(ctx context.Context, path string) (unlock func(), err error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	return flock(ctx, f)
 }
