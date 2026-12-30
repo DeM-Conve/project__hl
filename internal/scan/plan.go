@@ -176,6 +176,7 @@ func hasVolumes(m *compose.Model, dataDir string, env map[string]bool) bool {
 // ${HL_DATA}/backups/..., and "" for ${HL_DATA} itself.
 func envFolders(cfg *config.Config, a *config.App) map[string]bool {
 	out := map[string]bool{}
+	backups := []string{"${" + defaults.BackupsVar + "}", "$" + defaults.BackupsVar}
 	unset := map[string]string{}
 	for k, v := range defaults.EnvDefaults {
 		_, shared := cfg.Env[k]
@@ -186,6 +187,11 @@ func envFolders(cfg *config.Config, a *config.App) map[string]bool {
 	}
 	for _, env := range []map[string]string{cfg.Env, a.Env, unset} {
 		for _, v := range env {
+			for _, ref := range backups {
+				if strings.HasPrefix(strings.TrimSpace(v), ref) {
+					out[defaults.BackupsDir] = true // in the data folder in the old layout
+				}
+			}
 			for _, ref := range []string{"${" + defaults.DataVar + "}", "$" + defaults.DataVar} {
 				rest, ok := strings.CutPrefix(strings.TrimSpace(v), ref)
 				if !ok || (rest != "" && rest[0] != '/') {

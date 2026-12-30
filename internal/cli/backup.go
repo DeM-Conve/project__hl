@@ -114,19 +114,19 @@ func configureHint(dotEnv bool, unconfigured []string) string {
 	}
 	cmds := make([]string, len(unconfigured))
 	for i, a := range unconfigured {
-		cmds[i] = "hl set " + a + " 'env." + defaults.BackupLocationVar + "=${" + defaults.DataVar + "}/backups'"
+		cmds[i] = "hl set " + a + " 'env." + defaults.BackupLocationVar + "=${" + defaults.BackupsVar + "}'"
 	}
 	return strings.Join(cmds, "; ")
 }
 
 // configureBackups is the command that configures every app's backups.
-const configureBackups = "hl set 'env." + defaults.BackupLocationVar + "=${" + defaults.DataVar + "}/backups'"
+const configureBackups = "hl set 'env." + defaults.BackupLocationVar + "=${" + defaults.BackupsVar + "}'"
 
 // noContract is the error for an app named on the command line that has no contract.
 func noContract(name string) error {
 	return withHint(fmt.Errorf("%s has no backup contract: no %q service labelled %s=%s",
 		name, defaults.BackupService, defaults.BackupContractLabel, defaults.BackupContractVersion),
-		"hl backs up apps that follow %s; back up the others' data folders (data/%s) yourself", defaults.BackupContractURL, name)
+		"hl backs up apps that follow %s; back up the others' data folders (%s) yourself", defaults.BackupContractURL, defaults.AppsDir+"/"+name+"/"+defaults.DataDir)
 }
 
 // runBackup runs `backup <args>` in a one-off container of the app's backup service and

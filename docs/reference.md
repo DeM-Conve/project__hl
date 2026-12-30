@@ -53,8 +53,12 @@ hl set env.TZ=
 - `hl status my-app` and `hl status proxy` print the values in effect (the homelab's own settings are in `hl.yml`): for an
   app its folder, service and port, URL and data folder, each marked `hl.yml`, default or
   detected, then its env: the [variables hl provides](#variables-hl-provides) and the env you set
-  (shared and the app's own), each with where its value comes from. Values from the app's own
-  `.env` aren't listed; compose reads that file itself.
+  (shared and the app's own), each with where its value comes from. Of the app's `.env`
+  only the names are listed; compose reads that file itself.
+- `hl set my-app --secret NAME` sets a variable in `apps/my-app/.env` (made with mode 0600), asking for the
+  value without showing it, or reading it from stdin; `--secret NAME=` removes it. A value on the
+  command line is refused, and none is ever printed or written to `hl.yml`. The first use copies the
+  app's own `.env`, when it has one.
 
 ## Routing
 
@@ -101,7 +105,7 @@ folder with that name.
 
 | Key | Default | What it does |
 | --- | --- | --- |
-| `name` | the folder's name, less a `strip_prefix` | The app's name. On `hl add` it names the new app; `hl set <app> name=<new>` (on its own) renames one: it keeps its settings, and its `data/<app>/` and `generated/<app>/` move along. Refused while the app has containers (`hl down <app>` first), when `data/<new>/` exists, and for a name `hl add` would refuse. The new name changes the app's URL path (`/<name>`), its default `host`, and the Docker project. |
+| `name` | the folder's name, less a `strip_prefix` | The app's name. On `hl add` it names the new app; `hl set <app> name=<new>` (on its own) renames one: it keeps its settings, and its folder `apps/<app>/` moves along. Refused while the app has containers (`hl down <app>` first), when `apps/<new>/` exists, and for a name `hl add` would refuse. The new name changes the app's URL path (`/<name>`), its default `host`, and the Docker project. |
 | `path` | required | The app's folder. `hl set <app> path=<folder>` takes it relative to the current folder (like `hl add`) and writes it relative to the homelab folder when inside it, else as `~/...` or absolute. |
 | `service` | the service that publishes a port | Service the proxy forwards to. When several publish ports, `hl add` asks which one (the first of `frontend`, `web`, `app`, `nginx`, `proxy`, `ui` is the default); without a terminal it takes that one and says so, and asks for `service=<name>` only when none has one of those names. `hl add` writes it. |
 | `port` | that service's published container port | Port inside the container. When the service publishes several, `hl add` asks (without a terminal: pass `port=<port>`). `hl add` writes it. |
@@ -113,7 +117,7 @@ folder with that name.
 
 Applied by `hl up <app>`. An app that bakes a setting into its image as a build arg
 (`build: args: BASE_PATH: ${MY_APP_BASE_PATH}`) gets that image rebuilt: after each `hl up` hl
-records the app's resolved build settings in `generated/<app>/builds.json`, and the next `hl up`
+records the app's resolved build settings in `apps/<app>/generated/builds.json`, and the next `hl up`
 rebuilds the services whose build settings changed since. The first `hl up` only builds what is
 missing, as compose does; an image built before hl kept track needs one `hl up --build <app>`.
 
@@ -227,12 +231,14 @@ An app's `env` values (and its compose file, through them) can use these:
 | `HL_URL` | the app's URL without a trailing slash, e.g. `http://localhost/my-app` (empty for `routing: none`) |
 | `HL_PREFIX` | the path prefix, e.g. `/my-app`; empty unless routing is `path` |
 | `HL_HOST` | the host name: `<app>.<domain>` for host routing, else `domain` (or `proxy.bind`, as below) |
-| `HL_DATA` | the app's data folder, `<homelab>/data/<app>` |
+| `HL_DATA` | the app's data folder, `<homelab>/apps/<app>/data` |
+| `HL_BACKUPS` | the app's backup folder, `<homelab>/apps/<app>/backups`. A `BACKUP_LOCATION` of `${HL_DATA}/backups`, from before this variable, means the same |
 | `TZ` | this machine's time zone (from `$TZ`, else what `/etc/localtime` points to, else `/etc/timezone`), so apps log in your local time - only when neither the shared env, the app's env nor the app's `.env` set `TZ`, and only when hl can tell the zone. `hl status <app>` shows it and where it came from; `hl set env.TZ=UTC` picks another for every app. |
-| `BACKUP_LOCATION` | `${HL_DATA}/backups`: the folder an app that follows the [backup contract](backup-contract.md) writes its archives to - only when neither the shared env, the app's env nor the app's `.env` set it. Nothing is written to `hl.yml`; `hl status <app>` shows it as `hl default`. The default only serves the app's own schedule: `hl backup` and `hl restore` refuse the app, and `hl status` and `hl doctor` say `not configured`, until it is set (non-empty) in the shared env, the app's env or the app's `.env`; `hl set 'env.BACKUP_LOCATION=${HL_DATA}/backups'` keeps the place and counts. Point every app off this machine with `hl set 'env.BACKUP_LOCATION=<folder>/${HL_APP}'` (single quotes; a shared value must contain `${HL_APP}` or `${HL_DATA}`, or every app would share one folder). hl creates the folder as you: under `data/` the whole path, elsewhere only the last folder, inside one that exists (an unmounted drive gets a warning instead, and the backup container doesn't start: hl's override mounts the folder with `create_host_path: false`, so Docker never makes it as root; an existing folder that isn't yours or isn't writable is reported by `hl up`, `hl status` and `hl doctor`) - for apps with the backup contract, or whose own env sets it; a homelab-wide value makes no folder for the others. An app's own value wins over the homelab's: `hl set 'env.BACKUP_LOCATION=...'` lists those apps with the `hl set <app> env.BACKUP_LOCATION=` that drops each. |
+| `BACKUP_LOCATION` | `${HL_BACKUPS}`: the folder an app that follows the [backup contract](backup-contract.md) writes its archives to - only when neither the shared env, the app's env nor the app's `.env` set it. Nothing is written to `hl.yml`; `hl status <app>` shows it as `hl default`. The default only serves the app's own schedule: `hl backup` and `hl restore` refuse the app, and `hl status` and `hl doctor` say `not configured`, until it is set (non-empty) in the shared env, the app's env or the app's `.env`; `hl set 'env.BACKUP_LOCATION=${HL_BACKUPS}'` keeps the place and counts. Point every app off this machine with `hl set 'env.BACKUP_LOCATION=<folder>/${HL_APP}'` (single quotes; a shared value must contain `${HL_APP}`, `${HL_BACKUPS}` or `${HL_DATA}`, or every app would share one folder). hl creates the folder as you: inside the homelab the whole path, elsewhere only the last folder, inside one that exists (an unmounted drive gets a warning instead, and the backup container doesn't start: hl's override mounts the folder with `create_host_path: false`, so Docker never makes it as root; an existing folder that isn't yours or isn't writable is reported by `hl up`, `hl status` and `hl doctor`) - for apps with the backup contract, or whose own env sets it; a homelab-wide value makes no folder for the others. An app's own value wins over the homelab's: `hl set 'env.BACKUP_LOCATION=...'` lists those apps with the `hl set <app> env.BACKUP_LOCATION=` that drops each. |
 | `BACKUP_KEEP_LAST` | `1000000`, always: the app deletes no backups, hl does (`keep_backups`). `hl set env.BACKUP_KEEP_LAST=` is refused. |
 
-**Order:** a variable's value comes from, later winning: the app's `.env`,
+**Order:** a variable's value comes from, later winning: the app's `.env` (`apps/<app>/.env` in the homelab, or, without
+one, the one in the app's folder; never both),
 your shell, the shared env, the app's env. `hl status <app>` lists the variables hl
 provides and the env you set, each with where its value comes from (not the app's `.env`).
 
@@ -252,7 +258,7 @@ app's compose file uses, and set the ones that follow the common self-hosting co
 above), so one homelab-wide value can replace it for every app.
 
 Anything else is left alone: a `<X>_URL` without a matching `<X>_BASE_PATH` (say, the URL of an
-upstream service) and `DB_DATA_LOCATION` and the like (named volumes are under `data/<app>/`
+upstream service) and `DB_DATA_LOCATION` and the like (named volumes are under `apps/<app>/data/`
 already). `hl add <folder> env.NAME=value` sets a value of your own (it wins over a mapped one),
 `env.NAME=` with no value leaves that variable out, and `hl set <app> env.NAME=` drops one
 later; `hl set <app> env=` drops them all.
@@ -290,7 +296,7 @@ You don't need to open it, but this is what `hl set` writes. Everything except a
 optional:
 
 ```yaml
-version: 1
+version: 2
 # name: lab2               # only for a second homelab on the same Docker
 
 projects: [~/code, ~/src]  # where hl init looks for apps
@@ -319,8 +325,9 @@ apps:
 - **Checked on every command.** Unknown keys (with a "did you mean"), wrong types, bad values and
   clashes between apps (same Docker project or host name) are all reported at once,
   each with its line and a fix, and the command stops. `hl doctor` lists them too.
-- **`version: 1`** is the format. A file without it keeps working; the first time hl changes the
-  file it adds `version: 1` and says so. A file with a newer version than your hl understands is
+- **`version: 2`** is the format. A file with version 1, or none, keeps working; hl sets the line,
+  and says so, the first time it changes the file or puts an app's data in `apps/<app>` (all that 2
+  means: an older hl, which would start the app on empty folders in `data/`, refuses it). A file with a newer version than your hl understands is
   refused with a message to update hl.
 - **Broken by hand.** `hl set` write only a valid result, so a broken `hl.yml` comes
   from editing it by hand. Every command then refuses with each problem's `hl.yml:line:column`
@@ -342,8 +349,10 @@ and not settings (some have a command-line flag):
 | Value | Used for |
 | --- | --- |
 | `hl-` | compose project name prefix: `hl-<app>`, `hl-proxy`; with `name`, `hl-<name>-<app>`, `hl-<name>-proxy` |
-| `generated/` | generated files in the homelab: `generated/<app>/override.yml` (and `builds.json`, the build settings its images were built with), `generated/proxy/compose.yml`, `generated/proxy/traefik.yml`. It was `.hl/` in earlier builds: the next command renames it (and the `.hl/` line of the homelab's `.gitignore`) and leaves `.hl` as a link until `hl up` or `hl down` finds no proxy mounting its config through it |
-| `data/` | app data in the homelab: `data/<app>/<volume>` |
+| `generated/` | generated files in the homelab: `apps/<app>/generated/override.yml` (and `builds.json`, the build settings its images were built with), `generated/proxy/compose.yml`, `generated/proxy/traefik.yml`. It was `.hl/` in earlier builds: the next command renames it (and the `.hl/` line of the homelab's `.gitignore`) and leaves `.hl` as a link until `hl up` or `hl down` finds no proxy mounting its config through it |
+| `apps/` | a folder per app in the homelab: `apps/<app>/.env`, `backups/`, `data/<volume>`, `generated/`. Before that: `data/<app>/<volume>`, `data/<app>/backups`, `generated/<app>/`, still used for an app that `hl init` hasn't moved, or whose own folder is in the homelab's `apps/` |
+| `0600` | the permissions of `apps/<app>/.env`; `hl up` closes one that others can read |
+| `env-files.yml` in `apps/<app>/generated/` | generated when a service has `env_file: .env`: it gets the homelab's `.env` instead (needs a compose with `config --no-env-resolution`) |
 | `web` | the Traefik entrypoint name (container port 80) |
 | `traefik` on `:8080` | Traefik's entrypoint for `/ping` (the proxy's healthcheck); not published |
 | `/etc/traefik/traefik.yml` | where the static config is mounted in the proxy |
@@ -361,7 +370,7 @@ and not settings (some have a command-line flag):
 | `frontend`, `web`, `app`, `nginx`, `proxy`, `ui` | service names `hl add` prefers when several publish ports |
 | `80`, `443`, `3000`, `3001`, `4000`, `4200`, `5000`, `5173`, `8000`, `8008`, `8080`, `8081`, `8088`, `8443`, `8888` | container ports `hl init` takes for a web app; a service with another port and none of the names above is not added by them |
 | `<X>_BASE_PATH`, `<X>_URL`, `DATA_LOCATION` | the variables `hl add` and `init` fill in ([Env hl fills in](#env-hl-fills-in)) |
-| `BACKUP_LOCATION` `${HL_DATA}/backups` | where an app's backups go when nothing sets it |
+| `BACKUP_LOCATION` `${HL_BACKUPS}` | where an app's backups go when nothing sets it |
 | `hl_backup-rotation` (`hl-<name>_backup-rotation`), `generated/_backup-rotation/` | the container that deletes old scheduled backups, its generated files and its image's source (image `hl-backup-rotation`, built from `golang:1.27-alpine`) |
 | 1 minute, 2 seconds | how often it looks at the backup folders, and how long a rotation waits for a running backup before leaving it to the next one |
 | `<config dir>/hl/home` | where `hl init` records the default homelab (`~/.config` on Linux, `~/Library/Application Support` on macOS) |

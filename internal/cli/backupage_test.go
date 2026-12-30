@@ -94,7 +94,7 @@ func TestStatusShowsBackups(t *testing.T) {
 	r = f.must("doctor")
 	contains(t, "doctor", r.out, "app notes has no backups yet", "backups are only on this disk")
 
-	dir := filepath.Join(lab, "data", "notes", "backups")
+	dir := filepath.Join(lab, "apps", "notes", "backups")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -103,7 +103,7 @@ func TestStatusShowsBackups(t *testing.T) {
 	if r = f.must("status"); !lineHas(r.out, "notes", "3d ago !") {
 		t.Errorf("stale backup:\n%s", r.out)
 	}
-	contains(t, "newest backup's path", r.out, "NEWEST BACKUP", filepath.Join("data", "notes", "backups", name))
+	contains(t, "newest backup's path", r.out, "NEWEST BACKUP", filepath.Join("apps", "notes", "backups", name))
 	contains(t, "doctor", f.must("doctor").out, "app notes: newest backup is 3d ago", "hl backup notes")
 
 	// Off this machine: the column follows the new folder, and the warning goes.
@@ -149,7 +149,7 @@ func TestStatusRelativeBackupLocation(t *testing.T) {
 // own the newest one counts, in a shared folder only those with its name.
 func TestStatusRenamedAppBackup(t *testing.T) {
 	f, lab := backupLab(t)
-	dir := filepath.Join(lab, "data", "notes", "backups")
+	dir := filepath.Join(lab, "apps", "notes", "backups")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -194,7 +194,7 @@ func TestBadBackupFolder(t *testing.T) {
 		ctr("hl-notes", "web", "running", "Up 1 minute", ""),
 		ctr("hl-notes", "backup", "running", "Up 1 minute", "")+"\t1",
 	)
-	dir := filepath.Join(lab, "data", "notes", "backups")
+	dir := filepath.Join(lab, "apps", "notes", "backups")
 	if err := os.MkdirAll(filepath.Dir(dir), 0o755); err != nil {
 		t.Fatal(err)
 	}

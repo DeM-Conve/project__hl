@@ -90,7 +90,7 @@ the image is **`backup`**.
     restore of `latest` refuses when `latest` is empty but an older archive isn't (§5).
   - Payload: Postgres apps `db.sql` (plain `pg_dump --no-owner --no-privileges`); SQLite apps the
     snapshot file(s) by their own names (e.g. `user.db`, taken with `VACUUM INTO`).
-- Not in a backup: `.env` and other secrets. An app whose data is encrypted with a key from `.env`
+- Not in a backup: `.env` and other secrets (hl keeps `.env` next to the backups, in `apps/<app>/`). An app whose data is encrypted with a key from `.env`
    says so in its README next to "Backup & restore".
 
 ## 4. Settings (env, with defaults; old names keep working as fallbacks)
@@ -187,7 +187,7 @@ app's folder, or it or its parent is named after the app) any contract archive t
 `pre-restore` counts, so `<app>` in the file name needn't be the name in hl.yml. In any other
 folder only archives starting with that name count.
 
-hl gives every app `BACKUP_LOCATION=${HL_DATA}/backups` (`data/<app>/backups`) unless the
+hl gives every app `BACKUP_LOCATION=${HL_BACKUPS}` (`apps/<app>/backups`) unless the
 homelab's env, the app's env or the app's `.env` sets it. To keep backups off the machine, a
 user sets it once for every app, `hl set 'env.BACKUP_LOCATION=<folder>/${HL_APP}'` (an external
 drive, a synced folder, a share); hl creates the app's folder there as the user, or warns when

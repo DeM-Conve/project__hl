@@ -2,8 +2,9 @@
 
 `hl` is a generic Go CLI that runs self-hosted apps behind one Traefik proxy. Each app is a folder
 with its own `docker compose` file; hl never edits it. Instead it layers a generated override on
-top (route through the proxy, no host port, named volumes as folders under the homelab's `data/`).
-A **homelab folder** holds `hl.yml` (the config), `data/` and `generated/` (generated files). Public repo:
+top (route through the proxy, no host port, named volumes as folders under the homelab's `apps/<app>/data/`).
+A **homelab folder** holds `hl.yml` (the config), `apps/<app>/` (`.env`, `backups/`, `data/`, `generated/`) and
+`generated/` (the proxy's generated files). Public repo:
 github.com/DeM-Conve/project__hl, MIT, module `github.com/DeM-Conve/project__hl`.
 
 ## Read next

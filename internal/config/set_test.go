@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-const commented = `version: 1
+const commented = `version: 2
 # the proxy
 proxy:
   bind: 127.0.0.1  # this machine only
@@ -98,7 +98,7 @@ func TestEditValueErrors(t *testing.T) {
 		t.Errorf("debug=x: %T %v", err, err)
 	}
 
-	broken := write(t, "version: 1\napps:\n  a: {path: x, routing: hots}\n")
+	broken := write(t, "version: 2\napps:\n  a: {path: x, routing: hots}\n")
 	err = EditApp(broken, "a", []Change{{Key: "port", Value: "80"}})
 	var pe *ProblemsError
 	if errors.As(err, &ve) || !errors.As(err, &pe) || !strings.Contains(err.Error(), "hl.yml:3:") {
@@ -229,7 +229,7 @@ func TestEditProxyRefusesBadResults(t *testing.T) {
 }
 
 func TestEditLists(t *testing.T) {
-	dir := write(t, "version: 1\napps:\n  blog: {path: blog, compose: [a.yml]}\n")
+	dir := write(t, "version: 2\napps:\n  blog: {path: blog, compose: [a.yml]}\n")
 	steps := []struct {
 		changes []Change
 		want    string
@@ -238,7 +238,7 @@ func TestEditLists(t *testing.T) {
 		{[]Change{{Key: "ignore", Value: "new,old", Op: OpAdd}}, "ignore: [old, scratch-*, new]"},
 		{[]Change{{Key: "ignore", Value: "old", Op: OpRemove}}, "ignore: [scratch-*, new]"},
 		{[]Change{{Key: "strip_prefix", Value: "p__"}, {Key: "name", Value: "lab2"}}, "strip_prefix: [p__]\nname: lab2\napps:"},
-		{[]Change{{Key: "ignore", Value: "scratch-*,new", Op: OpRemove}}, "version: 1\nstrip_prefix: [p__]"},
+		{[]Change{{Key: "ignore", Value: "scratch-*,new", Op: OpRemove}}, "version: 2\nstrip_prefix: [p__]"},
 	}
 	for _, st := range steps {
 		if err := Edit(dir, HomelabScope, st.changes); err != nil {
@@ -271,7 +271,7 @@ func TestUnsetRemovedProxyKey(t *testing.T) {
 }
 
 func TestUnsetLastProxyKeyDropsTheSection(t *testing.T) {
-	dir := write(t, "version: 1\nproxy:\n  port: 8080\napps: {}\n")
+	dir := write(t, "version: 2\nproxy:\n  port: 8080\napps: {}\n")
 	if err := Edit(dir, ProxyScope, []Change{{Key: "port", Unset: true}}); err != nil {
 		t.Fatal(err)
 	}
@@ -294,7 +294,7 @@ func TestUnsetLastProxyKeyDropsTheSection(t *testing.T) {
 }
 
 func TestEditKeepsBlankLines(t *testing.T) {
-	const spaced = `version: 1
+	const spaced = `version: 2
 
 # Shared by every app.
 env:
@@ -342,7 +342,7 @@ apps:
 	}
 
 	// A blank line inside a block scalar is the value's, not spacing: the file stays valid.
-	dir = write(t, "version: 1\nenv:\n  MOTD: |\n    one\n\n    two\n\napps: {}\n")
+	dir = write(t, "version: 2\nenv:\n  MOTD: |\n    one\n\n    two\n\napps: {}\n")
 	if err := Edit(dir, HomelabScope, []Change{{Key: "env.TZ", Value: "UTC"}}); err != nil {
 		t.Fatal(err)
 	}
@@ -357,7 +357,7 @@ func TestEditAddsNoBlankLines(t *testing.T) {
 	const spaced = `# My homelab. hl commands change it.
 # Second header line.
 
-version: 1
+version: 2
 
 # Shared by every app.
 env:
@@ -420,7 +420,7 @@ func TestWriteNewSpacing(t *testing.T) {
 	got := read(t, dir)
 	header := strings.SplitN(Template, "\n\n", 2)[0]
 	// One blank line between the header and each top-level section, never more.
-	if strings.Contains(got, "\n\n\n") || !strings.HasPrefix(got, header+"\n\nversion: 1\n\n#") ||
+	if strings.Contains(got, "\n\n\n") || !strings.HasPrefix(got, header+"\n\nversion: 2\n\n#") ||
 		!strings.Contains(got, "name: lab2\n\n#") || !strings.Contains(got, "projects: [~/code]\n\n#") ||
 		!strings.Contains(got, "strip_prefix: [p__]\n\nproxy:\n  port: 8080\n\napps: {}\n") {
 		t.Errorf("new hl.yml's spacing:\n%s", got)

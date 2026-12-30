@@ -15,6 +15,18 @@ release differs from earlier builds of `main`.
 
 ### Changed
 
+- Each app has one folder in the homelab, `apps/<app>/`: `.env`, `backups/`, `data/` and `generated/`
+  (before: `data/<app>`, `generated/<app>`). Apps you have go on as they are. To move them:
+  `hl down`, `hl init` (it lists the moves and asks), `hl up`. The folders are renamed, nothing is
+  copied or deleted, and an app that has containers stays where it is. Commit the result; git sees the
+  archives as moved.
+- hl.yml is `version: 2` once hl changes it or uses `apps/<app>`: an older hl refuses the homelab
+  instead of starting the apps on empty folders. Update hl on every machine that uses it.
+- hl runs an app with `apps/<app>/.env` when it exists, not the app's own `.env`; services with
+  `env_file: .env` get it too. `hl add` and `hl init` copy the app's `.env` there once (mode 0600).
+  Changes to the app's own file no longer matter under hl.
+- The homelab's `.gitignore` gets rules for `apps/` (from `hl init`, `hl add` or `--secret`): git sees
+  each app's `.env` and archives, not its data. **Both are unencrypted:** keep the repository private.
 - hl deletes old backups itself, by one rule for every app: it keeps 3 archives (scheduled, manual,
   tagged and `pre-restore` together), the one with the most user data and the 2 newest others.
   Tagged and `pre-restore` archives are no longer kept forever: copy one out of the backup folder to
@@ -27,11 +39,6 @@ release differs from earlier builds of `main`.
 - `hl restore <app> latest`, refusing an empty `latest`, now names a `pre-restore` safety backup
   when that is the only one with data, also one newer than `latest`, instead of restoring the empty
   one.
-- The homelab's `.gitignore` no longer ignores backup archives (`data/<app>/backups/*.tar.gz`),
-  so they can be committed; live data, `pgdata-cold-*` copies and `generated/` stay ignored.
-  **The archives hold account data unencrypted:** commit them only to a private repository.
-  `hl init` updates a `.gitignore` still as an earlier build wrote it; edit a changed one by hand
-  ([backups in git](docs/guides/backup.md#backups-in-git)).
 - The `install.sh` script is gone. Install and update with
   `go install github.com/DeM-Conve/project__hl/cmd/hl@latest`; a copy the script put in
   `~/.local/bin` is updated with `GOBIN=$HOME/.local/bin` in front. `hl doctor` suggests the new
@@ -44,13 +51,16 @@ release differs from earlier builds of `main`.
   be moved away first. Don't go back to an older build afterwards.
 - `hl backup` and `hl restore` (listing too) refuse an app until its `BACKUP_LOCATION` is set
   in `hl.yml` or the app's `.env`; hl's default no longer counts. To keep backups where they
-  were: `hl set 'env.BACKUP_LOCATION=${HL_DATA}/backups'`. `hl status` and `hl doctor` say
+  were: `hl set 'env.BACKUP_LOCATION=${HL_BACKUPS}'`. `hl status` and `hl doctor` say
   `not configured`, and `hl init` writes no value. An app's own scheduled backups still run on
-  `hl up`, into `data/<app>/backups`. A shared value may now use `${HL_DATA}` instead of
-  `${HL_APP}`.
+  `hl up`, into `apps/<app>/backups`. A shared value may now use `${HL_BACKUPS}` or `${HL_DATA}`
+  instead of `${HL_APP}`.
 
 ### Added
 
+- `hl set <app> --secret NAME` sets a password or token in `apps/<app>/.env`: it asks for the value, or
+  reads it from stdin; `--secret NAME=` removes it. `hl status <app>` lists the names, never the values.
+- `${HL_BACKUPS}` is the app's backup folder. `${HL_DATA}/backups` in `BACKUP_LOCATION` means the same.
 - `hl update` (or `hl upgrade`) updates hl itself: an hl built from a source checkout pulls it
   (fast-forward only; a clean checkout on the default branch) and rebuilds with Go, any other
   install is rebuilt from the latest release with `go install`. The old binary stays when

@@ -126,7 +126,7 @@ func moveState(old, state string) error {
 // onlyGenerated reports whether a state folder with these entries holds nothing but what hl
 // writes there: the lock file and a folder per app (and the proxy) with its generated files.
 func onlyGenerated(state string, entries []fs.DirEntry) bool {
-	ours := []string{defaults.OverrideFile, defaults.BuildStateFile, defaults.ProxyComposeFile, defaults.TraefikStaticFile}
+	ours := []string{defaults.OverrideFile, defaults.EnvFilesOverride, defaults.BuildStateFile, defaults.ProxyComposeFile, defaults.TraefikStaticFile}
 	for _, e := range entries {
 		// Dot files are the lock and the system's own; edit/ held an earlier hl's drafts.
 		if e.Name() == defaults.LockFile || strings.HasPrefix(e.Name(), ".") || e.Name() == "edit" ||
@@ -164,37 +164,4 @@ func ignoreState(path string) {
 			return
 		}
 	}
-}
-
-// OldGitignore reports whether the homelab's .gitignore is one an earlier hl wrote, unchanged:
-// it ignores all of data/, backup archives included. A file anyone edited is left to them.
-func OldGitignore(dir string) bool {
-	path := filepath.Join(dir, ".gitignore")
-	if st, err := os.Lstat(path); err != nil || !st.Mode().IsRegular() {
-		return false
-	}
-	b, err := os.ReadFile(path)
-	if err != nil {
-		return false
-	}
-	rest, ok := strings.CutPrefix(string(b), defaults.GitignoreHeader+"\n"+defaults.DataDir+"/\n")
-	if !ok {
-		return false
-	}
-	now, old := defaults.StateDir, defaults.OldStateDir
-	// What earlier builds wrote after data/, and what ignoreState made of it.
-	return slices.Contains([]string{
-		old + "/\n",
-		now + "/\n",
-		now + "/\n" + old + "\n",
-		"/" + now + "/\n/" + old + "\n",
-	}, rest)
-}
-
-// UpdateGitignore replaces a .gitignore that OldGitignore reports with the current one.
-func UpdateGitignore(dir string) error {
-	if !OldGitignore(dir) {
-		return nil
-	}
-	return fsutil.WriteFile(filepath.Join(dir, ".gitignore"), []byte(defaults.Gitignore), defaults.FileMode)
 }

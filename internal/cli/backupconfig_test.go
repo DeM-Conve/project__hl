@@ -9,7 +9,7 @@ import (
 // hl backup and restore refuse an app whose BACKUP_LOCATION is only hl's default, say the one
 // command that configures it, and run once it is set in any of the three places.
 func TestBackupNeedsConfiguration(t *testing.T) {
-	const command = "hl set 'env.BACKUP_LOCATION=${HL_DATA}/backups'"
+	const command = "hl set 'env.BACKUP_LOCATION=${HL_BACKUPS}'"
 	for _, where := range []string{"homelab", "app", "dotenv"} {
 		t.Run(where, func(t *testing.T) {
 			f := newFake(t)
@@ -34,18 +34,18 @@ func TestBackupNeedsConfiguration(t *testing.T) {
 
 			switch where {
 			case "homelab":
-				f.must("set", "env.BACKUP_LOCATION=${HL_DATA}/backups")
+				f.must("set", "env.BACKUP_LOCATION=${HL_BACKUPS}")
 			case "app":
-				f.must("set", "notes", "env.BACKUP_LOCATION=${HL_DATA}/backups")
+				f.must("set", "notes", "env.BACKUP_LOCATION=${HL_BACKUPS}")
 			case "dotenv":
-				env := "BACKUP_LOCATION=" + filepath.Join(lab, "data", "notes", "backups") + "\n"
+				env := "BACKUP_LOCATION=" + filepath.Join(lab, "apps", "notes", "backups") + "\n"
 				if err := os.WriteFile(filepath.Join(notes, ".env"), []byte(env), 0o644); err != nil {
 					t.Fatal(err)
 				}
 			}
 			f.must("backup", "notes")
 			cs := f.find(runBackupArgs + " create")
-			want := filepath.Join(lab, "data", "notes", "backups")
+			want := filepath.Join(lab, "apps", "notes", "backups")
 			// An app's .env is compose's to read, so hl passes no value of its own.
 			if where == "dotenv" {
 				want = ""
@@ -93,8 +93,8 @@ func TestBackupDotEnvNotOverriddenSilently(t *testing.T) {
 	}
 	f.lab("lab", "apps:\n  notes: {path: '"+f.app("notes", notesModel)+"'}\n  own: {path: '"+own+"'}\n")
 	r := f.hl("backup", "notes")
-	contains(t, "hint", r.errOut, "hl set notes 'env.BACKUP_LOCATION=${HL_DATA}/backups'")
+	contains(t, "hint", r.errOut, "hl set notes 'env.BACKUP_LOCATION=${HL_BACKUPS}'")
 	lacks(t, "hint", r.errOut, "hl set 'env.BACKUP_LOCATION")
-	r = f.must("set", "env.BACKUP_LOCATION=${HL_DATA}/backups")
+	r = f.must("set", "env.BACKUP_LOCATION=${HL_BACKUPS}")
 	contains(t, "set", r.out, "overrides", "hl set own 'env.BACKUP_LOCATION=/mnt/mine'")
 }

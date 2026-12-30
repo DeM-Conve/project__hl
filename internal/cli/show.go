@@ -8,7 +8,6 @@ import (
 
 	"github.com/DeM-Conve/project__hl/internal/compose"
 	"github.com/DeM-Conve/project__hl/internal/config"
-	"github.com/DeM-Conve/project__hl/internal/defaults"
 )
 
 // from formats where a value comes from, dimmed.
@@ -97,9 +96,16 @@ func showApp(ctx context.Context, cfg *config.Config, name string, a *config.App
 		keepFrom = config.FileName
 	}
 	row("backups", fmt.Sprint(cfg.Keep(a), " kept"), keepFrom)
-	row("data", tilde(cfg.DataDir(name)), defaults.DataDir+"/<app>")
+	row("data", tilde(cfg.DataDir(name)), "")
 	if p != nil && len(p.EnvFiles) > 0 {
-		row("env file", strings.Join(p.EnvFiles, ", "), "the app's own, read by compose")
+		src := "the app's own, read by compose"
+		if p.EnvFiles[0] == cfg.HomeEnvFile(name) {
+			src = "read by compose, instead of the app's own"
+		}
+		row("env file", tilde(p.EnvFiles[0]), src)
+		if names := config.EnvNames(p.EnvFiles[0]); len(names) > 0 {
+			row("", strings.Join(names, ", "), "")
+		}
 	}
 	_ = w.Flush()
 

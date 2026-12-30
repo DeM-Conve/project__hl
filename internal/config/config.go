@@ -312,20 +312,11 @@ func (c *Config) hostPort(host string) string {
 	return host
 }
 
-// DataDir is where the app's volumes live on this machine.
-func (c *Config) DataDir(name string) string { return filepath.Join(c.Dir, defaults.DataDir, name) }
-
-// DataRoot is the homelab's data folder, every app's data folder in it.
-func (c *Config) DataRoot() string { return filepath.Join(c.Dir, defaults.DataDir) }
-
 // File is the homelab's hl.yml.
 func (c *Config) File() string { return filepath.Join(c.Dir, FileName) }
 
-// StateRoot holds everything hl generates.
+// StateRoot holds what hl generates for the proxy and the backup rotation, and the lock file.
 func (c *Config) StateRoot() string { return filepath.Join(c.Dir, defaults.StateDir) }
-
-// StateDir holds the files hl generates for the app.
-func (c *Config) StateDir(name string) string { return filepath.Join(c.StateRoot(), name) }
 
 // OverrideFile is the app's generated override.
 func (c *Config) OverrideFile(name string) string {
@@ -350,7 +341,7 @@ func (c *Config) Keep(a *App) int {
 }
 
 // hlVars are the values an app's settings can refer to, in a fixed order.
-var hlVars = []string{"HL_APP", "HL_URL", "HL_PREFIX", "HL_HOST", "HL_DATA"}
+var hlVars = []string{"HL_APP", "HL_URL", "HL_PREFIX", "HL_HOST", defaults.DataVar, defaults.BackupsVar}
 
 // Where an app's env value comes from (EnvVar.Source).
 const (
@@ -363,7 +354,7 @@ const (
 
 // envDefaults are the names in defaults.EnvDefaults that apply to the app, sorted: the ones
 // neither the shared env, the app's env nor the app's own .env sets (as for the host's TZ).
-func (c *Config) envDefaults(a *App) []string {
+func (c *Config) envDefaults(name string, a *App) []string {
 	var out []string
 	for k := range defaults.EnvDefaults {
 		if _, ok := c.Env[k]; ok {
@@ -372,7 +363,7 @@ func (c *Config) envDefaults(a *App) []string {
 		if _, ok := a.Env[k]; ok {
 			continue
 		}
-		if setsVar(filepath.Join(c.AppDir(a), defaults.AppEnvFile), k) {
+		if setsVar(c.EnvFile(name, a), k) {
 			continue
 		}
 		out = append(out, k)
@@ -391,7 +382,7 @@ func (c *Config) BackupConfigured(name string) bool {
 			return v != ""
 		}
 	}
-	v, _ := EnvFileValue(filepath.Join(c.AppDir(a), defaults.AppEnvFile), defaults.BackupLocationVar)
+	v, _ := EnvFileValue(c.EnvFile(name, a), defaults.BackupLocationVar)
 	return v != ""
 }
 
@@ -404,7 +395,7 @@ func (c *Config) DotEnvBackupLocation(name string) string {
 			return ""
 		}
 	}
-	v, _ := EnvFileValue(filepath.Join(c.AppDir(a), defaults.AppEnvFile), defaults.BackupLocationVar)
+	v, _ := EnvFileValue(c.EnvFile(name, a), defaults.BackupLocationVar)
 	return v
 }
 
@@ -435,7 +426,7 @@ func (c *Config) EnvVars(name string, a *App) []EnvVar {
 	if tz, source := c.hostTZ(name, a); tz != "" {
 		add(defaults.TZEnv, "", source)
 	}
-	for _, k := range c.envDefaults(a) {
+	for _, k := range c.envDefaults(name, a) {
 		add(k, defaults.EnvDefaults[k], SourceHLDefault)
 	}
 	for _, src := range []struct {
@@ -476,7 +467,9 @@ func (c *Config) AppEnv(name string, a *App) []string {
 		"HL_URL":    c.URL(name, a),
 		"HL_PREFIX": c.Prefix(name, a),
 		"HL_HOST":   c.Host(name, a),
-		"HL_DATA":   c.DataDir(name),
+
+		defaults.DataVar:    c.DataDir(name),
+		defaults.BackupsVar: c.BackupsDir(name),
 	}
 	expand := func(v string) string {
 		return os.Expand(v, func(key string) string {
@@ -493,7 +486,7 @@ func (c *Config) AppEnv(name string, a *App) []string {
 	if tz, _ := c.hostTZ(name, a); tz != "" {
 		env = append(env, defaults.TZEnv+"="+tz)
 	}
-	for _, k := range c.envDefaults(a) {
+	for _, k := range c.envDefaults(name, a) {
 		env = append(env, k+"="+expand(defaults.EnvDefaults[k]))
 	}
 	for _, m := range []map[string]string{c.Env, a.Env} {
@@ -503,7 +496,11 @@ func (c *Config) AppEnv(name string, a *App) []string {
 		}
 		sort.Strings(keys)
 		for _, k := range keys {
-			env = append(env, k+"="+expand(m[k]))
+			v := m[k]
+			if k == defaults.BackupLocationVar && v == defaults.OldBackupLocation {
+				v = defaults.EnvDefaults[k]
+			}
+			env = append(env, k+"="+expand(v))
 		}
 	}
 	return append(env, defaults.AppKeepVar+"="+defaults.AppKeepValue)
@@ -598,7 +595,7 @@ func editApps(dir string, edit func(apps *yaml.Node) error) error {
 const Template = `# hl homelab. hl commands change it (hl add, hl set, ...); hl status <app> shows the values,
 # docs/reference.md lists every setting. hl reads it on every command.
 
-version: 1
+version: 2
 
 apps: {}
 `

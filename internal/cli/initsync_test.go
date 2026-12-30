@@ -173,7 +173,7 @@ func TestInitNonInteractive(t *testing.T) {
 	if got := strings.TrimSpace(readFile(t, filepath.Join(home, ".config", "hl", "home"))); got != lab {
 		t.Errorf("default home = %q", got)
 	}
-	if _, err := os.Stat(filepath.Join(lab, "data")); err != nil {
+	if _, err := os.Stat(filepath.Join(lab, "apps")); err != nil {
 		t.Error(err)
 	}
 
@@ -249,7 +249,7 @@ func TestInitInteractive(t *testing.T) {
 		t.Fatalf("%v\n%s", err, out)
 	}
 	for _, want := range []string{
-		"homelab    " + lab + " (new hl.yml, data/)",
+		"homelab    " + lab + " (new hl.yml, apps/)",
 		"projects   ~/code\n",
 		"proxy      127.0.0.1:8080 (this machine only; port 80 is in use), path routing: apps at http://localhost:8080/<app>/",
 		"apps       2 apps to add",
@@ -325,7 +325,7 @@ func TestInitFollowsProjects(t *testing.T) {
 	if out, err := runHL(t, "", "init", lab, "--projects", code, "--yes"); err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
-	dataFile(t, filepath.Join(lab, "data", "old", "db"))
+	dataFile(t, filepath.Join(lab, "apps", "old", "data", "db"))
 
 	// No changes yet.
 	out, err := runHL(t, "", "init", "--home", lab)
@@ -361,7 +361,7 @@ func TestInitFollowsProjects(t *testing.T) {
 		t.Fatalf("%v\n%s", err, out)
 	}
 	for _, want := range []string{"+ add", "new", "web:80\n", "env NEW_BASE_PATH=${HL_PREFIX}\n", "env DATA_LOCATION=${HL_DATA}\n",
-		"- remove", "old", "data/old stays", "~ update", "web:80 -> web:3000"} {
+		"- remove", "old", "apps/old stays", "~ update", "web:80 -> web:3000"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("plan lacks %q:\n%s", want, out)
 		}
@@ -397,7 +397,7 @@ func TestInitFollowsProjects(t *testing.T) {
 	if !strings.Contains(out, "env NEW_BASE_PATH=${HL_PREFIX}") {
 		t.Errorf("sync should say what it mapped:\n%s", out)
 	}
-	if _, err := os.Stat(filepath.Join(lab, "data", "old", "db")); err != nil {
+	if _, err := os.Stat(filepath.Join(lab, "apps", "old", "data", "db")); err != nil {
 		t.Errorf("sync must keep a removed app's data: %v", err)
 	}
 	if out, err = runHL(t, "", "init", "--home", lab, "--yes"); err != nil || !strings.Contains(out, "in sync") {
@@ -428,7 +428,7 @@ func TestInitMovedFolder(t *testing.T) {
 	if out, err := runHL(t, "", "set", "--home", lab, "blog", "env.TZ=UTC"); err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
-	dataFile(t, filepath.Join(lab, "data", "blog", "db"))
+	dataFile(t, filepath.Join(lab, "apps", "blog", "data", "db"))
 	if err := os.Rename(filepath.Join(code, "blog"), filepath.Join(code, "my-blog")); err != nil {
 		t.Fatal(err)
 	}
@@ -729,7 +729,7 @@ func TestInitDefaultFolder(t *testing.T) {
 	if !exists(filepath.Join(lab, config.FileName)) {
 		t.Errorf("init without a folder should set up ~/homelab:\n%s", out)
 	}
-	for _, f := range []string{config.FileName, "data", ".gitignore"} {
+	for _, f := range []string{config.FileName, "apps", ".gitignore", "data"} {
 		if exists(filepath.Join(home, f)) {
 			t.Errorf("init wrote %s into the current folder", f)
 		}
@@ -776,7 +776,7 @@ func TestInitExistingHomelabIsHonest(t *testing.T) {
 	if err := os.MkdirAll(lab, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	body := "version: 1\n\n# my apps\napps: {}\n"
+	body := "version: 2\n\n# my apps\napps: {}\n"
 	if err := os.WriteFile(filepath.Join(lab, config.FileName), []byte(body), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -853,7 +853,7 @@ func TestHlYmlSpacing(t *testing.T) {
 	}
 	file := filepath.Join(lab, config.FileName)
 	fresh := readFile(t, file)
-	if strings.Contains(fresh, "\n\n\n") || !strings.Contains(fresh, "shows the values,\n# docs/reference.md lists every setting. hl reads it on every command.\n\nversion: 1\n\n#") {
+	if strings.Contains(fresh, "\n\n\n") || !strings.Contains(fresh, "shows the values,\n# docs/reference.md lists every setting. hl reads it on every command.\n\nversion: 2\n\n#") {
 		t.Errorf("new hl.yml's spacing:\n%s", fresh)
 	}
 	for i := 0; i < 3; i++ {
@@ -906,7 +906,7 @@ func TestInitMovedFolderWithEnvData(t *testing.T) {
 	for _, d := range []string{"photos/pgdata", "photos/backups", "docs/pgdata", "docs/library", "docs/upload"} {
 		dataFile(t, filepath.Join(lab, "data", d))
 	}
-	if err := os.MkdirAll(filepath.Join(lab, "data", "photos", "empty"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(lab, "apps", "photos", "data", "empty"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	for _, n := range []string{"photos", "docs"} {
@@ -922,7 +922,7 @@ func TestInitMovedFolderWithEnvData(t *testing.T) {
 	lacks(t, "sync", out, "+ add", "- remove")
 
 	// A folder neither a volume nor the env accounts for, with data in it: no move.
-	dataFile(t, filepath.Join(lab, "data", "photos", "other"))
+	dataFile(t, filepath.Join(lab, "apps", "photos", "data", "other"))
 	if err := os.Rename(filepath.Join(code, "my-photos"), filepath.Join(code, "photos2")); err != nil {
 		t.Fatal(err)
 	}
@@ -1005,7 +1005,7 @@ func TestInitUnreadableHomelabPort(t *testing.T) {
 	if err := os.MkdirAll(gone, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(gone, config.FileName), []byte("version: 1\nproxy: {port: 8888}\napps: {}\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(gone, config.FileName), []byte("version: 2\nproxy: {port: 8888}\napps: {}\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(os.Getenv("HL_TEST_DOCKER_PS"), []byte(ps), 0o644); err != nil {
@@ -1021,8 +1021,8 @@ func TestInitUnreadableHomelabPort(t *testing.T) {
 	}
 }
 
-// The .gitignore hl writes keeps live data out of git and lets backup archives in; an existing
-// homelab's is upgraded only when it is still the one hl wrote.
+// The .gitignore hl writes keeps live data out of git and lets each app's .env and backup
+// archives in; an existing homelab's keeps its lines and gets the rules for apps/ at its end.
 func TestInitGitignore(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
@@ -1039,11 +1039,15 @@ func TestInitGitignore(t *testing.T) {
 		}
 		for path, ignored := range map[string]bool{
 			"hl.yml":                                 false,
-			"data/blog/backups/blog-1.tar.gz":        false,
-			"data/blog/backups/blog-1.partial":       true,
-			"data/blog/backups/.backup.lock":         true,
-			"data/blog/backups/pgdata-cold-1.tar.gz": true,
-			"data/blog/backups/sub/x.tar.gz":         true,
+			"apps/blog/backups/blog-1.tar.gz":        false,
+			"apps/blog/backups/blog-1.partial":       true,
+			"apps/blog/backups/.backup.lock":         true,
+			"apps/blog/backups/pgdata-cold-1.tar.gz": true,
+			"apps/blog/backups/sub/x.tar.gz":         true,
+			"apps/blog/.env":                         false,
+			"apps/blog/data/db/base/1":               true,
+			"apps/blog/data/db.tar.gz":               true,
+			"apps/blog/generated/override.yml":       true,
 			"data/blog/db/base/1":                    true,
 			"data/blog/db.tar.gz":                    true,
 			"data/blog/.env":                         true,
@@ -1070,12 +1074,10 @@ func TestInitGitignore(t *testing.T) {
 
 	gi := filepath.Join(lab, ".gitignore")
 	header := "# App data (databases, uploads) and files hl generates.\n"
-	for body, upgraded := range map[string]bool{
-		header + "data/\n/generated/\n/.hl\n":         true,
-		header + "data/\n.hl/\n":                      true,
-		header + "data/\ngenerated/\n":                true,
-		header + "data/\n/generated/\n/.hl\nsecret\n": false,
-		"data/\n/generated/\n":                        false,
+	for _, body := range []string{
+		header + "data/\n/generated/\n/.hl\n",
+		header + "data/\n.hl/\n",
+		"data/\n/generated/\n.env\n*.tar.gz\n",
 	} {
 		if err := os.WriteFile(gi, []byte(body), 0o644); err != nil {
 			t.Fatal(err)
@@ -1084,12 +1086,14 @@ func TestInitGitignore(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%v\n%s", err, out)
 		}
-		if got := readFile(t, gi) != body; got != upgraded {
-			t.Errorf("%q: upgraded = %v, want %v\n%s", body, got, upgraded, out)
+		contains(t, "plan", out, "gitignore", "+ rules for apps/")
+		if got := readFile(t, gi); !strings.HasPrefix(got, body) {
+			t.Errorf("%q was not kept:\n%s", body, got)
 		}
-		if upgraded {
-			contains(t, "plan", out, "gitignore", "unencrypted")
-			check()
+		check()
+		before := readFile(t, gi)
+		if out, err := runHL(t, "", "init", lab, "--yes"); err != nil || readFile(t, gi) != before {
+			t.Errorf("added twice: %v\n%s", err, out)
 		}
 	}
 }

@@ -21,13 +21,13 @@ func movedVolumes(t *testing.T) (f *fake, lab string) {
 // containers) so `up` re-creates it on the new one. The app's own volumes are left alone.
 func TestUpRepointsMovedVolumes(t *testing.T) {
 	f, lab := movedVolumes(t)
-	want := filepath.Join(lab, "data", "blog", "pgdata")
-	f.containers(ctr("hl-blog", "web", "exited", "Exited (0)", filepath.Join(lab, "generated", "blog", "override.yml")))
+	want := filepath.Join(lab, "apps", "blog", "data", "pgdata")
+	f.containers(ctr("hl-blog", "web", "exited", "Exited (0)", filepath.Join(lab, "apps", "blog", "generated", "override.yml")))
 	f.on(rule{Match: []string{"volume ls", "label=com.docker.compose.project=hl-blog"}, Stdout: "hl-blog_pgdata\tpgdata\nhl-blog_own\town\n"})
-	f.on(rule{Match: []string{"volume inspect"}, Stdout: "hl-blog_pgdata\t/old place/lab/data/blog/pgdata\n"})
+	f.on(rule{Match: []string{"volume inspect"}, Stdout: "hl-blog_pgdata\t/old place/lab/apps/blog/data/pgdata\n"})
 
 	r := f.must("up", "blog")
-	contains(t, "up", r.out, "volume hl-blog_pgdata pointed to /old place/lab/data/blog/pgdata", "re-created on "+want)
+	contains(t, "up", r.out, "volume hl-blog_pgdata pointed to /old place/lab/apps/blog/data/pgdata", "re-created on "+want)
 	var order []string
 	for _, c := range f.calls() {
 		s := c.String()
@@ -50,7 +50,7 @@ func TestUpRepointsMovedVolumes(t *testing.T) {
 func TestUpStopsWhenAMovedVolumeIsInUse(t *testing.T) {
 	f, _ := movedVolumes(t)
 	f.on(rule{Match: []string{"volume ls"}, Stdout: "hl-blog_pgdata\tpgdata\n"})
-	f.on(rule{Match: []string{"volume inspect"}, Stdout: "hl-blog_pgdata\t/old/data/blog/pgdata\n"})
+	f.on(rule{Match: []string{"volume inspect"}, Stdout: "hl-blog_pgdata\t/old/apps/blog/data/pgdata\n"})
 	f.on(rule{Match: []string{"volume rm"}, Stderr: "Error response from daemon: volume is in use\n", Exit: 1})
 	f.on(rule{Match: []string{"ps --all --filter volume=hl-blog_pgdata"}, Stdout: "some-box\n"})
 	r := f.hl("up", "blog")

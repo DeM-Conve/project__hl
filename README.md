@@ -8,7 +8,7 @@ touching their compose files.**
 
 You have a few projects, each with its own `compose.yml`, each wanting port 80 or 8080 and keeping
 its data in some Docker volume. hl puts them all behind one [Traefik](https://traefik.io) proxy at
-`http://localhost/<app>/`, keeps every app's data in one `data/` folder, and gives you one set of
+`http://localhost/<app>/`, keeps every app's data in one homelab folder, and gives you one set of
 commands. Each project stays an ordinary compose project that still runs on its own. hl is a small
 CLI: no daemon, no database, no web UI.
 
@@ -17,7 +17,7 @@ $ hl init ~/homelab
 ✓ docker is installed
 ...
 hl init plan
-  homelab    /home/you/homelab (new hl.yml, data/)
+  homelab    /home/you/homelab (new hl.yml, apps/)
   projects   ~/code
   proxy      127.0.0.1:80 (this machine only), path routing: apps at http://localhost/<app>/
   + add   blog     ~/code/blog     web:8080
@@ -113,13 +113,13 @@ Thirteen commands. Those that take `[app...]` act on every app when none is name
 | `hl remove <app>` | Stop the app and forget it. Its data stays; `hl init` won't add its folder back. |
 | `hl up [app...]` | Start apps, the proxy first; with no app, also applies the proxy's changed settings (`hl up <app>` only starts a proxy that isn't running). Builds missing images, and rebuilds an image whose build args changed (a base path from `${HL_PREFIX}`, say). `--build` rebuilds images from the apps' current code; `--pull` first runs `git pull --ff-only` in each folder (a folder with uncommitted changes, or not a git repo, is rebuilt without a pull), then rebuilds; `hl up proxy --pull` pulls the proxy's image and recreates it. `--wait` waits (up to 2 minutes per app) until they're healthy and their URL answers through the proxy, and shows the logs of any that aren't. Ends with `hl status`. |
 | `hl down [app...]` | Stop and remove containers; with no app, also the proxy. Data stays. To restart an app: `hl down my-app && hl up my-app`. |
-| `hl status [app\|proxy]` | With no app: the proxy, then each app's state, health, newest backup, URL and folder. BACKUP is the age of the app's newest archive (`...-YYYYmmdd-HHMMSS.tar.gz`, by the time in its manifest or name) in its `BACKUP_LOCATION`; in a folder that isn't only the app's, just `<app>-...` ones count (`just now`, `3h ago`; `!` when older than a day, `none`, `failing !` when the folder is unusable - say owned by root - with a line saying why, or `-` for an app without the backup contract); when every app's backups are inside the homelab's `data/`, a line says so and how to move them off this machine. When the running proxy still listens where it was started (after `hl set proxy port=` without `hl up`), it shows that address, URLs on the port that serves them, and a note on applying hl.yml's. Says when `hl init` has something to do. With an app or `proxy`: every setting in effect and where each comes from; `--compose` prints the compose config as hl runs it. The homelab's own settings are in `hl.yml`. |
+| `hl status [app\|proxy]` | With no app: the proxy, then each app's state, health, newest backup, URL and folder. BACKUP is the age of the app's newest archive (`...-YYYYmmdd-HHMMSS.tar.gz`, by the time in its manifest or name) in its `BACKUP_LOCATION`; in a folder that isn't only the app's, just `<app>-...` ones count (`just now`, `3h ago`; `!` when older than a day, `none`, `failing !` when the folder is unusable - say owned by root - with a line saying why, or `-` for an app without the backup contract); when every app's backups are inside the homelab, a line says so and how to move them off this machine. When the running proxy still listens where it was started (after `hl set proxy port=` without `hl up`), it shows that address, URLs on the port that serves them, and a note on applying hl.yml's. Says when `hl init` has something to do. With an app or `proxy`: every setting in effect and where each comes from, and the names (never the values) in its `.env`; `--compose` prints the compose config as hl runs it. The homelab's own settings are in `hl.yml`. |
 | `hl logs [app] [service...]` | The last 200 lines (`-n`), `-f` to follow; with no app, every running app's, prefixed by its name. Says so when nothing is running. |
 | `hl shell <app> [service]` | A shell in a running container (default: the service behind the proxy). |
 | `hl set [app\|proxy] key=value...` | Change settings; `key=` with no value removes one: see [Changing settings](#changing-settings). |
 | `hl backup [app...]` | Back up the apps that follow the [backup contract](docs/backup-contract.md) (a `backup` service labelled `backup.contract: "1"`) with their own `backup create`; with no app, every running app that has it (the others are listed as skipped, a stopped one with the age of its newest backup). |
 | `hl restore <app> [backup\|latest]` | With no backup: list the app's backups, newest first. With one, restore an app that follows the contract (`latest`: the newest backup that isn't a `pre-restore` safety backup; when its manifest says `user_rows=0` and an older backup has data, hl refuses with exit 2 and names that one, to restore by name): verify the archive, ask (`--yes` doesn't; without a terminal `--yes` is required), stop the services its `backup.stop` label names (the database keeps running), restore (the app takes a pre-restore safety backup and rolls back on failure), start them again and wait until they're healthy. The app must be running. Exits 3 when the archive fails verification (nothing changed), 4 when the restore was rolled back. |
-| `hl doctor` | Check Docker, compose, the settings, the proxy and every app; fails an app whose backup folder is unusable (not a folder, not yours - a root-owned one is what Docker leaves when the drive wasn't mounted -, or read-only) or whose backup service is restarting or unhealthy (`hl logs <app> backup` says why); warns about an old Traefik or hl, a running proxy started before hl.yml's last change, an app whose newest backup is over a day old (or missing), and backups kept only on this disk; notes a backup folder outside `data/` that is on the same disk. Starts with hl's version (`hl --version` prints only that). |
+| `hl doctor` | Check Docker, compose, the settings, the proxy and every app; fails an app whose backup folder is unusable (not a folder, not yours - a root-owned one is what Docker leaves when the drive wasn't mounted -, or read-only) or whose backup service is restarting or unhealthy (`hl logs <app> backup` says why); warns about an old Traefik or hl, a running proxy started before hl.yml's last change, an app whose newest backup is over a day old (or missing), and backups kept only on this disk; notes a backup folder outside the homelab that is on the same disk. Starts with hl's version (`hl --version` prints only that). |
 | `hl update` (`hl upgrade`) | Update hl itself, not your apps: run `hl up` afterwards to apply what changed. An hl built from a source checkout runs `git pull --ff-only` there and rebuilds with Go (the checkout must be clean, on the default branch, with an upstream); any other install is rebuilt from the latest release with `go install`. When anything fails, the hl you have stays. |
 
 `hl completion <shell>` and `hl help <command>` work too; they aren't listed. A command hl had
@@ -168,27 +168,52 @@ hl set my-app 'env.MY_APP_BASE_PATH=${HL_PREFIX}' 'env.MY_APP_URL=${HL_URL}'
 
 ## Data folder
 
-The homelab folder holds `hl.yml`, `data/` (every app's data) and `generated/` (files hl generates; safe
-to delete). `hl init` writes a `.gitignore` that keeps live data and `generated/` out of git, so you can keep
-`hl.yml`, and the backup archives in `data/<app>/backups`, in git. **Archives hold account data,
-unencrypted:** commit them only to a private repository
+```
+~/homelab/
+  hl.yml                  the settings
+  apps/<app>/.env         the app's passwords and other variables (mode 0600)
+  apps/<app>/backups/     its backup archives
+  apps/<app>/data/        its live data: a folder per volume
+  apps/<app>/generated/   files hl generates for it
+  generated/              the same for the proxy, and a lock file
+```
+
+The `.gitignore` `hl init` writes keeps `data/` and `generated/` out of git and lets the rest in, so one
+git repository has your settings, secrets and backups. **Secrets and archives are not
+encrypted:** push it only to a private repository
 ([backups in git](docs/guides/backup.md#backups-in-git)).
 
-Every named volume an app declares becomes a plain folder, `data/<app>/<volume>`. Volumes marked
+**Secrets.** `hl add` and `hl init` copy an app's own `.env` to `apps/<app>/.env` once; from then on hl
+runs the app with that copy only, so the app's repository needs none and can be public. Without hl
+the app still reads its own `.env`. Change a value with hl, which asks for it or reads it from stdin, so
+that it isn't in your shell's history:
+
+```sh
+hl set my-app --secret DB_PASSWORD       # asks; hl up my-app applies it
+hl set my-app --secret API_TOKEN < token.txt
+hl set my-app --secret DB_PASSWORD=      # remove it
+hl status my-app                         # lists the names
+```
+
+**From an earlier hl** (`data/<app>`, `generated/<app>`): apps keep running from there until you
+`hl down` and `hl init`, which shows the moves, asks, and renames the folders. Nothing is copied or
+deleted, and apps with containers are left alone. An older hl then refuses the homelab.
+
+Every named volume an app declares becomes a plain folder, `apps/<app>/data/<volume>`. Volumes marked
 `external` or with a non-local driver are left as the app defines them. Bind mounts
 (`./uploads:/uploads`) stay in the app's own folder, unless the app takes their location from a
 variable (`DATA_LOCATION: ${HL_DATA}`); hl creates those folders before it starts the app.
 
-The app's folder is never edited: on every command hl writes `generated/<app>/override.yml` and passes it
-to `docker compose` after the app's own files. `hl remove` keeps `data/<app>`; delete it yourself
+The app's folder is never edited: on every command hl writes `apps/<app>/generated/override.yml` and passes it
+to `docker compose` after the app's own files. `hl remove` keeps `apps/<app>/.env`, `backups/` and `data/`; delete them yourself
 when you're sure.
 
 **Backups:** an app that follows the [backup contract](docs/backup-contract.md) backs itself up
 (its own `backup` service, on its own schedule, into `BACKUP_LOCATION`, which hl sets to
-`data/<app>/backups` unless you set it). `hl backup` and `hl restore` drive it on demand, once
+`apps/<app>/backups` unless you set it). `hl backup` and `hl restore` drive it on demand, once
 you have said where backups go: until `BACKUP_LOCATION` is set in `hl.yml` or the app's `.env`
-they refuse, and `hl status` says `not configured`. To keep them in the data folder:
-`hl set 'env.BACKUP_LOCATION=${HL_DATA}/backups'` (the app's own schedule runs either way). hl
+they refuse, and `hl status` says `not configured`. To keep them there:
+`hl set 'env.BACKUP_LOCATION=${HL_BACKUPS}'` (the app's own schedule runs either way). hl
 reads the rest from the app's compose labels, and keeps 3 backups per app, the fullest one always
 among them (`hl set keep_backups=5`; [how](docs/guides/backup.md#how-many-backups-are-kept)). To keep backups when the machine is lost, point
 `BACKUP_LOCATION` at an external drive or a synced folder, once for every app:

@@ -277,17 +277,44 @@ type Volume struct {
 func (p *Project) Model(ctx context.Context) (*Model, error) {
 	out, err := p.Output(ctx, "config", "--format", "json")
 	if err != nil {
-		var e *Error
-		if errors.As(err, &e) && e.Stderr != "" {
-			return nil, fmt.Errorf("reading the compose files in %s: %w\n%s", p.Dir, err, indent(e.Stderr))
-		}
-		return nil, fmt.Errorf("reading the compose files in %s: %w", p.Dir, err)
+		return nil, p.unreadable(err)
 	}
 	var m Model
 	if err := json.Unmarshal(out, &m); err != nil {
 		return nil, fmt.Errorf("reading docker compose config: %w", err)
 	}
 	return &m, nil
+}
+
+// EnvFile is one entry of a service's env_file.
+type EnvFile struct {
+	Path     string `json:"path"`
+	Required *bool  `json:"required"` // nil: yes
+	Format   string `json:"format"`
+}
+
+// ServiceEnvFiles are the env_file entries of the services that have any, their paths absolute.
+// The files needn't exist.
+func (p *Project) ServiceEnvFiles(ctx context.Context) (map[string][]EnvFile, error) {
+	out, err := p.Output(ctx, "config", "--no-env-resolution", "--format", "json")
+	if err != nil {
+		return nil, p.unreadable(err)
+	}
+	var m struct {
+		Services map[string]struct {
+			EnvFile []EnvFile `json:"env_file"`
+		} `json:"services"`
+	}
+	if err := json.Unmarshal(out, &m); err != nil {
+		return nil, fmt.Errorf("reading docker compose config --no-env-resolution: %w", err)
+	}
+	files := map[string][]EnvFile{}
+	for n, s := range m.Services {
+		if len(s.EnvFile) > 0 {
+			files[n] = s.EnvFile
+		}
+	}
+	return files, nil
 }
 
 // Variables are the names of the variables the project's compose files use (`docker compose
@@ -307,6 +334,15 @@ func (p *Project) Variables(ctx context.Context) ([]string, error) {
 	}
 	sort.Strings(names)
 	return names, nil
+}
+
+// unreadable is a failed `docker compose config`, with what compose said.
+func (p *Project) unreadable(err error) error {
+	var e *Error
+	if errors.As(err, &e) && e.Stderr != "" {
+		return fmt.Errorf("reading the compose files in %s: %w\n%s", p.Dir, err, indent(e.Stderr))
+	}
+	return fmt.Errorf("reading the compose files in %s: %w", p.Dir, err)
 }
 
 func indent(s string) string { return "  " + strings.ReplaceAll(s, "\n", "\n  ") }

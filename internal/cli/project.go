@@ -45,10 +45,11 @@ func project(cfg *config.Config, name string, a *config.App) (*compose.Project, 
 	}
 	// Passing --env-file stops compose reading the app's .env by itself, so it goes first.
 	var envFiles []string
-	if f := filepath.Join(dir, defaults.AppEnvFile); exists(f) {
-		envFiles = append(envFiles, f)
+	envFile := cfg.EnvFile(name, a)
+	if exists(envFile) {
+		envFiles = append(envFiles, envFile)
 	}
-	return &compose.Project{
+	p := &compose.Project{
 		Name:     cfg.ProjectName(name),
 		Dir:      dir,
 		Files:    files,
@@ -56,7 +57,65 @@ func project(cfg *config.Config, name string, a *config.App) (*compose.Project, 
 		Env:      cfg.AppEnv(name, a),
 		Stdout:   stdout,
 		Stderr:   stderr,
-	}, nil
+	}
+	if len(envFiles) > 0 && envFile == cfg.HomeEnvFile(name) {
+		// git clone makes it readable by everyone.
+		if st, err := os.Stat(envFile); err == nil && st.Mode().Perm()&0o077 != 0 {
+			_ = os.Chmod(envFile, defaults.SecretMode)
+		}
+		if err := useEnvFile(cfg, name, p, envFile); err != nil {
+			return nil, fmt.Errorf("%s: %w", name, err)
+		}
+	}
+	return p, nil
+}
+
+// useEnvFile makes services that load the app's own .env into their containers (`env_file: .env`)
+// load the homelab's instead, with a generated compose file. The app's may not even be there.
+func useEnvFile(cfg *config.Config, name string, p *compose.Project, envFile string) error {
+	f := filepath.Join(cfg.StateDir(name), defaults.EnvFilesOverride)
+	if !mentionsEnvFile(p.Files) {
+		_ = os.Remove(f) // the app no longer needs it
+		return nil
+	}
+	services, err := p.ServiceEnvFiles(config.LockContext)
+	if err != nil {
+		var ce *compose.Error
+		if errors.As(err, &ce) && strings.Contains(ce.Stderr, "unknown flag") {
+			err = withHint(err, "hl needs a newer docker compose to give `env_file: .env` services the homelab's .env: update the compose plugin")
+		}
+		return err
+	}
+	content := gen.EnvFiles(services, filepath.Join(p.Dir, defaults.AppEnvFile), envFile)
+	if content == "" {
+		_ = os.Remove(f)
+		return nil
+	}
+	if err := ownState(cfg); err != nil {
+		return err
+	}
+	if err := writeGenerated(f, content); err != nil {
+		return err
+	}
+	p.Files = append(p.Files, f)
+	return nil
+}
+
+// mentionsEnvFile reports whether the compose files may give a service an env_file, themselves or
+// through another file, so that hl asks compose only then.
+func mentionsEnvFile(files []string) bool {
+	for _, f := range files {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			return true
+		}
+		for _, w := range []string{"env_file", "include", "extends"} {
+			if bytes.Contains(b, []byte(w)) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func exists(path string) bool {
@@ -131,6 +190,13 @@ func prepare(ctx context.Context, cfg *config.Config, name string) (*preparedApp
 	if err := ownState(cfg); err != nil {
 		return nil, err
 	}
+	if !cfg.OldLayout(name) && cfg.Version < defaults.ConfigVersion {
+		// Before anything is in apps/<app>: see defaults.ConfigVersion.
+		if err := upgradeConfig(cfg.Dir); err != nil {
+			return nil, err
+		}
+	}
+	adoptState(cfg, name)
 	dirs = append(dirs, envDataDirs(p.Env, cfg.DataDir(name))...)
 	for _, d := range append(dirs, cfg.StateDir(name)) {
 		if err := os.MkdirAll(d, defaults.DataDirMode); err != nil {
@@ -168,6 +234,7 @@ func removeState(cfg *config.Config, name string) {
 	if config.ForeignState(cfg.Dir) == nil {
 		_ = os.RemoveAll(cfg.StateDir(name))
 	}
+	_ = os.Remove(cfg.AppHome(name)) // only when nothing else is in it
 }
 
 // byName is a compose project known only by its name, for what needs no compose file (down,
@@ -207,8 +274,8 @@ func ownsEnv(a *config.App, key string) bool {
 }
 
 // ensureBackupDir creates the app's BACKUP_LOCATION folder as the user, wherever it points (for
-// an app with the backup contract, or one whose env sets it). Inside the homelab's data folder
-// it creates the whole path; anywhere else only the last folder, and only when the one above it
+// an app with the backup contract, or one whose env sets it). Inside the homelab's folders
+// for data and backups it creates the whole path; anywhere else only the last folder, and only when the one above it
 // exists: a drive that isn't mounted gets a warning, not a folder on this machine's disk. A
 // relative value is the app's own (compose resolves it), and is left alone.
 func ensureBackupDir(cfg *config.Config, name string, env []string) {
@@ -222,7 +289,7 @@ func ensureBackupDir(cfg *config.Config, name string, env []string) {
 		return
 	}
 	var err error
-	if root := cfg.DataRoot(); dir == root || strings.HasPrefix(dir, root+string(filepath.Separator)) {
+	if cfg.Holds(dir) {
 		err = os.MkdirAll(dir, defaults.DataDirMode)
 	} else if exists(dir) {
 		return

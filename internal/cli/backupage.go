@@ -22,7 +22,7 @@ import (
 func backupDir(cfg *config.Config, name string, a *config.App) string {
 	dir := envValue(cfg.AppEnv(name, a), defaults.BackupLocationVar)
 	if dir == "" {
-		dir, _ = config.EnvFileValue(filepath.Join(cfg.AppDir(a), defaults.AppEnvFile), defaults.BackupLocationVar)
+		dir, _ = config.EnvFileValue(cfg.EnvFile(name, a), defaults.BackupLocationVar)
 	}
 	if dir == "" {
 		return ""
@@ -40,7 +40,7 @@ var safetyName = regexp.MustCompile(`-` + defaults.BackupReservedTag + `-\d{8}-\
 // the folder is only this app's, else name. An app's own slug (contract §3) needn't be its name in
 // hl.yml, e.g. after the app is renamed. The folder is the app's own when no other app in hl.yml
 // uses it and it is in the app's folder, or it or its parent is named after the app (as with
-// data/<app>/backups and <folder>/${HL_APP}).
+// apps/<app>/backups and <folder>/${HL_APP}).
 func archiveSlug(cfg *config.Config, name string, a *config.App, dir string) string {
 	for _, n := range cfg.Names() {
 		if n != name && backupDir(cfg, n, cfg.Apps[n]) == dir {
@@ -125,7 +125,7 @@ type appBackup struct {
 	unconfigured bool
 	age          string // "3h ago", "2d ago !", "none"
 	stale        bool
-	// local: its BACKUP_LOCATION is inside the homelab's data folder, on this machine's disk.
+	// local: its BACKUP_LOCATION is inside the homelab, on this machine's disk.
 	local bool
 	dir   string
 	// file is the newest archive's name in dir, "" without one.
@@ -158,13 +158,12 @@ func backupOf(cfg *config.Config, inv *inventory, name string, a *config.App, no
 	if b.problem = backupFolderProblem(dir); b.problem != "" {
 		b.age, b.stale = "failing !", true
 	}
-	root := cfg.DataRoot()
-	b.local = dir == root || strings.HasPrefix(dir, root+string(filepath.Separator))
+	b.local = cfg.Holds(dir)
 	return b
 }
 
 // onlyLocal reports whether there are apps with backups and every one keeps them in the
-// homelab's data folder. A path check, not a disk check: a synced folder on this disk is fine.
+// homelab. A path check, not a disk check: a synced folder on this disk is fine.
 func onlyLocal(bs []appBackup) bool {
 	n := 0
 	for _, b := range bs {

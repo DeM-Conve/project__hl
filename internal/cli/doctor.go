@@ -174,6 +174,11 @@ func doctor(ctx context.Context) error {
 			contracts[n] = !errors.Is(err, errNoContract)
 		}
 	}
+	for _, n := range cfg.Names() {
+		if exists(cfg.OldDataDir(n)) && !cfg.HomeTaken(n) {
+			c.note(fmt.Sprintf("%s's data is in %s/%s, the old place - to move it to %s/%s: hl down %s, then hl init", n, defaults.DataDir, n, defaults.AppsDir, n, n))
+		}
+	}
 	doctorBackups(c, cfg, inv, contracts)
 	return c.result()
 }
@@ -209,9 +214,9 @@ func doctorBackups(c *checks, cfg *config.Config, inv *inventory, contracts map[
 		default:
 			c.ok(fmt.Sprintf("app %s: newest backup %s", n, b.age))
 		}
-		// Outside data/ but on the same disk: fine for a synced folder, not for a plain one.
+		// Outside the homelab but on the same disk: fine for a synced folder, not for a plain one.
 		if b.known && !b.local {
-			if same, ok := fsutil.SameDevice(b.dir, cfg.DataRoot()); ok && same {
+			if same, ok := fsutil.SameDevice(b.dir, cfg.Dir); ok && same {
 				c.note(fmt.Sprintf("%s backups are on the same disk as your data - fine only if %s is synced off this machine", n, tilde(b.dir)))
 			}
 		}
@@ -224,7 +229,7 @@ func doctorBackups(c *checks, cfg *config.Config, inv *inventory, contracts map[
 		}
 	}
 	if onlyLocal(bs) {
-		c.warn("backups are only on this disk ("+defaults.DataDir+"/<app>/backups): losing the machine loses them",
+		c.warn("backups are only on this disk ("+defaults.AppsDir+"/<app>/"+defaults.BackupsDir+"): losing the machine loses them",
 			"keep them on a drive or a synced folder: "+localHint(cfg))
 	}
 }

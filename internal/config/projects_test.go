@@ -57,7 +57,7 @@ func TestWriteNewIsMinimal(t *testing.T) {
 			t.Errorf("a new hl.yml should not have %q:\n%s", unwanted, text)
 		}
 	}
-	for _, want := range []string{"version: 1", "projects: [~/code]", "strip_prefix: [project__]", "apps: {}"} {
+	for _, want := range []string{"version: 2", "projects: [~/code]", "strip_prefix: [project__]", "apps: {}"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("hl.yml lacks %q:\n%s", want, text)
 		}

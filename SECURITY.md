@@ -33,7 +33,10 @@ as it's ready. You'll be credited in the advisory unless you'd rather not be.
   socket still reveals every container's configuration, including environment variables.
 - hl has no TLS in v0.1. To reach apps over an untrusted network, put hl behind your own HTTPS
   proxy ([guide](docs/guides/behind-https.md)).
-- hl reads apps' own `.env` files (where their secrets belong) but never writes or copies secrets;
+- Apps' secrets are in `apps/<app>/.env` in the homelab, in plain text, readable by you only. hl copies
+  an app's own `.env` there once and changes it only on `hl set <app> --secret`, which takes no value on
+  the command line and prints none. The homelab's `.gitignore` lets git have these files: keep that
+  repository private;
   `hl status <app> --compose` prints the resolved config, including those values - mind where you paste it.
 - Release archives come with `checksums.txt` (sha256) to check a download against, and an SPDX
   SBOM per archive.

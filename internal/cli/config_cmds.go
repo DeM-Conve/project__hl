@@ -25,8 +25,8 @@ func upgradeConfig(dir string) error {
 		return err
 	}
 	if from != defaults.ConfigVersion {
-		fmt.Fprintf(stderr, "%snote:%s upgraded %s to version %d (added `version: %d` at the top; nothing else changed)\n",
-			yellow, reset, config.FileName, defaults.ConfigVersion, defaults.ConfigVersion)
+		fmt.Fprintf(stderr, "%snote:%s upgraded %s to version %d (only its version: line changed); an older hl refuses it now\n",
+			yellow, reset, config.FileName, defaults.ConfigVersion)
 	}
 	return nil
 }
@@ -73,7 +73,8 @@ func scopesHelp() string {
 }
 
 func setCmd() *cobra.Command {
-	return &cobra.Command{
+	var secrets []string
+	c := &cobra.Command{
 		Use:   "set [<app>|proxy] key=value...",
 		Short: "Change or remove settings of an app, the proxy or the homelab (keeps hl.yml's comments; checks the result first)",
 		Long: `Change settings in hl.yml without opening it. ` + scopesHelp() + `
@@ -88,11 +89,24 @@ Docker project, so it needs this homelab's apps and proxy stopped.
   hl set env.TZ=Europe/Berlin
   hl set projects+=~/src ignore+='scratch-*'
   hl set my-app routing= env.TZ=     # remove them: the defaults apply
-  hl set proxy port=`,
+  hl set proxy port=
+
+Passwords and tokens go into the app's .env in the homelab (apps/<app>/.env), never into
+hl.yml. hl asks for the value, or reads it from stdin; hl status <app> lists the names.
+
+  hl set my-app --secret DB_PASSWORD
+  hl set my-app --secret API_TOKEN < token.txt
+  hl set my-app --secret DB_PASSWORD=     # remove it`,
 		Args:              cobra.MinimumNArgs(1),
 		ValidArgsFunction: completeSetKeys(true),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			scope, kvs := args[0], args[1:]
+			if len(secrets) > 0 {
+				if len(kvs) > 0 || strings.Contains(scope, "=") {
+					return &usageError{err: errors.New("--secret goes with an app's name and nothing else: hl set <app> --secret KEY"), cmd: "hl set"}
+				}
+				return setSecrets(cmd.Context(), cmd.InOrStdin(), scope, secrets)
+			}
 			if strings.Contains(scope, "=") {
 				// App names have no "=": no app given, the shared settings.
 				scope, kvs = config.HomelabScope, args
@@ -122,6 +136,8 @@ Docker project, so it needs this homelab's apps and proxy stopped.
 			return editScope(cmd.Context(), scope, changes)
 		},
 	}
+	c.Flags().StringArrayVar(&secrets, "secret", nil, "set a variable of the app's .env in the homelab, asking for its value (KEY= removes it)")
+	return c
 }
 
 // unknownScope is the usage error for `hl set <x>` or `hl set <x>=` with nothing after it, where
@@ -400,7 +416,7 @@ func warnDotEnvOverridden(cfg *config.Config) {
 		if ownsEnv(a, defaults.BackupLocationVar) {
 			continue
 		}
-		v, _ := config.EnvFileValue(filepath.Join(cfg.AppDir(a), defaults.AppEnvFile), defaults.BackupLocationVar)
+		v, _ := config.EnvFileValue(cfg.EnvFile(n, a), defaults.BackupLocationVar)
 		if v != "" {
 			keep = append(keep, "hl set "+n+" 'env."+defaults.BackupLocationVar+"="+v+"'")
 		}
@@ -489,10 +505,21 @@ func renameApp(ctx context.Context, home, old, new string) error {
 		return withHint(fmt.Errorf("%s would use Docker project %s, which exists already", new, pn),
 			"pick another name, or remove that project (`docker compose -p %s down`)", pn)
 	}
-	oldData, newData := cfg.DataDir(old), cfg.DataDir(new)
-	if exists(newData) {
-		return withHint(fmt.Errorf("%s exists already, and %s's data would move there", newData, old),
-			"move or remove that folder, or pick another name")
+	// Its folder in apps/, and in the old layout its data folder.
+	type move struct{ from, to string }
+	var moves []move
+	oldState := cfg.OldLayout(old) && !cfg.HomeTaken(old)
+	if !cfg.HomeTaken(old) {
+		moves = append(moves, move{cfg.AppHome(old), cfg.AppHome(new)})
+	}
+	if cfg.OldLayout(old) {
+		moves = append(moves, move{cfg.OldDataDir(old), cfg.OldDataDir(new)})
+	}
+	for _, to := range []string{cfg.AppHome(new), cfg.OldDataDir(new)} {
+		if exists(to) {
+			return withHint(fmt.Errorf("%s exists already, and %s's data would move there", to, old),
+				"move or remove that folder, or pick another name")
+		}
 	}
 	// hl.yml first: it is checked (a clash with another app's host or project) and
 	// nothing has moved if it is refused.
@@ -500,20 +527,29 @@ func renameApp(ctx context.Context, home, old, new string) error {
 		return withHint(err, "pick another name: hl set %s name=<name>", old)
 	}
 	say("renamed apps.%s to apps.%s", old, new)
-	if exists(oldData) {
-		if err := os.Rename(oldData, newData); err != nil {
-			if rerr := config.RenameApp(home, new, old); rerr != nil {
-				return fmt.Errorf("moving %s to %s: %w (and hl.yml couldn't be put back: %v)", oldData, newData, err, rerr)
-			}
-			return fmt.Errorf("moving %s to %s: %w - hl.yml is unchanged", oldData, newData, err)
+	for i, m := range moves {
+		if !exists(m.from) {
+			continue
 		}
-		say("moved its data to %s", newData)
+		if err := os.Rename(m.from, m.to); err != nil {
+			err = fmt.Errorf("moving %s to %s: %w", m.from, m.to, err)
+			for _, done := range moves[:i] {
+				if exists(done.to) {
+					err = errors.Join(err, os.Rename(done.to, done.from))
+				}
+			}
+			if rerr := config.RenameApp(home, new, old); rerr != nil {
+				return fmt.Errorf("%w (and hl.yml couldn't be put back: %v)", err, rerr)
+			}
+			return fmt.Errorf("%w - hl.yml is unchanged", err)
+		}
+		say("moved its data to %s", m.to)
 	}
 	// Generated files and the build record: disposable, but moving them saves a rebuild.
-	removeState(cfg, new)
-	if config.ForeignState(cfg.Dir) == nil && exists(cfg.StateDir(old)) {
-		if err := os.Rename(cfg.StateDir(old), cfg.StateDir(new)); err != nil {
-			warn("%s stays where it is: %v", cfg.StateDir(old), err)
+	if from, to := cfg.OldStateDir(old), cfg.OldStateDir(new); oldState && config.ForeignState(cfg.Dir) == nil && exists(from) {
+		_ = os.RemoveAll(to)
+		if err := os.Rename(from, to); err != nil {
+			warn("%s stays where it is: %v", from, err)
 		}
 	}
 	return nil

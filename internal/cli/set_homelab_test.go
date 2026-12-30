@@ -20,7 +20,7 @@ func TestSetHomelabSettings(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	lab := f.lab("lab", "# my homelab\nversion: 1\napps: {} # none yet\n")
+	lab := f.lab("lab", "# my homelab\nversion: 2\napps: {} # none yet\n")
 	load := func() *config.Config {
 		t.Helper()
 		cfg, err := config.Load(lab)
@@ -78,12 +78,12 @@ func TestSetHomelabSettings(t *testing.T) {
 // scan_depth is a removed key: projects folders are looked into one level deep.
 func TestScanDepthIsRemoved(t *testing.T) {
 	f := newFake(t)
-	lab := f.lab("lab", "version: 1\nscan_depth: 2\napps: {}\n")
+	lab := f.lab("lab", "version: 2\nscan_depth: 2\napps: {}\n")
 	r := f.hl("status")
 	contains(t, "status", r.errOut, "scan_depth: removed from hl", "`hl set projects+=<folder>`", "`hl set scan_depth=`")
 	r = f.must("set", "scan_depth=")
 	contains(t, "unset", r.out, "unset scan_depth", "note: scan_depth was not a known setting")
-	if got := f.read(filepath.Join(lab, config.FileName)); got != "version: 1\napps: {}\n" {
+	if got := f.read(filepath.Join(lab, config.FileName)); got != "version: 2\napps: {}\n" {
 		t.Errorf("hl.yml:\n%s", got)
 	}
 	f.must("status")
@@ -98,7 +98,7 @@ func TestSetPathRelativeToCurrentFolder(t *testing.T) {
 	f := newFake(t)
 	a := f.app("a", webModel2)
 	b := f.app("b", webModel2)
-	lab := f.lab("lab", "version: 1\napps:\n  a: {path: '"+a+"'}\n")
+	lab := f.lab("lab", "version: 2\napps:\n  a: {path: '"+a+"'}\n")
 	sub := filepath.Join(lab, "sub")
 	if err := os.MkdirAll(filepath.Join(lab, "apps", "c"), 0o755); err != nil {
 		t.Fatal(err)
@@ -132,7 +132,7 @@ func TestSetNameOnlyWhileNothingRuns(t *testing.T) {
 	f := newFake(t)
 	a := f.app("a", webModel2)
 	lab := f.lab("lab", "apps:\n  a: {path: '"+a+"'}\n")
-	f.containers(ctr("hl-a", "web", "running", "Up", filepath.Join(lab, "generated", "a", "override.yml")))
+	f.containers(ctr("hl-a", "web", "running", "Up", filepath.Join(lab, "apps", "a", "generated", "override.yml")))
 	r := f.hl("set", "name=lab2")
 	if r.code != 1 {
 		t.Fatalf("want a refusal: %s", r)
@@ -156,7 +156,7 @@ func TestSetNameOnlyWhileNothingRuns(t *testing.T) {
 func TestSetMistakes(t *testing.T) {
 	f := newFake(t)
 	a := f.app("a", webModel2)
-	lab := f.lab("lab", "version: 1\nproxy:\n  port: 8080\napps:\n  a: {path: '"+a+"'}\n")
+	lab := f.lab("lab", "version: 2\nproxy:\n  port: 8080\napps:\n  a: {path: '"+a+"'}\n")
 	before := f.read(filepath.Join(lab, config.FileName))
 	for _, c := range []struct {
 		args []string
@@ -209,15 +209,15 @@ func TestSetMistakes(t *testing.T) {
 func TestRenameApp(t *testing.T) {
 	f := newFake(t)
 	a := f.app("a", webModel2)
-	lab := f.lab("lab", "version: 1\nproxy: {routing: host}\napps:\n  # the blog\n  a: {path: '"+a+"', port: 80} # mine\n  b: {path: '"+a+"', host: c.localhost}\n")
-	for _, d := range []string{filepath.Join(lab, "data", "a", "pgdata"), filepath.Join(lab, "generated", "a")} {
+	lab := f.lab("lab", "version: 2\nproxy: {routing: host}\napps:\n  # the blog\n  a: {path: '"+a+"', port: 80} # mine\n  b: {path: '"+a+"', host: c.localhost}\n")
+	for _, d := range []string{filepath.Join(lab, "apps", "a", "data", "pgdata"), filepath.Join(lab, "apps", "a", "generated")} {
 		if err := os.MkdirAll(d, 0o755); err != nil {
 			t.Fatal(err)
 		}
 	}
 
 	// Running: refused, nothing moves.
-	f.containers(ctr("hl-a", "web", "running", "Up", filepath.Join(lab, "generated", "a", "override.yml")))
+	f.containers(ctr("hl-a", "web", "running", "Up", filepath.Join(lab, "apps", "a", "generated", "override.yml")))
 	r := f.hl("set", "a", "name=c")
 	if r.code != 1 {
 		t.Fatalf("want a refusal while it runs: %s", r)
@@ -241,22 +241,22 @@ func TestRenameApp(t *testing.T) {
 			t.Errorf("%v: want exit %d and %q: %s", bad.args, bad.code, bad.want, r)
 		}
 	}
-	if err := os.MkdirAll(filepath.Join(lab, "data", "d"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(lab, "apps", "d", "data"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	if r := f.hl("set", "a", "name=d"); r.code != 1 || !strings.Contains(r.errOut, "exists already") {
 		t.Errorf("data folder taken: %s", r)
 	}
-	if !strings.Contains(f.read(filepath.Join(lab, config.FileName)), "  a: {") || !exists(filepath.Join(lab, "data", "a", "pgdata")) {
+	if !strings.Contains(f.read(filepath.Join(lab, config.FileName)), "  a: {") || !exists(filepath.Join(lab, "apps", "a", "data", "pgdata")) {
 		t.Fatal("a refused rename changed something")
 	}
 
 	r = f.must("set", "a", "name=e")
-	contains(t, "rename", r.out, "renamed apps.a to apps.e", "moved its data to "+filepath.Join(lab, "data", "e"), "apply it: hl up e")
+	contains(t, "rename", r.out, "renamed apps.a to apps.e", "moved its data to "+filepath.Join(lab, "apps", "e"), "apply it: hl up e")
 	y := f.read(filepath.Join(lab, config.FileName))
 	contains(t, "hl.yml", y, "# the blog", "e: {path: '"+a+"', port: 80} # mine")
 	lacks(t, "hl.yml", y, "  a: {")
-	if !exists(filepath.Join(lab, "data", "e", "pgdata")) || exists(filepath.Join(lab, "data", "a")) || !exists(filepath.Join(lab, "generated", "e")) {
+	if !exists(filepath.Join(lab, "apps", "e", "data", "pgdata")) || exists(filepath.Join(lab, "apps", "a", "data")) || !exists(filepath.Join(lab, "apps", "e", "generated")) {
 		t.Error("data and .hl/ didn't move")
 	}
 }
@@ -266,7 +266,7 @@ func TestRenameApp(t *testing.T) {
 func TestRemoveUnknownKeyInFile(t *testing.T) {
 	f := newFake(t)
 	dir := f.app("blog", `{"services":{"web":{"ports":[{"target":80}]}}}`)
-	lab := f.lab("lab", "# my lab\n\nversion: 1\nprojects_old: [x]\nenv: {TZ: UTC}\n\nproxy:\n  port: 8080\n  prot: 1\n\napps:\n  blog:\n    path: "+dir+"\n    servce: web\n")
+	lab := f.lab("lab", "# my lab\n\nversion: 2\nprojects_old: [x]\nenv: {TZ: UTC}\n\nproxy:\n  port: 8080\n  prot: 1\n\napps:\n  blog:\n    path: "+dir+"\n    servce: web\n")
 	if r := f.hl("status"); r.code != 1 || !strings.Contains(r.errOut, "prot") {
 		t.Fatalf("an unknown key should be refused: %s", r)
 	}
@@ -276,7 +276,7 @@ func TestRemoveUnknownKeyInFile(t *testing.T) {
 	contains(t, "unset blog servce", r.out, "note: apps.blog.servce was not a known setting")
 	r = f.must("set", "projects_old=")
 	contains(t, "unset projects_old", r.out, "note: projects_old was not a known setting")
-	if got := f.read(filepath.Join(lab, "hl.yml")); got != "# my lab\n\nversion: 1\nenv: {TZ: UTC}\n\nproxy:\n  port: 8080\n\napps:\n  blog:\n    path: "+dir+"\n" {
+	if got := f.read(filepath.Join(lab, "hl.yml")); got != "# my lab\n\nversion: 2\nenv: {TZ: UTC}\n\nproxy:\n  port: 8080\n\napps:\n  blog:\n    path: "+dir+"\n" {
 		t.Errorf("hl.yml:\n%s", got)
 	}
 	f.must("status")

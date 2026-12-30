@@ -66,9 +66,9 @@ func printPlan(out io.Writer, cfg *config.Config, plan []scan.Action) {
 			}
 		case scan.Move:
 			fmt.Fprintf(w, "  ~ moved\t%s\t%s -> %s\tsame service and port; keeps its settings and %s\n", a.Name, shortPath(cfg, a.Old), shortPath(cfg, a.Path),
-				relTo(cfg.Dir, cfg.DataDir(a.Name)))
+				relTo(cfg.Dir, leftOf(cfg, a.Name)))
 		case scan.Remove:
-			fmt.Fprintf(w, "  - remove\t%s\t%s\tfolder gone; %s stays\n", a.Name, shortPath(cfg, a.Path), relTo(cfg.Dir, cfg.DataDir(a.Name)))
+			fmt.Fprintf(w, "  - remove\t%s\t%s\tfolder gone; %s stays\n", a.Name, shortPath(cfg, a.Path), relTo(cfg.Dir, leftOf(cfg, a.Name)))
 		case scan.Update:
 			fmt.Fprintf(w, "  ~ update\t%s\t%s\t%s -> %s\n", a.Name, shortPath(cfg, a.Path), a.Old, pinned(a.Service, a.Port))
 		case scan.Skip:
@@ -124,6 +124,7 @@ func applyPlan(out io.Writer, cfg *config.Config, plan []scan.Action) error {
 				noBase = append(noBase, a.Name)
 			}
 			fmt.Fprintf(out, "added %s\n", a.Name) // its env was in the plan
+			cfg.Apps[a.Name] = &config.App{Path: a.Path}
 		case scan.Remove:
 			name := cfg.ProjectName(a.Name)
 			if inv, err := containers(context.Background()); err == nil && inv.owner(cfg, name) == "" && len(inv.of(name)) > 0 {
@@ -136,7 +137,7 @@ func applyPlan(out io.Writer, cfg *config.Config, plan []scan.Action) error {
 				return err
 			}
 			removeState(cfg, a.Name)
-			fmt.Fprintf(out, "removed %s; its data stays in %s\n", a.Name, relTo(cfg.Dir, cfg.DataDir(a.Name)))
+			fmt.Fprintf(out, "removed %s; its data stays in %s\n", a.Name, relTo(cfg.Dir, leftOf(cfg, a.Name)))
 		case scan.Update:
 			if err := config.PinApp(cfg.Dir, a.Name, a.Service, a.Port); err != nil {
 				return err

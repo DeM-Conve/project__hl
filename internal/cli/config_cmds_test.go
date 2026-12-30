@@ -117,11 +117,11 @@ func TestAddUpgradesOldFileWithAMessage(t *testing.T) {
 	if err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
-	if !strings.Contains(out, "upgraded hl.yml to version 1") {
+	if !strings.Contains(out, "upgraded hl.yml to version 2") {
 		t.Errorf("no upgrade message:\n%s", out)
 	}
 	got := hlYML(t, home)
-	if !strings.Contains(got, "version: 1") || !strings.Contains(got, "# my homelab") || !strings.Contains(got, "my-app:") {
+	if !strings.Contains(got, "version: 2") || !strings.Contains(got, "# my homelab") || !strings.Contains(got, "my-app:") {
 		t.Errorf("hl.yml after add:\n%s", got)
 	}
 	// A current file: no message.
@@ -132,7 +132,7 @@ func TestAddUpgradesOldFileWithAMessage(t *testing.T) {
 
 // Every command checks hl.yml and lists every problem with its line; there is no separate check.
 func TestEveryCommandChecksHlYml(t *testing.T) {
-	home, _ := homelab(t, "version: 1\nproxy:\n  bnd: 0.0.0.0\napps:\n  my-app: {path: ~/code/my-app, port: 0}\n")
+	home, _ := homelab(t, "version: 2\nproxy:\n  bnd: 0.0.0.0\napps:\n  my-app: {path: ~/code/my-app, port: 0}\n")
 	out, err := run(t, "", "status")
 	if err == nil {
 		t.Fatalf("want the problems:\n%s", out)
@@ -153,13 +153,13 @@ func TestSetAndRemove(t *testing.T) {
 	if err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
-	for _, want := range []string{"set apps.my-app.port = 8080", "upgraded hl.yml to version 1", "hl up my-app"} {
+	for _, want := range []string{"set apps.my-app.port = 8080", "upgraded hl.yml to version 2", "hl up my-app"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q:\n%s", want, out)
 		}
 	}
 	got := hlYML(t, home)
-	for _, want := range []string{"# my homelab", "# the folder", "routing: host", "port: 8080", "TZ: UTC", "version: 1"} {
+	for _, want := range []string{"# my homelab", "# the folder", "routing: host", "port: 8080", "TZ: UTC", "version: 2"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q:\n%s", want, got)
 		}
@@ -190,7 +190,7 @@ func TestSetAndRemove(t *testing.T) {
 }
 
 func TestSetProxyAndSharedEnv(t *testing.T) {
-	home, _ := homelab(t, "version: 1\n# the proxy\nproxy:\n  bind: 127.0.0.1  # loopback\napps:\n  my-app:\n    path: ~/code/my-app\n")
+	home, _ := homelab(t, "version: 2\n# the proxy\nproxy:\n  bind: 127.0.0.1  # loopback\napps:\n  my-app:\n    path: ~/code/my-app\n")
 	out, err := run(t, "", "set", "proxy", "port=8082", "subnet=172.31.0.0/16", "bind=0.0.0.0")
 	if err != nil {
 		t.Fatalf("%v\n%s", err, out)
@@ -268,7 +268,7 @@ func TestSetProxyAndSharedEnv(t *testing.T) {
 
 // compose+= on an app that names no compose file keeps the one compose picks.
 func TestSetComposeAddKeepsTheDetectedFile(t *testing.T) {
-	home, appDir := homelab(t, "version: 1\napps:\n  my-app:\n    path: ~/code/my-app\n")
+	home, appDir := homelab(t, "version: 2\napps:\n  my-app:\n    path: ~/code/my-app\n")
 	if err := os.WriteFile(filepath.Join(appDir, "compose.dev.yml"), []byte("services: {}\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -309,7 +309,7 @@ func TestSetComposeAddKeepsTheDetectedFile(t *testing.T) {
 }
 
 func TestRemoveFromAppNamedLikeASharedKey(t *testing.T) {
-	home, _ := homelab(t, "version: 1\nenv:\n  TZ: UTC\napps:\n  env.tz:\n    path: ~/code/my-app\n    prefix: /x\n")
+	home, _ := homelab(t, "version: 2\nenv:\n  TZ: UTC\napps:\n  env.tz:\n    path: ~/code/my-app\n    prefix: /x\n")
 	if out, err := run(t, "", "set", "env.tz", "prefix="); err != nil || !strings.Contains(out, "unset apps.env.tz.prefix") {
 		t.Fatalf("%v\n%s", err, out)
 	}
@@ -325,7 +325,7 @@ const twoServices = `{"services": {
 
 func TestAddAsksWhenItHasToGuess(t *testing.T) {
 	fakeDocker(t, twoServices)
-	home, appDir := homelab(t, "version: 1\napps: {}\n")
+	home, appDir := homelab(t, "version: 2\napps: {}\n")
 	onTerminal(t)
 	// Enter takes the usual pick (web); then port 2 of 80, 443.
 	out, err := run(t, "\n2\n", "add", appDir)
@@ -344,7 +344,7 @@ func TestAddAsksWhenItHasToGuess(t *testing.T) {
 
 func TestAddPicksByNumberAndFlagsWin(t *testing.T) {
 	fakeDocker(t, twoServices)
-	home, appDir := homelab(t, "version: 1\napps: {}\n")
+	home, appDir := homelab(t, "version: 2\napps: {}\n")
 	onTerminal(t)
 	if out, err := run(t, "1\n", "add", appDir); err != nil {
 		t.Fatalf("%v\n%s", err, out)
@@ -361,7 +361,7 @@ func TestAddPicksByNumberAndFlagsWin(t *testing.T) {
 
 func TestAddWithoutTerminalNamesTheFlag(t *testing.T) {
 	fakeDocker(t, twoServices)
-	home, appDir := homelab(t, "version: 1\napps: {}\n")
+	home, appDir := homelab(t, "version: 2\napps: {}\n")
 	before := hlYML(t, home)
 	// web is a usual web name, so it is picked; its two ports still need --port.
 	out, err := run(t, "", "add", appDir)
@@ -413,11 +413,11 @@ func TestRemovedFlags(t *testing.T) {
 
 func TestAddAndCheckRefuseReservedNames(t *testing.T) {
 	fakeDocker(t, oneService)
-	home, appDir := homelab(t, "version: 1\napps:\n  proxy: {path: ~/code/my-app}\n")
+	home, appDir := homelab(t, "version: 2\napps:\n  proxy: {path: ~/code/my-app}\n")
 	if out, err := run(t, "", "status"); err == nil || !strings.Contains(err.Error(), "apps.proxy: app name \"proxy\" is reserved") {
 		t.Errorf("status: %v\n%s", err, out)
 	}
-	if err := os.WriteFile(filepath.Join(home, config.FileName), []byte("version: 1\napps: {}\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(home, config.FileName), []byte("version: 2\napps: {}\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if out, err := run(t, "", "add", appDir, "name=proxy"); err == nil || !strings.Contains(err.Error(), "reserved") {

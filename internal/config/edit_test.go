@@ -45,12 +45,12 @@ apps:
 		t.Fatalf("Upgrade = %d, %v", from, err)
 	}
 	got := read(t, dir)
-	for _, want := range []string{"# my homelab", "# only this machine", "# keep me", "# the app", "version: 1"} {
+	for _, want := range []string{"# my homelab", "# only this machine", "# keep me", "# the app", "version: 2"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q after upgrade:\n%s", want, got)
 		}
 	}
-	if strings.Index(got, "# my homelab") > strings.Index(got, "version: 1") {
+	if strings.Index(got, "# my homelab") > strings.Index(got, "version: 2") {
 		t.Errorf("the file's header comment should stay on top:\n%s", got)
 	}
 	c, err := Load(dir)
@@ -88,5 +88,16 @@ func TestOldFileStillLoads(t *testing.T) {
 	c, err := Load(write(t, "apps:\n  my-app: {path: ~/code/my-app}\n"))
 	if err != nil || c.Version != 0 {
 		t.Fatalf("%+v, %v", c, err)
+	}
+}
+
+// Version 1 only differs in where the apps' data is: the line changes, nothing else.
+func TestUpgradeFromVersion1(t *testing.T) {
+	dir := write(t, "# mine\nversion: 1 # format\napps: {}\n")
+	if from, err := Upgrade(dir); err != nil || from != 1 {
+		t.Fatalf("%d %v", from, err)
+	}
+	if got := read(t, dir); got != "# mine\nversion: 2 # format\napps: {}\n" {
+		t.Errorf("%q", got)
 	}
 }

@@ -43,7 +43,7 @@ func (c *Config) hostTZ(name string, a *App) (zone, source string) {
 	if _, ok := a.Env[defaults.TZEnv]; ok {
 		return "", ""
 	}
-	if setsVar(filepath.Join(c.AppDir(a), defaults.AppEnvFile), defaults.TZEnv) {
+	if setsVar(c.EnvFile(name, a), defaults.TZEnv) {
 		return "", ""
 	}
 	return HostTimeZone()

@@ -65,6 +65,10 @@ here changes (a release, a pending item done, a question answered). Last reviewe
   Cycle 2 (2026-12-04): the contract has an optional `user_rows` manifest key, scheduled runs
   skip an app with no user data, `BACKUP_KEEP_HOURS`; `hl restore <app> latest` refuses an empty latest when an older archive
   has data (exit 2), reading the manifest from the archive on the host.
+- **A folder per app** (2026-12-30): `apps/<app>/{.env,backups,data,generated}`, `hl set <app> --secret`,
+  `HL_BACKUPS`, hl.yml version 2, and the move from `data/<app>` in `hl init`. Tried with real Docker on
+  Linux, a folder of another uid included. A file an app mounts or uses as a build secret
+  (`./.env:/app/.env`) is still the app's own: only `env_file` and interpolation use the homelab's.
 - **Backup rotation** (2026-12-30): hl deletes old archives itself (`keep_backups`, 3 by default,
   per app too): after `hl backup` and `hl restore`, and from the `hl_backup-rotation` container for
   scheduled backups (`internal/rotation`). Apps get `BACKUP_KEEP_LAST=1000000`, so they delete

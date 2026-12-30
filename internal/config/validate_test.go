@@ -68,7 +68,7 @@ func TestCheckSyntaxAndShape(t *testing.T) {
 		"proxy:\n  bind: [\n":                         "not valid YAML",
 		"- a\n- b\n":                                  "at the top",
 		"apps:\n  my-app: [x]\n":                      "expected settings",
-		"version: 2\n":                                "update hl",
+		"version: 3\n":                                "update hl",
 		"env: [TZ=UTC]\n":                             "expected a list of key: value",
 		"proxy:\n  port: [80]\n":                      "single value",
 		"apps:\n  my-app: {}\n":                       "path is required",

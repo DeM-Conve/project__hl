@@ -33,7 +33,7 @@ service and port pick what the proxy forwards to when hl can't tell on its own.
 hl also fills in apps.<app>.env from the variables the compose file uses:
 <X>_BASE_PATH gets ${HL_PREFIX} (path routing), <X>_URL ${HL_URL} (when
 <X>_BASE_PATH exists too) and DATA_LOCATION ${HL_DATA}. (BACKUP_LOCATION isn't
-written: hl gives it ${HL_DATA}/backups unless something sets it.) env.NAME=value sets one more (or another value) and wins over
+written: hl gives it ${HL_BACKUPS} unless something sets it.) env.NAME=value sets one more (or another value) and wins over
 the mapped ones; env.NAME= with no value leaves that variable out.`,
 		Example: `  hl add ~/code/blog
   hl add ~/code/wiki routing=host env.TZ=Europe/Berlin 'env.WIKI_TITLE=My wiki'
@@ -160,6 +160,12 @@ the mapped ones; env.NAME= with no value leaves that variable out.`,
 				say("url: %s/", cfg.URL(name, &a))
 			}
 			printEnv(stdout, "", a.Env)
+			if err := ignoreApps(cfg); err != nil {
+				return err
+			}
+			if err := importEnv(cmd.Context(), stdout, cfg, []string{name}); err != nil {
+				return err
+			}
 			if cfg.Routing(&a) != config.RoutingNone && !scan.LooksWeb(a.Service, a.Port) {
 				// The heuristic hl init skips such folders by.
 				warn("not a web app? (service %s, port %d) - run it without the proxy: hl set %s routing=none", a.Service, a.Port, name)
@@ -243,7 +249,7 @@ func sameCompose(a, b []string) bool { return strings.Join(a, ",") == strings.Jo
 func removeCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:               "remove <app>",
-		Short:             "Stop an app and remove it from hl.yml; its data stays in data/<app>",
+		Short:             "Stop an app and remove it from hl.yml; its data stays in apps/<app>",
 		Args:              cobra.ExactArgs(1),
 		ValidArgsFunction: completeApp,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -290,8 +296,8 @@ func removeCmd() *cobra.Command {
 					return err
 				}
 			}
-			if exists(cfg.DataDir(name)) {
-				say("removed %s; its data is still in %s", name, cfg.DataDir(name))
+			if left := leftOf(cfg, name); exists(left) {
+				say("removed %s; its data is still in %s", name, left)
 			} else {
 				say("removed %s", name)
 			}
@@ -307,6 +313,14 @@ func removeCmd() *cobra.Command {
 			return nil
 		},
 	}
+}
+
+// leftOf is the folder a removed app's data and .env stay in.
+func leftOf(cfg *config.Config, name string) string {
+	if cfg.OldLayout(name) {
+		return cfg.OldDataDir(name)
+	}
+	return cfg.AppHome(name)
 }
 
 // relTo is target relative to base when it is inside base, else absolute.

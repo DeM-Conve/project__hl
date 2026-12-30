@@ -175,8 +175,15 @@ func (inv *inventory) owner(cfg *config.Config, project string) string {
 }
 
 // homelabOf finds the homelab folder in a config_files label, whose last file is one hl
-// generated: <homelab>/generated/<app>/<file>. The label itself when it isn't.
+// generated: <homelab>/apps/<app>/generated/<file>, or <homelab>/generated/<app>/<file> (the
+// proxy, and apps in the old layout). The label itself when it isn't.
 func homelabOf(configFiles string) string {
+	if dir := filepath.Dir(configFiles); filepath.Base(dir) == defaults.StateDir {
+		if apps := filepath.Dir(filepath.Dir(dir)); filepath.Base(apps) == defaults.AppsDir {
+			home := filepath.Dir(apps)
+			return home[strings.LastIndex(home, ","+string(filepath.Separator))+1:]
+		}
+	}
 	// By position, not by searching for the name: an app may be called "generated".
 	state := filepath.Dir(filepath.Dir(configFiles))
 	if base := filepath.Base(state); base != defaults.StateDir && base != defaults.OldStateDir {

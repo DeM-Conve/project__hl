@@ -43,7 +43,7 @@ func backupLab(t *testing.T, containers ...string) (f *fake, lab string) {
 
 // backupContainers makes Docker list notes running and healthy.
 func backupContainers(f *fake, lab string) {
-	override := filepath.Join(lab, "generated", "notes", "override.yml")
+	override := filepath.Join(lab, "apps", "notes", "generated", "override.yml")
 	f.containers(ctr("hl-notes", "web", "running", "Up 1 minute (healthy)", override),
 		ctr("hl-notes", "db", "running", "Up 1 minute", override))
 }
@@ -71,12 +71,12 @@ func TestBackupAll(t *testing.T) {
 		t.Fatalf("want one backup create: %v", creates)
 	}
 	contains(t, "create", creates[0].String(), "--project-name hl-notes",
-		"--file "+filepath.Join(lab, "generated", "notes", "override.yml"))
-	if creates[0].Env["HL_DATA"] != filepath.Join(lab, "data", "notes") {
+		"--file "+filepath.Join(lab, "apps", "notes", "generated", "override.yml"))
+	if creates[0].Env["HL_DATA"] != filepath.Join(lab, "apps", "notes", "data") {
 		t.Errorf("not run with the app's env: %v", creates[0].Env)
 	}
 	// An app without the contract is only read: nothing is generated for it.
-	if _, err := os.Stat(filepath.Join(lab, "generated", "static")); err == nil {
+	if _, err := os.Stat(filepath.Join(lab, "apps", "static", "generated")); err == nil {
 		t.Errorf("hl backup prepared an app without the contract")
 	}
 }
@@ -353,13 +353,13 @@ func TestBackupLocation(t *testing.T) {
 	// Unset: the app still gets hl's default (its own schedule runs), written nowhere.
 	f.must("set", "env.BACKUP_LOCATION=")
 	f.must("up", "notes")
-	if want := filepath.Join(lab, "data", "notes", "backups"); !isDir(want) {
+	if want := filepath.Join(lab, "apps", "notes", "backups"); !isDir(want) {
 		t.Errorf("default folder not made: %s", want)
 	}
 	if strings.Contains(f.read(filepath.Join(lab, "hl.yml")), "BACKUP_LOCATION") {
 		t.Errorf("the default was written to hl.yml")
 	}
-	if r := f.must("status", "notes"); !strings.Contains(r.out, "BACKUP_LOCATION="+filepath.Join(lab, "data", "notes", "backups")+"  hl default: ${HL_DATA}/backups") {
+	if r := f.must("status", "notes"); !strings.Contains(r.out, "BACKUP_LOCATION="+filepath.Join(lab, "apps", "notes", "backups")+"  hl default: ${HL_BACKUPS}") {
 		t.Errorf("show doesn't say where the default comes from:\n%s", r.out)
 	}
 
@@ -418,7 +418,7 @@ func TestBackupSkipsStoppedApps(t *testing.T) {
 		t.Errorf("backed up a stopped app: %v", cs)
 	}
 
-	dir := filepath.Join(lab, "data", "notes", "backups")
+	dir := filepath.Join(lab, "apps", "notes", "backups")
 	touch(t, filepath.Join(dir, "notes-"+stamp(3*time.Hour)+".tar.gz"), time.Now())
 	r = f.must("backup")
 	contains(t, "stopped", r.out, "notes: not running, last backup 3h ago")
@@ -442,8 +442,8 @@ func TestBackupLocationElsewhereMakesNoLocalFolder(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(drive, "notes")); err != nil {
 		t.Errorf("the drive's folder wasn't made: %v", err)
 	}
-	if _, err := os.Stat(filepath.Join(lab, "data", "notes", "backups")); err == nil {
-		t.Errorf("made data/notes/backups, though BACKUP_LOCATION points elsewhere")
+	if _, err := os.Stat(filepath.Join(lab, "apps", "notes", "backups")); err == nil {
+		t.Errorf("made apps/notes/backups, though BACKUP_LOCATION points elsewhere")
 	}
 }
 
@@ -457,7 +457,7 @@ func TestSharedBackupLocation(t *testing.T) {
 	if err := os.Mkdir(drive, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	f.must("set", "notes", "env.BACKUP_LOCATION=${HL_DATA}/backups")
+	f.must("set", "notes", "env.BACKUP_LOCATION=${HL_BACKUPS}")
 	r := f.must("set", "env.BACKUP_LOCATION="+drive+"/${HL_APP}")
 	contains(t, "set", r.out, "note: these apps set their own BACKUP_LOCATION, which wins over this one", "  hl set notes env.BACKUP_LOCATION=\n")
 	r = f.must("status")
@@ -469,7 +469,7 @@ func TestSharedBackupLocation(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(drive, "static")); err == nil {
 		t.Errorf("made a backup folder for static, which has no backup contract")
 	}
-	if _, err := os.Stat(filepath.Join(lab, "data", "notes", "backups")); err != nil {
+	if _, err := os.Stat(filepath.Join(lab, "apps", "notes", "backups")); err != nil {
 		t.Errorf("notes' own folder wasn't made: %v", err)
 	}
 	r = f.must("set", "notes", "env.BACKUP_LOCATION=")

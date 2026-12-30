@@ -211,7 +211,7 @@ func FileVersion(b []byte) int {
 }
 
 // Upgrade brings <dir>/hl.yml to the current format and returns the version it had. Today that
-// only means adding `version: 1` at the top of an unversioned file; nothing else changes. A
+// only means setting `version:`, at the top of an unversioned file; nothing else changes. A
 // file that is already current is left untouched.
 func Upgrade(dir string) (from int, err error) {
 	path := filepath.Join(dir, FileName)
@@ -230,7 +230,7 @@ func Upgrade(dir string) (from int, err error) {
 	}
 	return from, editFile(dir, func(root *yaml.Node) error {
 		if v := lookup(root, "version"); v != nil {
-			// `version:` with no value.
+			// An older version, or `version:` with no value.
 			*v = yaml.Node{Kind: yaml.ScalarNode, Tag: "!!int", Value: strconv.Itoa(defaults.ConfigVersion), LineComment: v.LineComment}
 			return nil
 		}

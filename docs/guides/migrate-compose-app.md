@@ -2,7 +2,7 @@
 
 You already run an app with `docker compose up` in its folder, with its data in Docker volumes.
 This guide moves it behind hl without changing its compose file, and moves its data into the
-homelab's `data/` folder.
+homelab's `apps/<app>/data/` folder.
 
 What changes when hl runs the app:
 
@@ -11,7 +11,7 @@ What changes when hl runs the app:
 | Compose project | the folder's name, e.g. `my-app` | `hl-my-app` |
 | URL | `http://localhost:8080` | `http://localhost/my-app/` (or `http://my-app.localhost`) |
 | Host port | published by the app | none: only the proxy publishes a port |
-| Named volumes | Docker volumes `my-app_<volume>` | folders `<homelab>/data/my-app/<volume>` |
+| Named volumes | Docker volumes `my-app_<volume>` | folders `<homelab>/apps/my-app/data/<volume>` |
 | Bind mounts (`./uploads:/uploads`) | in the app's folder | unchanged, still in the app's folder |
 
 Because the project name changes, hl starts the app with **new, empty volumes**. Copy the data
@@ -39,18 +39,18 @@ hl add ~/code/my-app
 ## 3. Copy the data
 
 For each named volume, copy the old Docker volume into the folder hl will use. hl creates
-`data/<app>/<volume>` on the first command that prepares the app (`hl status my-app --compose` is enough):
+`apps/<app>/data/<volume>` on the first command that prepares the app (`hl status my-app --compose` is enough):
 
 ```sh
-hl status my-app --compose > /dev/null   # creates data/my-app/<volume> folders
+hl status my-app --compose > /dev/null   # creates apps/my-app/data/<volume> folders
 HOMELAB=~/homelab                      # your homelab folder: hl status prints it
 docker run --rm \
   -v my-app_db:/from:ro \
-  -v "$HOMELAB/data/my-app/db":/to \
+  -v "$HOMELAB/apps/my-app/data/db":/to \
   alpine sh -c 'cp -a /from/. /to/'
 ```
 
-Repeat with each volume name (`my-app_<volume>` -> `data/my-app/<volume>`). `cp -a` keeps owners
+Repeat with each volume name (`my-app_<volume>` -> `apps/my-app/data/<volume>`). `cp -a` keeps owners
 and permissions, which databases care about.
 
 ## 4. Start it through hl

@@ -156,10 +156,10 @@ func TestStaleProxyNetwork(t *testing.T) {
 func TestOwnerIsAPathPrefix(t *testing.T) {
 	cfg := &config.Config{Dir: "/srv/lab"}
 	for files, want := range map[string]string{
-		"/srv/lab/generated/proxy/compose.yml":                                     "",
-		"/code/blog/compose.yml,/srv/lab/generated/blog/override.yml":              "",
-		"/code/blog/compose.yml,/srv/lab/nest/srv/lab/generated/blog/override.yml": "/srv/lab/nest/srv/lab",
-		"/mnt/srv/lab/generated/proxy/compose.yml":                                 "/mnt/srv/lab",
+		"/srv/lab/generated/proxy/compose.yml":                                          "",
+		"/code/blog/compose.yml,/srv/lab/apps/blog/generated/override.yml":              "",
+		"/code/blog/compose.yml,/srv/lab/nest/srv/lab/apps/blog/generated/override.yml": "/srv/lab/nest/srv/lab",
+		"/mnt/srv/lab/generated/proxy/compose.yml":                                      "/mnt/srv/lab",
 	} {
 		inv := &inventory{byProject: map[string][]container{"p": {{configFiles: files}}}}
 		got := inv.owner(cfg, "p")

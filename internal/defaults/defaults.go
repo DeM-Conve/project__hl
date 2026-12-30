@@ -115,9 +115,14 @@ const (
 const (
 	// ConfigFile is the config file at the root of a homelab folder.
 	ConfigFile = "hl.yml"
-	// DataDir holds the apps' data: <homelab>/data/<app>/<volume>.
+	// AppsDir holds a folder per app: <homelab>/apps/<app>/ with its .env (AppEnvFile), BackupsDir,
+	// DataDir (a folder per volume) and StateDir.
+	AppsDir    = "apps"
+	BackupsDir = "backups"
+	// DataDir is also the top folder of the layout before that: <homelab>/data/<app>/<volume>.
 	DataDir = "data"
-	// StateDir holds the files hl generates: <homelab>/generated/.
+	// StateDir holds the files hl generates: an app's in its folder in AppsDir, the proxy's and
+	// the lock in <homelab>/generated/.
 	StateDir = "generated"
 	// OldStateDir is what StateDir was called. hl moves it to StateDir and leaves a symlink
 	// under the old name until the proxy no longer mounts from it; containers started before
@@ -125,9 +130,15 @@ const (
 	OldStateDir = ".hl"
 	// GitignoreHeader is the first line of the .gitignore hl writes into a new homelab.
 	GitignoreHeader = "# App data (databases, uploads) and files hl generates."
-	// Gitignore is that file: git ignores the apps' live data and the generated files, but not
-	// the backup archives in data/<app>/backups, except cold database copies (pgdata-cold-*).
-	// The /.hl line is for the link left under the old name of StateDir.
+	// GitignoreApps are its rules for AppsDir: git gets each app's .env (also when a user-wide
+	// ignore file names it) and backup archives, not the live data and the generated files.
+	GitignoreApps = "/" + AppsDir + "/*/" + DataDir + "/\n" +
+		"/" + AppsDir + "/*/" + StateDir + "/\n" +
+		"/" + AppsDir + "/*/" + BackupsDir + "/*\n" +
+		"!/" + AppsDir + "/*/" + BackupsDir + "/*.tar.gz\n" +
+		"/" + AppsDir + "/*/" + BackupsDir + "/pgdata-cold-*\n" +
+		"!/" + AppsDir + "/*/" + AppEnvFile + "\n"
+	// Gitignore is that file, with the rules for the layout before AppsDir.
 	Gitignore = GitignoreHeader + "\n" +
 		DataDir + "/*/*\n" +
 		"!" + DataDir + "/*/backups/\n" +
@@ -151,11 +162,18 @@ const (
 	// records the default homelab (`hl init`).
 	UserConfigDir = "hl"
 	HomeFile      = "home"
-	// AppEnvFile is the app's own env file, read first.
+	// EnvFilesOverride in the app's StateDir points services with `env_file: .env` at the
+	// homelab's .env.
+	EnvFilesOverride = "env-files.yml"
+	// AppEnvFile is the app's env file, read first: the homelab's in AppsDir, else the app's own.
 	AppEnvFile = ".env"
 	// DataDirMode and FileMode are the permissions of folders and files hl creates.
 	DataDirMode = 0o755
 	FileMode    = 0o644
+	// SecretMode is an app's .env in the homelab.
+	SecretMode = 0o600
+	// MaxSecret is the longest value `hl set <app> --secret` takes, in bytes.
+	MaxSecret = 1 << 20
 )
 
 // ComposeFiles are the names `docker compose` looks for, in its order.
@@ -213,6 +231,13 @@ const (
 // when it looks for a moved app's data.
 const DataVar = "HL_DATA"
 
+// BackupsVar is the variable hl sets to the app's backup folder in the homelab. A
+// BACKUP_LOCATION of OldBackupLocation, what hl's docs said before the variable, means the same.
+const (
+	BackupsVar        = "HL_BACKUPS"
+	OldBackupLocation = "${" + DataVar + "}/" + BackupsDir
+)
+
 // EnvByName maps variables by their exact name (any routing). Data the app keeps in bind
 // mounts goes under the app's data folder; named volumes are already there.
 var EnvByName = map[string]string{
@@ -227,7 +252,7 @@ const BackupLocationVar = "BACKUP_LOCATION"
 // EnvDefaults are values hl gives every app when neither the shared env, the app's env nor the
 // app's own .env sets them (shown as "hl default"; nothing is written to hl.yml).
 var EnvDefaults = map[string]string{
-	BackupLocationVar: "${HL_DATA}/backups",
+	BackupLocationVar: "${" + BackupsVar + "}",
 }
 
 // AppVar is the variable hl sets to the app's name; a shared BACKUP_LOCATION must use it, so
@@ -306,9 +331,11 @@ var DefaultIgnore = []string{".*", "node_modules", "vendor", "__pycache__", "ven
 // the user's home, when they exist. Only a suggestion: the user is asked.
 var CandidateProjects = []string{"code", "projects", "src"}
 
-// ConfigVersion is the hl.yml format this hl writes and reads. Files without a `version:` line
-// are the older, unversioned format (0) and are upgraded the next time hl edits them.
-const ConfigVersion = 1
+// ConfigVersion is the hl.yml format this hl writes and the newest it reads. Files without a
+// `version:` line are the format before versions. 2 is the same format with the apps' data in
+// AppsDir: an hl that only knows 1 would make empty data folders in the old place and start the
+// apps on them, so it must refuse the file.
+const ConfigVersion = 2
 
 // The backup contract (docs/backup-contract.md): `hl backup` and `hl restore` drive an app's own
 // `backup` service, found by its compose labels. Nothing about it is in hl.yml.

@@ -95,7 +95,7 @@ func TestBackupLocationPrecedence(t *testing.T) {
 		}
 		return "", ""
 	}
-	if v, src := get(); v != filepath.Join(dir, "data", "a", "backups") || src != SourceHLDefault {
+	if v, src := get(); v != filepath.Join(dir, "apps", "a", "backups") || src != SourceHLDefault {
 		t.Errorf("default: %q from %q", v, src)
 	}
 	c.Env = map[string]string{"BACKUP_LOCATION": "/drive/${HL_APP}"}
@@ -230,7 +230,7 @@ apps:
 	want := map[string]string{
 		"HL_APP": "blog", "HL_PREFIX": "/blog", "HL_URL": "http://localhost/blog",
 		"TZ": "UTC", "SHARED": "own", "BASE_PATH": "/blog", "URL": "http://localhost/blog/",
-		"DATA": filepath.Join(dir, "data", "blog", "db"), "FROM_SHELL": "from-shell",
+		"DATA": filepath.Join(dir, "apps", "blog", "data", "db"), "FROM_SHELL": "from-shell",
 	}
 	for k, v := range want {
 		if got[k] != v {

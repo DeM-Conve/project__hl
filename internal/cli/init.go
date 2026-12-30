@@ -160,7 +160,7 @@ func runInit(in io.Reader, out io.Writer, args []string, o initOptions) error {
 		cfg = s.Config(dir)
 	}
 
-	adds, err := initPlan(out, cfg, o, dockerOK, why)
+	adds, layout, err := initPlan(out, cfg, o, dockerOK, why)
 	if err != nil {
 		return err
 	}
@@ -177,8 +177,7 @@ func runInit(in io.Reader, out io.Writer, args []string, o initOptions) error {
 	// Ask once, when there is something to write (or the default homelab changes).
 	old, record := defaultChange(dir)
 	newDefault := record && old != "" && !samePath(old, dir)
-	oldIgnore := existing && config.OldGitignore(dir)
-	nothing := existing && !saveProjects && !saveStrip && changes == 0 && !oldIgnore
+	nothing := existing && !saveProjects && !saveStrip && changes == 0 && layout.empty()
 	if nothing && newDefault && !o.yes && !stdinTerminal(in) {
 		// Only the default homelab would change: not worth an error without a terminal.
 		say("nothing to change in %s; the default homelab stays %s (hl init --yes %q makes this one the default)",
@@ -188,7 +187,7 @@ func runInit(in io.Reader, out io.Writer, args []string, o initOptions) error {
 	if nothing {
 		say("nothing to change in %s", config.FileName)
 	}
-	if !existing || saveProjects || saveStrip || changes > 0 || newDefault || oldIgnore {
+	if !existing || saveProjects || saveStrip || changes > 0 || newDefault || !layout.empty() {
 		switch {
 		case o.yes:
 		case !stdinTerminal(in):
@@ -224,20 +223,18 @@ func runInit(in io.Reader, out io.Writer, args []string, o initOptions) error {
 		gi := filepath.Join(dir, ".gitignore")
 		if _, err := os.Stat(gi); err != nil {
 			_ = os.WriteFile(gi, []byte(defaults.Gitignore), defaults.FileMode)
+			if !cfg.AppsTaken() {
+				if err := config.IgnoreApps(dir); err != nil {
+					return err
+				}
+			}
 		}
 	}
 	if err := migrateState(context.Background(), dir); err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Join(dir, defaults.DataDir), defaults.DataDirMode); err != nil {
+	if err := os.MkdirAll(cfg.AppsRoot(), defaults.DataDirMode); err != nil {
 		return err
-	}
-	// After migrateState, which may rewrite the same file.
-	if oldIgnore {
-		if err := config.UpdateGitignore(dir); err != nil {
-			return err
-		}
-		say("updated %s: git can now see the backup archives (they hold account data, unencrypted)", filepath.Join(dir, ".gitignore"))
 	}
 	if record {
 		if err := config.SetDefaultHome(dir); err != nil {
@@ -255,7 +252,22 @@ func runInit(in io.Reader, out io.Writer, args []string, o initOptions) error {
 	if err := applyPlan(out, cfg, adds); err != nil {
 		return err
 	}
+	// The apps just added have a .env to copy too.
+	for _, a := range adds {
+		if a.Kind == scan.Add {
+			layout.imports = append(layout.imports, a.Name)
+		}
+	}
+	if err := layout.apply(context.Background(), out, cfg); err != nil {
+		return err
+	}
 	switch {
+	case len(layout.running) > 0:
+		cmds := make([]string, len(layout.running))
+		for i, n := range layout.running {
+			cmds[i] = "hl down " + n
+		}
+		say("next: to move %s to %s/, %s, then hl init, then hl up", strings.Join(layout.running, ", "), defaults.AppsDir, strings.Join(cmds, ", "))
 	case toAdd > 0: // applyPlan said how to start them
 	case len(cfg.Apps) > 0:
 		say("next: hl up")
@@ -269,7 +281,7 @@ func runInit(in io.Reader, out io.Writer, args []string, o initOptions) error {
 
 // initPlan finds the new apps in the projects folders, prints the plan, and returns the apps to
 // add.
-func initPlan(out io.Writer, cfg *config.Config, o initOptions, dockerOK bool, why initWhy) ([]scan.Action, error) {
+func initPlan(out io.Writer, cfg *config.Config, o initOptions, dockerOK bool, why initWhy) ([]scan.Action, layoutPlan, error) {
 	w := func(label, format string, a ...any) {
 		fmt.Fprintf(out, "  %-10s %s\n", label, fmt.Sprintf(format, a...))
 	}
@@ -281,11 +293,8 @@ func initPlan(out io.Writer, cfg *config.Config, o initOptions, dockerOK bool, w
 			kept = "hl.yml updated as below"
 		}
 		w("homelab", "existing homelab %s (%s)", cfg.Dir, kept)
-		if config.OldGitignore(cfg.Dir) {
-			w("gitignore", "updated: git ignores live data, no longer the backup archives in %s/<app>/backups", defaults.DataDir)
-		}
 	} else {
-		w("homelab", "%s (new hl.yml, data/)", cfg.Dir)
+		w("homelab", "%s (new hl.yml, apps/)", cfg.Dir)
 	}
 	if old, record := defaultChange(cfg.Dir); old != "" && !samePath(old, cfg.Dir) {
 		if record {
@@ -340,7 +349,7 @@ func initPlan(out io.Writer, cfg *config.Config, o initOptions, dockerOK bool, w
 	if len(cfg.Projects) > 0 {
 		d, err := scan.Compare(cfg)
 		if err != nil {
-			return nil, err
+			return nil, layoutPlan{}, err
 		}
 		for _, r := range d.MissingRoots {
 			fmt.Fprintf(out, "%swarning:%s projects folder %s not found\n", yellow, reset, r)
@@ -381,6 +390,21 @@ func initPlan(out io.Writer, cfg *config.Config, o initOptions, dockerOK bool, w
 		}
 	}
 
+	var layout layoutPlan
+	if existing {
+		gone := map[string]bool{}
+		for _, a := range plan {
+			gone[a.Name] = gone[a.Name] || a.Kind == scan.Remove
+		}
+		layout = planLayout(context.Background(), cfg, gone)
+		layout.print(cfg, w)
+	}
+	for _, a := range plan {
+		if f := filepath.Join(cfg.AppDir(&config.App{Path: a.Path}), defaults.AppEnvFile); a.Kind == scan.Add && exists(f) && !exists(cfg.HomeEnvFile(a.Name)) {
+			w("env file", "copy %s to %s", tilde(f), relTo(cfg.Dir, cfg.HomeEnvFile(a.Name)))
+		}
+	}
+
 	chosen := plan
 	// Changes first, then what is skipped and why.
 	sort.SliceStable(chosen, func(i, j int) bool { return chosen[i].Kind != scan.Skip && chosen[j].Kind == scan.Skip })
@@ -402,7 +426,7 @@ func initPlan(out io.Writer, cfg *config.Config, o initOptions, dockerOK bool, w
 		printPlan(out, cfg, chosen)
 	}
 	fmt.Fprintln(out)
-	return chosen, nil
+	return chosen, layout, nil
 }
 
 // defaultChange is the recorded default homelab and whether init may record dir in its place:

@@ -15,7 +15,7 @@ const rotationUp = "--project-name hl_backup-rotation"
 
 // scheduled is notes running with its backup service, which backs up on a schedule.
 func scheduled(lab string) []string {
-	override := filepath.Join(lab, "generated", "notes", "override.yml")
+	override := filepath.Join(lab, "apps", "notes", "generated", "override.yml")
 	return []string{ctr("hl-notes", "web", "running", "Up 1 minute (healthy)", override),
 		ctr("hl-notes", "backup", "running", "Up 1 minute", override) + "\t1"}
 }
@@ -35,7 +35,7 @@ func backupFiles(t *testing.T, dir string) string {
 // hl backup and hl restore delete the older archives right away, by hl's number.
 func TestBackupRotates(t *testing.T) {
 	f, lab := backupLab(t)
-	dir := filepath.Join(lab, "data", "notes", "backups")
+	dir := filepath.Join(lab, "apps", "notes", "backups")
 	const d1, d2, d3, d4 = "notes-20261119-030000.tar.gz", "notes-20261120-030000.tar.gz", "notes-20261121-030000.tar.gz", "notes-20261122-030000.tar.gz"
 	for _, a := range []string{d1, d2, d3, d4, newest} {
 		rows := "1"
@@ -100,7 +100,7 @@ func TestUpStartsRotation(t *testing.T) {
 	file := f.read(filepath.Join(lab, "generated", "_backup-rotation", "compose.yml"))
 	contains(t, "compose.yml", file, "name: hl_backup-rotation", "network_mode: none", "cap_drop: [ALL]",
 		`[{"app":"notes","dir":"/backups/notes","keep":3,"lock":"/locks/notes"}]`,
-		"source: '"+filepath.Join(lab, "data", "notes", "backups")+"'", "create_host_path: false")
+		"source: '"+filepath.Join(lab, "apps", "notes", "backups")+"'", "create_host_path: false")
 	lacks(t, "compose.yml", file, "static", "docker.sock")
 
 	contains(t, "set", f.must("set", "keep_backups=7").out, "apply it: hl up")

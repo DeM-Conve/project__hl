@@ -98,7 +98,7 @@ func TestReadManifest(t *testing.T) {
 // hl restore <app> latest refuses an empty latest when an older backup has data, and says which.
 func TestRestoreRefusesEmptyLatest(t *testing.T) {
 	f, lab := backupLab(t)
-	dir := filepath.Join(lab, "data", "notes", "backups")
+	dir := filepath.Join(lab, "apps", "notes", "backups")
 	const (
 		empty  = "notes-20261204-030000.tar.gz"
 		safety = "notes-pre-restore-20261203-030000.tar.gz"
