@@ -359,7 +359,8 @@ warns. Kept apps are never re-mapped.
   to a safety backup is a choice made by name) so the name it verifies, shows and restores is the
   same; reads `user_rows` from that archive's `backup-info.txt` on the host (`manifest.go`:
   `archiveRows` opens the tar.gz in the app's backup folder and looks at its first few entries)
-  and refuses with exit 2 when it is 0 and an older non-safety archive has data (`emptyLatest`;
+  and refuses with exit 2 when it is 0 and an older archive has data (`emptyLatest`; it
+  names a safety backup only when no other has data;
   no `user_rows` counts as data, an archive it can't read is skipped), then: `verify` (exit 3: nothing changed), the question, `compose stop <backup.stop>`,
   `restore` (exit 4: rolled back), `compose start <backup.stop>` whatever the
   restore did, and `waitHealthy`, which polls the inventory every `defaults.HealthPollInterval`

@@ -176,8 +176,12 @@ hl set 'env.BACKUP_LOCATION=<folder>/${HL_APP}' puts them off this machine.
   hl backup my-app      one app
   hl restore my-app     list the app's backups, newest first
 
-A tagged backup (retention never deletes it) is the app's own command:
-docker compose run --rm backup backup create --tag <tag>, in the app's folder.
+The app keeps at most 3 backups by default (scheduled, manual, tagged and safety
+backups together): the 2 newest and the one with the most user data. A new
+backup deletes the older ones; copy one you want to keep out of the folder.
+
+A tagged backup is the app's own command, in the app's folder:
+docker compose run --rm backup backup create --tag <tag>
 
 The contract: ` + defaults.BackupContractURL,
 		ValidArgsFunction: completeApps,
@@ -374,7 +378,8 @@ pre-restore safety backup):
   2. ask (--yes skips the question; without a terminal, --yes is required)
   3. stop the services its backup.stop label names (its database keeps running)
   4. restore: the app's backup takes a pre-restore safety backup first and puts
-     the old data back if the restore fails
+     the old data back if the restore fails (newer backups replace the safety
+     backup in time, see hl backup --help)
   5. start those services again and wait until they are healthy
 
 The app must be running (its database is needed), and its BACKUP_LOCATION set
@@ -511,7 +516,7 @@ func restore(ctx context.Context, cfg *config.Config, name, backup string, yes b
 		say("%srestored %s from %s%s", green, name, backup, reset)
 		// Nothing on stdout: there was no data yet, so the restore took no safety backup.
 		if safety := lastLine(out); safety != "" {
-			say("the data from before is in %s", safety)
+			say("the data from before is in %s, until newer backups replace it", safety)
 		} else {
 			say("no safety backup: there was no data before")
 		}

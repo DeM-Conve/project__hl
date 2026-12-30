@@ -25,10 +25,10 @@ the image is **`backup`**.
 
 | command | does | stdout |
 |---|---|---|
-| `backup create [--tag <tag>]` | takes a consistent backup while the app runs | last line: the archive's file name (relative to `/backups`) |
+| `backup create [--tag <tag>]` | takes a consistent backup while the app runs, then applies retention (§4) | last line: the archive's file name (relative to `/backups`) |
 | `backup list` | lists the archives in `/backups`, newest first | one line per archive: `name<TAB>size_bytes<TAB>created_utc_iso8601<TAB>tag` (empty tag allowed) |
 | `backup verify <name>` | checks the archive (format, checksums, the DB restores into a scratch copy / integrity check) | nothing on success |
-| `backup restore <name\|latest>` | verifies, takes a `pre-restore` safety backup, swaps the data in, keeps the old data until the new data checks out, rolls back on failure | last line: the safety backup's file name |
+| `backup restore <name\|latest>` | verifies, takes a `pre-restore` safety backup (retention applies, §4, but never deletes `<name>`), swaps the data in, keeps the old data until the new data checks out, rolls back on failure | last line: the safety backup's file name |
 | `backup run` | the default entrypoint: the scheduler (create + retention on `BACKUP_SCHEDULE`; an app with no user data yet is skipped, see below) | logs |
 
 - Progress and messages go to **stderr**; stdout carries only what the table says.
@@ -86,8 +86,8 @@ the image is **`backup`**.
     user-data table(s), counted when the archive is made. Each app names its table(s) in its README
     (its accounts table, or whatever holds what its users made). An archive without the key counts as
     **unknown** and is treated as having data. Tools use it to tell an empty archive from a real one:
-    the scheduler skips empty runs (§2), retention keeps the newest one with data (§4), and a restore
-    of `latest` refuses when `latest` is empty but an older archive isn't (§5).
+    the scheduler skips empty runs (§2), retention can use it to find the fullest archive (§4), and a
+    restore of `latest` refuses when `latest` is empty but an older archive isn't (§5).
   - Payload: Postgres apps `db.sql` (plain `pg_dump --no-owner --no-privileges`); SQLite apps the
     snapshot file(s) by their own names (e.g. `user.db`, taken with `VACUUM INTO`).
 - Not in a backup: `.env` and other secrets. An app whose data is encrypted with a key from `.env`
@@ -98,28 +98,31 @@ the image is **`backup`**.
 `BACKUP_LOCATION` (./backups), `BACKUP_SCHEDULE` (@hourly), `BACKUP_KEEP_LAST` (3), `BACKUP_KEEP_HOURS` (0),
 `BACKUP_KEEP_DAYS` (0), `BACKUP_KEEP_WEEKS` (0), `BACKUP_KEEP_MONTHS` (0), `TZ`, `PUID`/`PGID` (the backup files are owned by the host user).
 
-Retention keeps an untagged archive when any of these holds, and deletes the others:
+Retention runs each time a new archive has been made (scheduled, `backup create` with or without a
+`--tag`, or the `pre-restore` safety backup of a restore), under the same lock. It counts **every
+archive the same way, tagged or not**, keeps at most `BACKUP_KEEP_LAST` of them (3 by default) and
+deletes the others:
 
-- it is one of the newest `BACKUP_KEEP_LAST` untagged archives;
-- it is younger than `BACKUP_KEEP_HOURS` hours;
-- it is the newest of its day (for `BACKUP_KEEP_DAYS` days), of its ISO week (`BACKUP_KEEP_WEEKS`)
-  or of its month (`BACKUP_KEEP_MONTHS`);
-- it is the **newest archive with user data**: the newest untagged archive whose `user_rows` is
-  above 0 or unknown (§3). Retention never deletes it, however old, so a run of empty archives
-  can't push the last good one out;
-- it is the **fullest archive**: the untagged archive holding the most data, as the app measures it
-  (its rows, or the size of its dump), the newest of equals. Retention never deletes it, so backups
-  taken after a data loss, when a few new rows make the app "have data" again, can't push the full
-  one out.
+- the newest `BACKUP_KEEP_LAST - 1` archives (2 by default);
+- the **fullest archive**: the one holding the most user data, as the app measures it (its rows, or
+  the size of its dump), the newest of equals. When it is already among those, the next newest
+  archive is kept instead (the third newest by default). So backups taken after a data loss, empty
+  or with a few new rows, can't push the full one out.
 
-Tagged archives (`pre-restore` and any `--tag`) are never deleted by retention.
+Two archives are never deleted, whatever the rules say: **the one just made** and, during a restore,
+**the one being restored**. When the rules wouldn't keep the one being restored, it stays on top of
+the limit until the next new archive.
 
-By default only the last 3 untagged archives (plus the newest one with data and the fullest one) are kept; the hours,
-days, weeks and months rules are off at `0` and, when set, only keep more. A value that is not a
-whole number makes retention fail (exit `2`) without removing anything.
+A tag is only a label: it doesn't protect an archive, and neither does being a safety backup. To
+keep one for good, copy it out of `BACKUP_LOCATION`.
 
-- `BACKUP_SCHEDULE` defaults to `@hourly`: retention keeps the last 3, so hourly runs don't pile
-  up (and, by default, reach back only the last 3 runs). A run missed while the machine was off or asleep is not made up; the next one
+`BACKUP_KEEP_HOURS`, `_DAYS`, `_WEEKS` and `_MONTHS` are off at `0`. Setting one is opting in to more
+than `BACKUP_KEEP_LAST` archives: it also keeps every archive younger than that many hours, or the
+newest of each day, ISO week or month, for that many of them. A value that is not a whole number
+makes retention fail (exit `2`) without removing anything.
+
+- `BACKUP_SCHEDULE` defaults to `@hourly`: retention keeps at most 3 archives, so hourly runs don't
+  pile up (and, by default, reach back only the last 2 or 3 runs, plus the fullest archive). A run missed while the machine was off or asleep is not made up; the next one
   runs within the hour.
 - `BACKUP_LOCATION` may be any folder, including an external drive or a synced folder
   (Syncthing, Dropbox, a mounted share): every archive (scheduled, `create`, the pre-restore
@@ -130,8 +133,9 @@ whole number makes retention fail (exit `2`) without removing anything.
 
 0. `latest` resolves to a name first: the first line of `backup list` whose tag is not
    `pre-restore` (§2), so the archive verified, confirmed and restored is the same one.
-   Then its `user_rows` (§3) is read: when it is `0` and an older archive (not `pre-restore`) has
-   `user_rows` above 0 or unknown, the caller says so and stops (exit `2`):
+   Then its `user_rows` (§3) is read: when it is `0` and an older archive has `user_rows` above 0 or
+   unknown, the caller says so and stops (exit `2`), naming the newest such archive, a `pre-restore`
+   one only when no other has data (retention may have kept only that one, §4):
    `latest (<name>) has no user data; the newest backup with data is <name2> - restore it by name`.
    Restoring an empty archive over a real one is then always an explicit choice, by name.
    (hl reads `backup-info.txt` from the archive on the host; by hand, `tar -xzOf <archive> backup-info.txt`.)

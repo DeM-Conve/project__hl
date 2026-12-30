@@ -63,9 +63,13 @@ here changes (a release, a pending item done, a question answered). Last reviewe
   [backup contract](backup-contract.md) v1, read from their compose labels. Tested against the
   fake `docker` and once by hand with a throwaway app; open question 19 is about the contract.
   Cycle 2 (2026-12-04): the contract has an optional `user_rows` manifest key, scheduled runs
-  skip an app with no user data, retention keeps the newest archive with data and
-  `BACKUP_KEEP_HOURS`; `hl restore <app> latest` refuses an empty latest when an older archive
+  skip an app with no user data, `BACKUP_KEEP_HOURS`; `hl restore <app> latest` refuses an empty latest when an older archive
   has data (exit 2), reading the manifest from the archive on the host.
+- **Backup retention** (2026-12-30): the contract keeps at most 3 archives by default, tagged and
+  `pre-restore` ones included: the 2 newest and the one with the most user data (contract §4).
+  The apps implement it in their own `backup` images; hl only documents it, and
+  `hl restore <app> latest` names a safety backup when that is the only older one with data.
+  Open question 22 is about pre-contract files.
 - **Off-machine backups** (2026-12-04): `BACKUP_LOCATION` is the one setting for where backups
   go. hl no longer writes it into an app's env; it gives `${HL_DATA}/backups` as a default
   (`hl default` in `hl status <app>`) unless the shared env, the app's env or its `.env` sets it, so
@@ -191,3 +195,6 @@ Nothing below has been decided; ask the maintainer rather than picking an answer
     running (the database must be up during a restore).
 21. ~~Exit codes~~ - decided 2026-11-23: `hl restore` passes the contract's codes through: 3
     verify failed (nothing changed), 4 rolled back ([reference.md](reference.md)).
+22. **Pre-contract files and retention** (2026-12-30): the contract's limit of 3 (§4) counts
+    contract archives. It doesn't say whether an app's older files (§6, e.g. `*.sql.gz`) count
+    towards it or may be deleted.

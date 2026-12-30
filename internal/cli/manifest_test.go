@@ -103,7 +103,7 @@ func TestRestoreRefusesEmptyLatest(t *testing.T) {
 	f.on(rule{Match: []string{runBackupArgs + " list"}, Stdout: list})
 	f.on(rule{Match: []string{runBackupArgs + " restore"}, Stdout: "notes-pre-restore-20261204-050000.tar.gz\n"})
 	writeArchive(t, filepath.Join(dir, empty), "backup-info.txt", manifest("0"))
-	writeArchive(t, filepath.Join(dir, safety), "backup-info.txt", manifest("9")) // a safety backup isn't offered
+	writeArchive(t, filepath.Join(dir, safety), "backup-info.txt", manifest("9")) // named only when no other has data
 	writeArchive(t, filepath.Join(dir, data), "backup-info.txt", manifest("12"))
 
 	r := f.hl("restore", "notes", "latest", "--yes")
@@ -126,8 +126,16 @@ func TestRestoreRefusesEmptyLatest(t *testing.T) {
 	f.reset()
 	f.must("restore", "notes", empty, "--yes")
 
-	// Nothing older has data: latest restores, empty or not.
+	// Only a safety backup has data: retention may have kept just that one.
 	writeArchive(t, filepath.Join(dir, data), "backup-info.txt", manifest("0"))
+	r = f.hl("restore", "notes", "latest", "--yes")
+	if r.code != 2 {
+		t.Errorf("only a safety backup has data: want exit 2: %s", r)
+	}
+	contains(t, "restore", r.errOut, "hint: hl restore notes "+safety)
+
+	// Nothing older has data: latest restores, empty or not.
+	writeArchive(t, filepath.Join(dir, safety), "backup-info.txt", manifest("0"))
 	f.must("restore", "notes", "latest", "--yes")
 	// latest has data.
 	writeArchive(t, filepath.Join(dir, empty), "backup-info.txt", manifest("1"))

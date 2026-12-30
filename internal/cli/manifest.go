@@ -79,8 +79,9 @@ func parseRows(r io.Reader) rows {
 var errEmptyLatest = errors.New("latest has no user data")
 
 // emptyLatest refuses latest (as[at]) when its manifest says user_rows=0 and an older archive
-// that isn't a safety backup has data (user_rows above 0, or a manifest without the key). dir is
-// the app's backup folder on the host; an archive hl can't read there is skipped: it can't tell.
+// has data (user_rows above 0, or a manifest without the key). It names the newest of those, a
+// safety backup only when no other has data: retention may have kept just that one. dir is the
+// app's backup folder on the host; an archive hl can't read there is skipped: it can't tell.
 func emptyLatest(dir string, as []archive, at int) (older string, err error) {
 	if dir == "" {
 		return "", nil
@@ -90,12 +91,19 @@ func emptyLatest(dir string, as []archive, at int) (older string, err error) {
 		return "", nil
 	}
 	for _, a := range as[at+1:] {
-		if a.tag == defaults.BackupReservedTag {
+		isSafety := a.tag == defaults.BackupReservedTag
+		if isSafety && older != "" {
 			continue
 		}
 		if r, ok := archiveRows(filepath.Join(dir, a.name)); ok && r.hasData() {
-			return a.name, errEmptyLatest
+			if !isSafety {
+				return a.name, errEmptyLatest
+			}
+			older = a.name
 		}
+	}
+	if older != "" {
+		return older, errEmptyLatest
 	}
 	return "", nil
 }

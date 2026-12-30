@@ -58,6 +58,16 @@ hl set 'env.BACKUP_LOCATION=${HL_DATA}/backups'   # in each app's data folder
 Until `BACKUP_LOCATION` is set, in `hl.yml` or the app's `.env`, both commands refuse (its own
 scheduled backups run either way).
 
+## How many backups are kept
+
+An app that follows the contract keeps at most 3 archives by default, counting all of them:
+scheduled ones, `hl backup`, tagged ones and the safety backup a restore takes. They are the 2
+newest and the one with the most user data (the third newest when that one is already among the 2).
+Each new backup deletes the older ones; only the backup just made and the one being restored are
+never deleted. With hourly backups, the safety backup of a restore can be gone a few hours later:
+to undo a restore, do it soon, and copy a backup you want to keep for good out of the folder. The
+app's `BACKUP_KEEP_*` settings keep more ([backup contract](../backup-contract.md), §4).
+
 ## Off-machine backups
 
 A backup on the same disk as the data is lost with the machine. An app that follows the

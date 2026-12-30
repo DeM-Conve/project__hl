@@ -15,6 +15,14 @@ release differs from earlier builds of `main`.
 
 ### Changed
 
+- Backup contract (still version 1): an app keeps at most 3 archives by default, all counted
+  together (scheduled, manual, tagged and `pre-restore`): the 2 newest and the one with the most
+  user data, or the third newest when that one is among the 2. Tagged and `pre-restore` archives
+  are no longer kept forever: copy one out of the backup folder to keep it. Every new backup
+  deletes the older ones, never the one just made or the one being restored. The apps do this
+  themselves, so it applies once an app's `backup` image follows it.
+- `hl restore <app> latest`, refusing an empty `latest`, now names a `pre-restore` safety backup
+  when that is the only older one with data, instead of restoring the empty one.
 - The homelab's `.gitignore` no longer ignores backup archives (`data/<app>/backups/*.tar.gz`),
   so they can be committed; live data, `pgdata-cold-*` copies and `generated/` stay ignored.
   **The archives hold account data unencrypted:** commit them only to a private repository.
@@ -218,8 +226,7 @@ release differs from earlier builds of `main`.
 - `hl init` records the default homelab only when none is recorded yet, or when neither `--home`
   nor `$HL_HOME` was given; otherwise it says the default stays.
 
-- Backup contract (still version 1): `BACKUP_SCHEDULE` defaults to `@hourly` (retention keeps
-  the last 3, the newest with data and the fullest; a run missed while the machine slept is not made up, the next runs
+- Backup contract (still version 1): `BACKUP_SCHEDULE` defaults to `@hourly` (a run missed while the machine slept is not made up, the next runs
   within the hour); archives are written `0600` and synced to disk before the rename; an archive
   the backup uid can't read fails with exit 1 naming the owner and `PUID`, not exit 3; and
   `BACKUP_LOCATION` may be any folder, a drive or a synced one.
