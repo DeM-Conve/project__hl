@@ -337,6 +337,15 @@ var CandidateProjects = []string{"code", "projects", "src"}
 // apps on them, so it must refuse the file.
 const ConfigVersion = 2
 
+// PushBackups is push_backups: hl backup commits and pushes the archives of a homelab that is a git
+// repository with an upstream. In an app's backup folder it takes BackupArchives, but not
+// BackupColdCopies, as GitignoreApps does.
+const (
+	PushBackups      = true
+	BackupArchives   = "*.tar.gz"
+	BackupColdCopies = "pgdata-cold-*"
+)
+
 // The backup contract (docs/backup-contract.md): `hl backup` and `hl restore` drive an app's own
 // `backup` service, found by its compose labels. Nothing about it is in hl.yml.
 const (

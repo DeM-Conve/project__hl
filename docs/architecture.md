@@ -380,6 +380,13 @@ warns. Kept apps are never re-mapped.
   `fsutil`), tagged with their hash, so the same hl never builds twice. `Rotate` holds two locks:
   `locks/<app>`, which `hl restore` holds from picking the archive to the end, and the app's own
   `.backup.lock`. `config.AppEnv` ends with `BACKUP_KEEP_LAST=1000000`, so apps don't prune.
+- `hl backup` ends with `pushBackups` (`internal/cli/backuppush.go`) when no app failed and at least one
+  was backed up. It does nothing with `push_backups: false`, when the homelab folder isn't the top of a
+  git work tree, or when its branch has no upstream. `git status` lists the changed `*.tar.gz` in the
+  apps' `backups/` (`.gitignore` applies; `pgdata-cold-*` and an app's own folder in `apps/` are left
+  out), `git add` and `git commit --only` take exactly those paths, so the user's staged changes stay
+  staged, then a plain `git push`. A failure is a warning with git's output, exit 0. Nothing about the
+  account, identity or remote is passed: git's own config decides.
 - `backup` and `restore` (`internal/cli/backup.go`) drive an app's own `backup` service as
   [backup-contract.md](backup-contract.md) describes.
   `loadBackupApp` reads the app's model first, without preparing it (`project` + `Model`), and
@@ -480,7 +487,7 @@ encoder's output (a blank line inside a block scalar), the encoder's output is w
 - `hl set` (`config.Edit`, `internal/config/set.go`) change keys of one scope: an
   app (`config.EditApp`), the proxy (`config.ProxyScope`, i.e. `proxy`, the reserved app name,
   so never an app) or the homelab's own settings (`config.HomelabScope`, no first argument:
-  `env`, `name`, `projects`, `ignore`, `strip_prefix`, `keep_backups`).
+  `env`, `name`, `projects`, `ignore`, `strip_prefix`, `keep_backups`, `push_backups`).
   Keys and their types come from the `App`/`Proxy`/`Config` structs by reflection (ints parsed,
   bools as true/false, lists split on commas, map fields as `env.NAME`). A list takes `key=`
   (replace), `key+=` (add the entries not in it, `config.OpAdd`) or `key-=` (remove them, each

@@ -53,6 +53,9 @@ type Config struct {
 	StripPrefix []string `yaml:"strip_prefix,omitempty"`
 	// --- end projects ---
 
+	// Commit and push new backups after hl backup; nil is the default. See PushesBackups.
+	PushBackups *bool `yaml:"push_backups,omitempty"`
+
 	// Dir is the homelab folder hl.yml was read from.
 	Dir string `yaml:"-"`
 }
@@ -331,6 +334,14 @@ func (c *Config) ProxyFile() string { return filepath.Join(c.ProxyDir(), default
 
 // RotationDir holds the backup rotation container's generated files.
 func (c *Config) RotationDir() string { return filepath.Join(c.StateRoot(), defaults.RotationStateDir) }
+
+// PushesBackups reports whether hl backup commits and pushes the archives (push_backups).
+func (c *Config) PushesBackups() bool {
+	if c.PushBackups != nil {
+		return *c.PushBackups
+	}
+	return defaults.PushBackups
+}
 
 // Keep is how many backup archives hl keeps of the app.
 func (c *Config) Keep(a *App) int {

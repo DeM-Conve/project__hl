@@ -60,6 +60,10 @@ release differs from earlier builds of `main`.
 
 ### Added
 
+- `hl backup` commits the archives in `apps/<app>/backups`, nothing else, and runs `git push` when the
+  homelab is a git repository whose branch has an upstream. A failed push is a warning and the commit
+  waits. **The archives are unencrypted:** if that repository isn't private, turn it off with
+  `hl set push_backups=false`.
 - `hl set <app> --secret NAME` sets a password or token in `apps/<app>/.env`: it asks for the value, or
   reads it from stdin; `--secret NAME=` removes it. `hl status <app>` lists the names, never the values.
 - `${HL_BACKUPS}` is the app's backup folder. `${HL_DATA}/backups` in `BACKUP_LOCATION` means the same.
