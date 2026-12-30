@@ -327,6 +327,8 @@ release differs from earlier builds of `main`.
 
 ### Fixed
 
+- `hl status` shows the paths of `hl.yml` and the proxy's generated files, and lists each app's
+  newest backup file with its path and age.
 - After `proxy.subnet` changes, `hl up` replaces a proxy network that nothing uses, and `hl down`
   removes one left behind with no containers. Before, both left it, and `hl up` kept failing. When
   containers still use it, the error names the one step that frees it.

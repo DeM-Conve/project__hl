@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"os"
+	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -15,6 +17,7 @@ import (
 
 	"github.com/DeM-Conve/project__hl/internal/compose"
 	"github.com/DeM-Conve/project__hl/internal/config"
+	"github.com/DeM-Conve/project__hl/internal/defaults"
 )
 
 func statusCmd() *cobra.Command {
@@ -116,6 +119,7 @@ func printTable(ctx context.Context, cfg *config.Config, inv *inventory) error {
 	if proxyState != "" {
 		say("%sproxy%s %s  %s%s%s  %shome %s%s", bold, reset, proxyState, dim,
 			net.JoinHostPort(cfg.Proxy.Bind, strconv.Itoa(cfg.Proxy.Port)), reset, dim, tilde(cfg.Dir), reset)
+		printConfigFiles(cfg)
 	}
 	if note != "" {
 		say("%snote:%s %s", yellow, reset, note)
@@ -152,6 +156,9 @@ func printTable(ctx context.Context, cfg *config.Config, inv *inventory) error {
 	if err := w.Flush(); err != nil {
 		return err
 	}
+	if err := printBackupFiles(cfg.Names(), backups); err != nil {
+		return err
+	}
 	for i, n := range cfg.Names() {
 		if p := backups[i].problem; p != "" {
 			say("%s%s: %s%s", yellow, n, p, reset)
@@ -161,6 +168,39 @@ func printTable(ctx context.Context, cfg *config.Config, inv *inventory) error {
 		say("%sbackups are only on this disk: %s%s", yellow, localHint(cfg), reset)
 	}
 	return nil
+}
+
+// printConfigFiles shows the homelab's config and the proxy files hl generated from it.
+func printConfigFiles(cfg *config.Config) {
+	say("%sconfig       %s%s", dim, tilde(filepath.Join(cfg.Dir, config.FileName)), reset)
+	dir := filepath.Join(cfg.Dir, defaults.StateDir, defaults.ProxyStateDir)
+	for _, f := range []string{defaults.ProxyComposeFile, defaults.TraefikStaticFile} {
+		path := filepath.Join(dir, f)
+		note := ""
+		if _, err := os.Stat(path); err != nil {
+			note = " (not generated yet - hl up writes it)"
+		}
+		say("%sproxy file   %s%s%s", dim, tilde(path), note, reset)
+	}
+}
+
+// printBackupFiles lists where each app's newest backup is, and how old it is; an app
+// without one shows the folder it would go to.
+func printBackupFiles(names []string, backups []appBackup) error {
+	w := table()
+	head := "\nNEWEST BACKUP\tAGE\tFILE\n"
+	for i, b := range backups {
+		if !b.known {
+			continue
+		}
+		path := b.dir + string(filepath.Separator)
+		if b.file != "" {
+			path = filepath.Join(b.dir, b.file)
+		}
+		fmt.Fprintf(w, "%s%s\t%s\t%s\n", head, names[i], b.age, tilde(path))
+		head = ""
+	}
+	return w.Flush()
 }
 
 // health is a container's healthcheck state from its docker ps status:

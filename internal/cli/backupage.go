@@ -50,10 +50,17 @@ func isSafetyBackup(name, app string) bool {
 // safety backup, and whether there is one. The file's time, not the one in its name: that is the
 // app's TZ, which needn't be this machine's. Other files are ignored.
 func newestBackup(dir, app string) (time.Time, bool) {
+	_, t, ok := newestArchive(dir, app)
+	return t, ok
+}
+
+// newestArchive is newestBackup with the archive's file name too.
+func newestArchive(dir, app string) (string, time.Time, bool) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
-		return time.Time{}, false
+		return "", time.Time{}, false
 	}
+	name := ""
 	var newest time.Time
 	found := false
 	for _, e := range entries {
@@ -65,10 +72,10 @@ func newestBackup(dir, app string) (time.Time, bool) {
 			continue
 		}
 		if t := info.ModTime(); !found || t.After(newest) {
-			newest, found = t, true
+			name, newest, found = e.Name(), t, true
 		}
 	}
-	return newest, found
+	return name, newest, found
 }
 
 // backupAge says how old app's newest backup in dir is: "just now", "3h ago", "2d ago !" past
@@ -108,6 +115,8 @@ type appBackup struct {
 	// local: its BACKUP_LOCATION is inside the homelab's data folder, on this machine's disk.
 	local bool
 	dir   string
+	// file is the newest archive's name in dir, "" without one.
+	file string
 	// problem is what is wrong with the folder (backupFolderProblem): backups fail.
 	problem string
 }
@@ -117,11 +126,11 @@ type appBackup struct {
 func backupOf(cfg *config.Config, inv *inventory, name string, a *config.App, now time.Time) appBackup {
 	dir := backupDir(cfg, name, a)
 	b := appBackup{dir: dir, age: "-"}
-	_, has := newestBackup(dir, name)
+	file, _, has := newestArchive(dir, name)
 	if dir == "" || (!has && !inv.hasContract(cfg.ProjectName(name))) {
 		return b
 	}
-	b.known = true
+	b.known, b.file = true, file
 	b.age, b.stale = backupAge(dir, name, now)
 	if b.problem = backupFolderProblem(dir); b.problem != "" {
 		b.age, b.stale = "failing !", true

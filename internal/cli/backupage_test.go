@@ -94,6 +94,7 @@ func TestStatusShowsBackups(t *testing.T) {
 	if r = f.must("status"); !lineHas(r.out, "notes", "3d ago !") {
 		t.Errorf("stale backup:\n%s", r.out)
 	}
+	contains(t, "newest backup's path", r.out, "NEWEST BACKUP", filepath.Join("data", "notes", "backups", "notes-20261101-030000.tar.gz"))
 	contains(t, "doctor", f.must("doctor").out, "app notes: newest backup is 3d ago", "hl backup notes")
 
 	// Off this machine: the column follows the new folder, and the warning goes.
