@@ -327,6 +327,11 @@ release differs from earlier builds of `main`.
 
 ### Fixed
 
+- `hl status` and `hl doctor` no longer miss a renamed app's backups: in a backup folder that is
+  only the app's (such as `data/<app>/backups` or `<folder>/<app>`), the newest archive counts
+  whatever name it starts with. In a folder shared with other apps only archives starting with
+  the app's name count.
+
 - `hl status` shows the paths of `hl.yml` and the proxy's generated files, and lists each app's
   newest backup file with its path and age.
 - After `proxy.subnet` changes, `hl up` replaces a proxy network that nothing uses, and `hl down`

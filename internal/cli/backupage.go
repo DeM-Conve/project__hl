@@ -35,18 +35,35 @@ func backupDir(cfg *config.Config, name string, a *config.App) string {
 	return filepath.Clean(dir)
 }
 
-// isArchive reports whether name is one of app's contract archives (not a folder, not another
-// app's archive in a shared folder, not a .partial one being written).
-func isArchive(name, app string) bool {
-	return strings.HasPrefix(name, app+"-") && archiveName.MatchString(name)
+// safetyName matches a pre-restore safety backup.
+var safetyName = regexp.MustCompile(`-` + defaults.BackupReservedTag + `-\d{8}-\d{6}\.tar\.gz$`)
+
+// archiveSlug is what the archive names in dir must start with to count as name's: "" (any) when
+// the folder is only this app's, else name. An app's own slug (contract §3) needn't be its name in
+// hl.yml, e.g. after the app is renamed. The folder is the app's own when no other app in hl.yml
+// uses it and it is in the app's folder, or it or its parent is named after the app (as with
+// data/<app>/backups and <folder>/${HL_APP}).
+func archiveSlug(cfg *config.Config, name string, a *config.App, dir string) string {
+	for _, n := range cfg.Names() {
+		if n != name && backupDir(cfg, n, cfg.Apps[n]) == dir {
+			return name
+		}
+	}
+	appDir := filepath.Clean(cfg.AppDir(a))
+	if dir == appDir || strings.HasPrefix(dir, appDir+string(filepath.Separator)) ||
+		filepath.Base(dir) == name || filepath.Base(filepath.Dir(dir)) == name {
+		return ""
+	}
+	return name
 }
 
-// isSafetyBackup reports whether app's archive name is a pre-restore safety backup.
-func isSafetyBackup(name, app string) bool {
-	return strings.HasPrefix(name, app+"-"+defaults.BackupReservedTag+"-")
+// isArchive reports whether name is a contract archive of the app with this slug, any app's when
+// slug is "" (not a .partial one being written).
+func isArchive(name, slug string) bool {
+	return (slug == "" || strings.HasPrefix(name, slug+"-")) && archiveName.MatchString(name)
 }
 
-// newestBackup is the modification time of app's newest archive in dir that isn't a pre-restore
+// newestBackup is the modification time of the newest archive (of slug app, see archiveSlug) in dir that isn't a pre-restore
 // safety backup, and whether there is one. The file's time, not the one in its name: that is the
 // app's TZ, which needn't be this machine's. Other files are ignored.
 func newestBackup(dir, app string) (time.Time, bool) {
@@ -64,7 +81,7 @@ func newestArchive(dir, app string) (string, time.Time, bool) {
 	var newest time.Time
 	found := false
 	for _, e := range entries {
-		if e.IsDir() || !isArchive(e.Name(), app) || isSafetyBackup(e.Name(), app) {
+		if e.IsDir() || !isArchive(e.Name(), app) || safetyName.MatchString(e.Name()) {
 			continue
 		}
 		info, err := e.Info()
@@ -126,12 +143,13 @@ type appBackup struct {
 func backupOf(cfg *config.Config, inv *inventory, name string, a *config.App, now time.Time) appBackup {
 	dir := backupDir(cfg, name, a)
 	b := appBackup{dir: dir, age: "-"}
-	file, _, has := newestArchive(dir, name)
+	slug := archiveSlug(cfg, name, a, dir)
+	file, _, has := newestArchive(dir, slug)
 	if dir == "" || (!has && !inv.hasContract(cfg.ProjectName(name))) {
 		return b
 	}
 	b.known, b.file = true, file
-	b.age, b.stale = backupAge(dir, name, now)
+	b.age, b.stale = backupAge(dir, slug, now)
 	if b.problem = backupFolderProblem(dir); b.problem != "" {
 		b.age, b.stale = "failing !", true
 	}

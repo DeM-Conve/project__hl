@@ -149,6 +149,12 @@ treating them as `format=0`. `backup list` shows them too, after the contract ar
 - `hl restore <app> <name|latest> [--yes]` — §5, including the `user_rows` check of step 0.
 Nothing in hl.yml; everything comes from the compose labels.
 
+`hl status` and `hl doctor` take the newest backup's age from the folder, without starting a
+container. In a folder that is only the app's (no other app in hl.yml uses it, and it is in the
+app's folder, or it or its parent is named after the app) any contract archive that isn't
+`pre-restore` counts, so `<app>` in the file name needn't be the name in hl.yml. In any other
+folder only archives starting with that name count.
+
 hl gives every app `BACKUP_LOCATION=${HL_DATA}/backups` (`data/<app>/backups`) unless the
 homelab's env, the app's env or the app's `.env` sets it. To keep backups off the machine, a
 user sets it once for every app, `hl set 'env.BACKUP_LOCATION=<folder>/${HL_APP}'` (an external

@@ -135,6 +135,36 @@ func TestStatusRelativeBackupLocation(t *testing.T) {
 	_ = lab
 }
 
+// An app's archives needn't be named after its name in hl.yml (a renamed app): in a folder of its
+// own the newest one counts, in a shared folder only those with its name.
+func TestStatusRenamedAppBackup(t *testing.T) {
+	f, lab := backupLab(t)
+	dir := filepath.Join(lab, "data", "notes", "backups")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	touch(t, filepath.Join(dir, "notes-20261101-030000.tar.gz"), time.Now().Add(-72*time.Hour))
+	touch(t, filepath.Join(dir, "renamed.app-20261104-030000.tar.gz"), time.Now().Add(-2*time.Hour))
+	touch(t, filepath.Join(dir, "renamed.app-pre-restore-20261104-040000.tar.gz"), time.Now().Add(-time.Minute))
+	r := f.must("status")
+	if !lineHas(r.out, "notes", "2h ago") {
+		t.Errorf("own folder:\n%s", r.out)
+	}
+	contains(t, "newest backup", r.out, "renamed.app-20261104-030000.tar.gz")
+
+	// A folder that isn't named after the app may hold other apps' archives.
+	shared := filepath.Join(f.home, "drive")
+	if err := os.MkdirAll(shared, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	touch(t, filepath.Join(shared, "notes-20261101-030000.tar.gz"), time.Now().Add(-72*time.Hour))
+	touch(t, filepath.Join(shared, "renamed.app-20261104-030000.tar.gz"), time.Now().Add(-2*time.Hour))
+	f.must("set", "notes", "env.BACKUP_LOCATION="+shared)
+	if r = f.must("status"); !lineHas(r.out, "notes", "3d ago !") {
+		t.Errorf("shared folder:\n%s", r.out)
+	}
+}
+
 // lineHas reports whether a line of out starts with app and has want in it.
 func lineHas(out, app, want string) bool {
 	for _, l := range strings.Split(out, "\n") {
