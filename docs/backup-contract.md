@@ -164,10 +164,13 @@ treating them as `format=0`. `backup list` shows them too, after the contract ar
 Everything about the app comes from its compose labels; hl.yml has where backups go
 (`BACKUP_LOCATION`, below) and how many to keep (`keep_backups`).
 
+**Under hl, backups are made only by `hl backup` and `hl restore`.** hl's override gives the `backup`
+service `scale: 0`: its scheduler doesn't run and `BACKUP_SCHEDULE` has no effect, while its image is
+still built and the one-off commands of §2 work (`run`, not `exec`).
+
 **Under hl, retention is hl's job, not the app's.** hl gives every app a `BACKUP_KEEP_LAST` of
 1000000, whatever the app's `.env` says, so the app never deletes an archive (§4), and deletes them
-itself: after `hl backup` and `hl restore`, and for scheduled backups from a small container that
-`hl up` runs and that looks every minute. An app needs `BACKUP_KEEP_LAST` passed to its `backup`
+itself, right after `hl backup` and `hl restore`. An app needs `BACKUP_KEEP_LAST` passed to its `backup`
 service for this. hl keeps `keep_backups` archives (3 by default, at least 2), all kinds counted:
 
 - the fullest first: the most `user_rows`, of equals the biggest file, then the newest. An archive

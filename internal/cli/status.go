@@ -149,7 +149,7 @@ func printTable(ctx context.Context, cfg *config.Config, inv *inventory) error {
 				state, health = summarize(inv.of(cfg.ProjectName(n)))
 			}
 		}
-		b := backupOf(cfg, inv, n, a, now)
+		b := backupOf(cfg, n, a, now)
 		backups = append(backups, b)
 		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\n", n, state, health, b.column(), u, tilde(cfg.AppDir(a)))
 	}

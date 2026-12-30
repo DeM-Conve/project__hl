@@ -179,20 +179,18 @@ func doctor(ctx context.Context) error {
 			c.note(fmt.Sprintf("%s's data is in %s/%s, the old place - to move it to %s/%s: hl down %s, then hl init", n, defaults.DataDir, n, defaults.AppsDir, n, n))
 		}
 	}
-	doctorBackups(c, cfg, inv, contracts)
+	doctorBackups(c, cfg, contracts)
 	return c.result()
 }
 
-// doctorBackups fails apps whose backups can't work (a bad folder, a backup service that
-// restarts or is unhealthy) and warns about stale backups and backups kept only on this disk,
+// doctorBackups fails apps whose backups can't work (a bad folder) and warns about stale backups and backups kept only on this disk,
 // as hl status shows them.
-func doctorBackups(c *checks, cfg *config.Config, inv *inventory, contracts map[string]bool) {
+func doctorBackups(c *checks, cfg *config.Config, contracts map[string]bool) {
 	now := time.Now()
 	var bs []appBackup
 	for _, n := range cfg.Names() {
-		b := backupOf(cfg, inv, n, cfg.Apps[n], now)
+		b := backupOf(cfg, n, cfg.Apps[n], now)
 		bs = append(bs, b)
-		svc := backupServiceTrouble(inv, cfg.ProjectName(n))
 		// Also an app that isn't running and has no archives yet: its compose file says it
 		// follows the contract.
 		unset := (b.known || contracts[n]) && !cfg.BackupConfigured(n)
@@ -202,15 +200,12 @@ func doctorBackups(c *checks, cfg *config.Config, inv *inventory, contracts map[
 		switch {
 		case b.problem != "":
 			c.fail(fmt.Sprintf("app %s: %s", n, b.problem), "then: hl up "+n)
-		case svc != "":
-			c.fail(fmt.Sprintf("app %s: its %s service is %s, so it takes no backups", n, defaults.BackupService, svc),
-				"see why: hl logs "+n+" "+defaults.BackupService)
 		case !b.known, unset && (b.age == "none" || b.stale):
 		case b.age == "none":
 			c.warn(fmt.Sprintf("app %s has no backups yet (in %s)", n, tilde(b.dir)), "make one: hl backup "+n)
 		case b.stale:
 			c.warn(fmt.Sprintf("app %s: newest backup is %s", n, strings.TrimSuffix(b.age, " !")),
-				"make one: hl backup "+n+"; its backup service's log: hl logs "+n+" "+defaults.BackupService)
+				"make one: hl backup "+n)
 		default:
 			c.ok(fmt.Sprintf("app %s: newest backup %s", n, b.age))
 		}
@@ -221,34 +216,10 @@ func doctorBackups(c *checks, cfg *config.Config, inv *inventory, contracts map[
 			}
 		}
 	}
-	if len(rotatedFolders(cfg, inv)) > 0 {
-		if inv.running(cfg.RotationProject()) {
-			c.ok("backup rotation running")
-		} else {
-			c.warn("backup rotation isn't running: old scheduled backups pile up until the next hl backup", "start it: hl up")
-		}
-	}
 	if onlyLocal(bs) {
 		c.warn("backups are only on this disk ("+defaults.AppsDir+"/<app>/"+defaults.BackupsDir+"): losing the machine loses them",
 			"keep them on a drive or a synced folder: "+localHint(cfg))
 	}
-}
-
-// backupServiceTrouble is "restarting" or "unhealthy" when a container of the project's backup
-// service (the one with the contract label) is, else "".
-func backupServiceTrouble(inv *inventory, project string) string {
-	for _, ct := range inv.of(project) {
-		if ct.contract == "" || ct.service != defaults.BackupService {
-			continue
-		}
-		switch {
-		case ct.state == "restarting":
-			return "restarting"
-		case health(ct) == "unhealthy":
-			return "unhealthy"
-		}
-	}
-	return ""
 }
 
 // latestReleaseURL is where checkLatest asks for the latest release; tests replace it.

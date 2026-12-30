@@ -1,8 +1,5 @@
 // Package rotation deletes an app's old backup archives (docs/backup-contract.md, §3 and §7).
-// hl uses it after hl backup and hl restore, and the backup rotation container runs it for the
-// backups apps make on their own schedule. That container is built from this package's source
-// (source.go in the repository's root), so it imports only the standard library, defaults and
-// fsutil.
+// hl uses it after hl backup and hl restore.
 package rotation
 
 import (
@@ -28,15 +25,11 @@ import (
 
 // Folder is one app's backup folder and how many archives to keep in it.
 type Folder struct {
-	App string `json:"app"`
-	Dir string `json:"dir"`
+	Dir string
 	// Slug is what the app's archive names start with; "" takes every contract archive, for a
 	// folder that is only this app's.
-	Slug string `json:"slug,omitempty"`
-	Keep int    `json:"keep"`
-	// Lock is a file whoever rotates holds, and hl restore for as long as it runs, so the archive
-	// picked for a restore isn't deleted before the app's own backup command locks the folder.
-	Lock string `json:"lock"`
+	Slug string
+	Keep int
 }
 
 // Result is what a rotation did.
@@ -111,8 +104,8 @@ func (f Folder) list() ([]archive, error) {
 
 // Rotate deletes the archives beyond f.Keep: it keeps the one with the most user data, then the
 // newest others up to f.Keep, and on top of those, when they aren't among them, the file written
-// last and the ones named in protect. It returns ErrBusy when the app's backup command or hl
-// restore holds the folder.
+// last and the ones named in protect. It returns ErrBusy when the app's backup command holds the
+// folder.
 func (f Folder) Rotate(ctx context.Context, protect ...string) (Result, error) {
 	var res Result
 	if f.Keep < defaults.MinKeepBackups {
@@ -122,13 +115,11 @@ func (f Folder) Rotate(ctx context.Context, protect ...string) (Result, error) {
 	if as, err := f.list(); err != nil || len(as) <= f.Keep {
 		return res, err
 	}
-	for _, l := range []string{f.Lock, filepath.Join(f.Dir, defaults.BackupLockFile)} {
-		unlock, err := lock(ctx, l)
-		if err != nil {
-			return res, err
-		}
-		defer unlock()
+	unlock, err := lock(ctx, filepath.Join(f.Dir, defaults.BackupLockFile))
+	if err != nil {
+		return res, err
 	}
+	defer unlock()
 	named, err := f.list()
 	if err != nil {
 		return res, err
@@ -218,52 +209,6 @@ func fullest(as []archive) int {
 		return unknown
 	}
 	return known
-}
-
-// Watch rotates every folder now and then at each interval, until ctx is done. A folder whose
-// archives haven't changed since it was last rotated is only listed. A problem is logged once,
-// not at every interval.
-func Watch(ctx context.Context, folders []Folder, interval time.Duration, logf func(format string, a ...any)) {
-	done, said := map[string]string{}, map[string]string{}
-	say := func(app, msg string) {
-		if msg != "" && msg != said[app] {
-			logf("%s: %s", app, msg)
-		}
-		said[app] = msg
-	}
-	tick := time.NewTicker(interval)
-	defer tick.Stop()
-	for {
-		for _, f := range folders {
-			as, err := f.list()
-			if err == nil && done[f.App] == fmt.Sprint(as) {
-				continue
-			}
-			res, err := f.Rotate(ctx)
-			for _, d := range res.Deleted {
-				logf("%s: deleted %s (keeping %d)", f.App, d, f.Keep)
-			}
-			switch {
-			case ctx.Err() != nil:
-				return
-			case err != nil: // ErrBusy too: next time
-				say(f.App, err.Error())
-				continue
-			case len(res.Unusable) > 0:
-				say(f.App, UnusableNote+strings.Join(res.Unusable, ", "))
-			default:
-				say(f.App, "")
-			}
-			if as, err = f.list(); err == nil {
-				done[f.App] = fmt.Sprint(as)
-			}
-		}
-		select {
-		case <-ctx.Done():
-			return
-		case <-tick.C:
-		}
-	}
 }
 
 // UnusableNote introduces Result.Unusable in messages.

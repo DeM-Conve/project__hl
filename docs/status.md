@@ -70,12 +70,10 @@ here changes (a release, a pending item done, a question answered). Last reviewe
   Linux, a folder of another uid included. A file an app mounts or uses as a build secret
   (`./.env:/app/.env`) is still the app's own: only `env_file` and interpolation use the homelab's.
 - **Backup rotation** (2026-12-30): hl deletes old archives itself (`keep_backups`, 3 by default,
-  per app too): after `hl backup` and `hl restore`, and from the `hl_backup-rotation` container for
-  scheduled backups (`internal/rotation`). Apps get `BACKUP_KEEP_LAST=1000000`, so they delete
-  nothing. Tested with a real Docker on Linux by hand; on macOS, whether file locks are shared between
-  the host and containers is untested (at worst an archive picked for a restore is deleted before
-  the restore starts, which then fails with nothing changed). An hl whose rotation source changed
-  builds a new image (about 5 MB) and leaves the old one for `docker image prune -a`.
+  per app too): right after `hl backup` and `hl restore` (`internal/rotation`).
+  Apps get `BACKUP_KEEP_LAST=1000000`, so they delete nothing, and `scale: 0` for their `backup`
+  service, so their schedules don't run: backups are made only on request. `hl up` removes the
+  rotation container, image and folder of an earlier build.
   `hl restore <app> latest` names a safety backup when that is the only one with data.
 - **Off-machine backups** (2026-12-04): `BACKUP_LOCATION` is the one setting for where backups
   go. hl no longer writes it into an app's env; it gives `${HL_DATA}/backups` as a default
@@ -91,7 +89,7 @@ here changes (a release, a pending item done, a question answered). Last reviewe
   Cycle 2 also: the override mounts `/backups` with `create_host_path: false` (an unmounted drive
   stops the backup container instead of a root-owned folder appearing), a backup folder that
   isn't a writable folder of the user's is reported (`hl up` warns, `hl status` `failing !`,
-  `hl doctor` fails), and `hl doctor` fails a restarting or unhealthy backup service.
+  `hl doctor` fails).
 - **Backup age** (2026-12-04): `hl status` has a BACKUP column and a line when every app's
   backups are only on this disk; `hl doctor` warns about stale or missing backups and the same
   line. Fixed 24h threshold, no notifications. The age is the newest archive's by the time in its

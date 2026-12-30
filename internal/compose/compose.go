@@ -204,6 +204,12 @@ type Service struct {
 	Labels map[string]string `json:"labels"`
 	// Volumes are its mounts, in compose's long form (sources resolved to absolute paths).
 	Volumes []Mount `json:"volumes"`
+	Deploy  Deploy  `json:"deploy"`
+}
+
+// Deploy is the part of a service's deploy section hl needs.
+type Deploy struct {
+	Replicas *int `json:"replicas"` // nil when not set
 }
 
 // Mount is one of a service's volumes: type bind or volume, its source and its path inside.

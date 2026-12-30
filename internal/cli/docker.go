@@ -67,8 +67,6 @@ func (e *unreachableError) Unwrap() error { return e.err }
 // container is one container of a compose project, as `docker ps` sees it.
 type container struct {
 	project, service, state, status, configFiles, name string
-	// contract is the container's backup.contract label: set on an app's backup service.
-	contract string
 }
 
 // inventory is every compose container on this Docker, by project.
@@ -84,7 +82,6 @@ func containers(ctx context.Context) (*inventory, error) {
 		"{{.State}}", "{{.Status}}",
 		`{{.Label "` + defaults.ComposeConfigFilesLabel + `"}}`,
 		"{{.Names}}",
-		`{{.Label "` + defaults.BackupContractLabel + `"}}`,
 	}, "\t")
 	out, err := docker(ctx, "ps", "--all", "--filter", "label="+defaults.ComposeProjectLabel, "--format", format)
 	if err != nil {
@@ -97,9 +94,6 @@ func containers(ctx context.Context) (*inventory, error) {
 			continue
 		}
 		c := container{project: f[0], service: f[1], state: f[2], status: f[3], configFiles: f[4], name: f[5]}
-		if len(f) > 6 {
-			c.contract = f[6]
-		}
 		inv.byProject[c.project] = append(inv.byProject[c.project], c)
 	}
 	for _, cs := range inv.byProject {
@@ -113,17 +107,6 @@ func (inv *inventory) of(project string) []container {
 		return nil
 	}
 	return inv.byProject[project]
-}
-
-// hasContract reports whether a container of the project carries the backup contract label
-// (its backup service, which runs the schedule while the app is up).
-func (inv *inventory) hasContract(project string) bool {
-	for _, c := range inv.of(project) {
-		if c.contract != "" {
-			return true
-		}
-	}
-	return false
 }
 
 // running reports whether any container of the project is up.

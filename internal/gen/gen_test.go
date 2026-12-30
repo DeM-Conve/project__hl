@@ -116,22 +116,27 @@ func TestOverrideBackupMount(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		want := "  backup:\n    volumes:\n      - type: bind\n        source: '/media/drive/it''s/notes'\n        target: '/backups'\n" +
+		want := "  backup:\n" + NoScheduler + "    volumes:\n      - type: bind\n        source: '/media/drive/it''s/notes'\n        target: '/backups'\n" +
 			"        bind:\n          create_host_path: false\n"
 		if !strings.Contains(out, want) || strings.Count(out, "services:") != 1 {
 			t.Errorf("%s: override:\n%s", routing, out)
 		}
 	}
 
-	// Without the contract label, or without a bind mount at /backups: left alone.
-	for _, svc := range []compose.Service{
-		{Volumes: backup.Volumes},
-		{Labels: backup.Labels, Volumes: backup.Volumes[:1]},
+	// Without a bind mount at /backups only its scheduler is off; without the contract label it is
+	// an ordinary service, left alone.
+	for _, c := range []struct {
+		svc  compose.Service
+		want string
+	}{
+		{compose.Service{Labels: backup.Labels, Volumes: backup.Volumes[:1]}, header + "services:\n  backup:\n" + NoScheduler},
+		{compose.Service{Volumes: backup.Volumes}, header},
+		{compose.Service{Labels: backup.Labels, Deploy: compose.Deploy{Replicas: new(int)}},
+			header + "services:\n  backup:\n" + NoScheduler + "    deploy:\n      replicas: 0\n"},
 	} {
-		m.Services["backup"] = svc
-		out, _, _ := Override(App{Name: "notes", Routing: config.RoutingNone}, m)
-		if strings.Contains(out, "create_host_path") || strings.Contains(out, "services:") {
-			t.Errorf("override:\n%s", out)
+		m.Services["backup"] = c.svc
+		if out, _, _ := Override(App{Name: "notes", Routing: config.RoutingNone}, m); out != c.want {
+			t.Errorf("override:\n%s\nwant\n%s", out, c.want)
 		}
 	}
 }

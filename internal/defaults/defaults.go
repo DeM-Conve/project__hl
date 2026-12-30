@@ -384,8 +384,7 @@ const (
 	HealthPollInterval = time.Second
 )
 
-// Backup rotation: hl deletes an app's older archives, and a small container it manages does so
-// for the backups apps make on their own schedule.
+// Backup rotation: hl deletes an app's older archives after hl backup and hl restore.
 const (
 	// KeepBackups is keep_backups, the archives kept per app. MinKeepBackups is the least: the
 	// newest, and the one with the most user data.
@@ -395,21 +394,13 @@ const (
 	// deletes an archive: only hl does, by one rule.
 	AppKeepVar   = "BACKUP_KEEP_LAST"
 	AppKeepValue = "1000000"
-	// RotationSuffix ends the container's compose project (hl_backup-rotation, or
-	// hl-<name>_backup-rotation), and RotationStateDir is its folder in the generated folder. No
-	// app has either: "_" isn't in an app's project name, nor first in an app's name.
-	RotationSuffix   = "_backup-rotation"
-	RotationStateDir = "_backup-rotation"
-	RotationService  = "rotation"
-	// RotationImage is built on this Docker from RotationBuildImage and hl's own source.
-	RotationImage      = "hl-backup-rotation"
-	RotationBuildImage = "golang:1.27-alpine"
-	// RotationEnv gives the container its folders (JSON); RotationLocks is where it has hl's lock
-	// files.
-	RotationEnv   = "HL_BACKUP_ROTATION"
-	RotationLocks = "/locks"
-	// RotationInterval is how often the container looks at the folders; RotationLockWait how long
-	// a rotation waits for a backup or restore before leaving it to the next one.
-	RotationInterval = time.Minute
+	// RotationLockWait is how long a rotation waits for a running backup or restore of the app
+	// before leaving it to the next one.
 	RotationLockWait = 2 * time.Second
+	// OldRotationSuffix ends the compose project of the container that did this in an earlier hl
+	// (hl_backup-rotation, or hl-<name>_backup-rotation); OldRotationStateDir was its folder in the
+	// generated folder and OldRotationImage its image. hl up removes all three.
+	OldRotationSuffix   = "_backup-rotation"
+	OldRotationStateDir = "_backup-rotation"
+	OldRotationImage    = "hl-backup-rotation"
 )

@@ -13,6 +13,7 @@ import (
 
 	"github.com/DeM-Conve/project__hl/internal/config"
 	"github.com/DeM-Conve/project__hl/internal/defaults"
+	"github.com/DeM-Conve/project__hl/internal/gen"
 	"github.com/DeM-Conve/project__hl/internal/rotation"
 )
 
@@ -118,8 +119,8 @@ func backupAge(dir, app string, now time.Time) (text string, stale bool) {
 
 // appBackup is what hl status and hl doctor say about one app's backups.
 type appBackup struct {
-	// known: the app has the backup contract (a container of it has the label) or archives
-	// in its folder; the others show "-".
+	// known: the app has the backup contract (hl's override for it says so) or archives in its
+	// folder; the others show "-".
 	known bool
 	// unconfigured: no one set its BACKUP_LOCATION, so hl backup and restore refuse it.
 	unconfigured bool
@@ -142,14 +143,13 @@ func (b appBackup) column() string {
 	return b.age
 }
 
-// backupOf reads an app's backup folder; inv may be nil (Docker unreachable). No container is
-// started and no compose file is read.
-func backupOf(cfg *config.Config, inv *inventory, name string, a *config.App, now time.Time) appBackup {
+// backupOf reads an app's backup folder. Docker isn't asked.
+func backupOf(cfg *config.Config, name string, a *config.App, now time.Time) appBackup {
 	dir := backupDir(cfg, name, a)
 	b := appBackup{dir: dir, age: "-"}
 	slug := archiveSlug(cfg, name, a, dir)
 	file, _, has := newestArchive(dir, slug)
-	if dir == "" || (!has && !inv.hasContract(cfg.ProjectName(name))) {
+	if dir == "" || (!has && !backsUp(cfg, name)) {
 		return b
 	}
 	b.known, b.file = true, file
@@ -160,6 +160,12 @@ func backupOf(cfg *config.Config, inv *inventory, name string, a *config.App, no
 	}
 	b.local = cfg.Holds(dir)
 	return b
+}
+
+// backsUp reports whether the app had the backup contract when hl last wrote its override.
+func backsUp(cfg *config.Config, name string) bool {
+	b, err := os.ReadFile(cfg.OverrideFile(name))
+	return err == nil && strings.Contains(string(b), gen.NoScheduler)
 }
 
 // onlyLocal reports whether there are apps with backups and every one keeps them in the
