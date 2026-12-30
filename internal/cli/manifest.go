@@ -20,8 +20,10 @@ var errEmptyLatest = errors.New("latest has no user data")
 // emptyLatest refuses latest (as[at]) when its manifest says user_rows=0 and another archive has
 // data (user_rows above 0, or a manifest without the key). It names the newest of those, a safety
 // backup only when no other has data: rotation may have kept just that one, and one newer than
-// latest is what an earlier restore of the empty archive replaced. dir is the app's backup folder
-// on the host; an archive hl can't read there is skipped: it can't tell.
+// latest is what an earlier restore of the empty archive replaced. A backup from before the contract
+// (contract §6, e.g. a .sql.gz dump) has no manifest and counts as having data, as it does for the
+// apps; it is named only when no contract archive has data. dir is the app's backup folder on the
+// host; a contract archive hl can't read there is skipped: it can't tell.
 func emptyLatest(dir string, as []archive, at int) (withData string, err error) {
 	if dir == "" {
 		return "", nil
@@ -30,8 +32,17 @@ func emptyLatest(dir string, as []archive, at int) (withData string, err error) 
 	if !ok || hasData(m) {
 		return "", nil
 	}
+	older, olderSafety := "", ""
 	for i, a := range as {
 		isSafety := a.tag == defaults.BackupReservedTag
+		if !rotation.IsArchive(filepath.Base(a.name), "") {
+			if isSafety && olderSafety == "" {
+				olderSafety = a.name
+			} else if !isSafety && older == "" {
+				older = a.name
+			}
+			continue
+		}
 		if i == at || isSafety && withData != "" {
 			continue
 		}
@@ -42,8 +53,10 @@ func emptyLatest(dir string, as []archive, at int) (withData string, err error) 
 			withData = a.name
 		}
 	}
-	if withData != "" {
-		return withData, errEmptyLatest
+	for _, name := range []string{withData, older, olderSafety} {
+		if name != "" {
+			return name, errEmptyLatest
+		}
 	}
 	return "", nil
 }

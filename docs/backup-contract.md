@@ -158,10 +158,11 @@ failed backup. (An empty value means the default.)
    one, §4):
    `latest (<name>) has no user data; the newest backup with data is <name2> - restore it by name`.
    Restoring an empty archive over a real one is then always an explicit choice, by name.
+   An older backup (§6, e.g. a `.sql.gz` dump) has no manifest, so its rows are unknown: it counts as having data.
    (hl reads `backup-info.txt` from the archive on the host; by hand, `tar -xzOf <archive> backup-info.txt`.
-   hl passes over an archive without a readable manifest, so also an older `.sql.gz` dump, §6.)
-   An app's own `backup restore latest` makes the same check and exits `2` too; it may name the newest archive
-   with data of any tag, and count older dumps as having data.
+   hl names an older backup only when no archive (§3) has data, and passes over an archive (§3) it can't read.)
+   An app's own `backup restore latest` makes the same check and exits `2` too; it may name the newest backup
+   with data of any tag.
 1. `backup verify <name>` (database service up); stop on failure.
 2. Confirm with the user (skip with `--yes`).
 3. `docker compose stop <backup.stop services>`.
@@ -182,8 +183,9 @@ named like an archive (§3).
 ## 7. hl
 
 - `hl backup [app...]` — `backup create` for the named apps, or every running app that has the
-  contract; with no app named, apps without it, and stopped ones, are listed as skipped. (A tagged backup is
-  the app's own `backup create --tag <tag>`; hl has no flag for it.)
+  contract; with no app named, apps without it, and stopped ones, are listed as skipped. It makes no tagged
+  backups. (A plain `docker compose run` in the app's folder is no substitute under hl: it acts on another
+  compose project than hl's `hl-<app>`, so possibly on another database.)
 - `hl restore <app>` — `backup list`, formatted.
 - `hl restore <app> <name|latest> [--yes]` — §5, including the `user_rows` check of step 0. The app
   must be running; without a terminal, `--yes` is required.
