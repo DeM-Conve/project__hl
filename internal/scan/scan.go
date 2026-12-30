@@ -115,7 +115,7 @@ func folders(cfg *config.Config, dir, written string) ([]Folder, error) {
 		if st, err := os.Stat(sub); err != nil || !st.IsDir() { // follows symlinks
 			continue
 		}
-		if Ignored(cfg, name) {
+		if Ignored(cfg, name) || canonical(sub) == canonical(cfg.ProxyDir()) {
 			continue
 		}
 		if _, err := os.Stat(filepath.Join(sub, defaults.IgnoreFile)); err == nil {

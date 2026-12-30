@@ -182,7 +182,7 @@ func TestRestore(t *testing.T) {
 	if strings.Join(steps, "|") != strings.Join(want, "|") {
 		t.Errorf("steps:\n got %q\nwant %q", steps, want)
 	}
-	if stops := f.find("stop"); len(stops) != 1 || strings.Contains(stops[0].String(), "db") {
+	if stops := f.find("stop"); len(stops) != 1 || !strings.HasSuffix(stops[0].String(), " stop web") {
 		t.Errorf("only the backup.stop services stop, the database stays up: %v", stops)
 	}
 
@@ -352,7 +352,7 @@ func TestBackupLocation(t *testing.T) {
 	}
 	isDir := func(d string) bool { st, err := os.Stat(d); return err == nil && st.IsDir() }
 
-	// Unset: the app still gets hl's default (its own schedule runs), written nowhere.
+	// Unset: the app still gets hl's default (its backup service needs a folder to mount), written nowhere.
 	f.must("set", "env.BACKUP_LOCATION=")
 	f.must("up", "notes")
 	if want := filepath.Join(lab, "apps", "notes", "backups"); !isDir(want) {
@@ -454,7 +454,8 @@ func TestBackupLocationElsewhereMakesNoLocalFolder(t *testing.T) {
 func TestSharedBackupLocation(t *testing.T) {
 	f, lab := backupLab(t,
 		ctr("hl-notes", "web", "running", "Up 1 minute (healthy)", ""),
-		ctr("hl-notes", "backup", "running", "Up 1 minute", "")+"\t1")
+		ctr("hl-notes", "backup", "running", "Up 1 minute", ""))
+	f.must("up")
 	drive := filepath.Join(f.home, "drive")
 	if err := os.Mkdir(drive, 0o755); err != nil {
 		t.Fatal(err)

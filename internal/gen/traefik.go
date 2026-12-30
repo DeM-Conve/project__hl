@@ -27,7 +27,7 @@ func Hash(b []byte) string {
 // for the healthcheck, and logs (INFO and an access log with proxy.debug).
 func Traefik(p config.Proxy) string {
 	var b strings.Builder
-	b.WriteString("# Traefik static config. " + header[2:] + "\n")
+	b.WriteString("# Traefik static config. " + header[2:] + proxyNote + "\n")
 
 	b.WriteString("entryPoints:\n")
 	fmt.Fprintf(&b, "  %s:            # every app's router uses this entrypoint\n", defaults.EntryPointWeb)

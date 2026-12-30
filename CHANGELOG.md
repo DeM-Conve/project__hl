@@ -29,13 +29,16 @@ release differs from earlier builds of `main`.
   one set per app when app folders of your own are in `apps/`: git sees each app's `.env` and archives,
   not its data. **Both are unencrypted:** keep the repository private. A rule of yours that ignores
   `.env` stays in force; without one, hl warns when it writes a secret that git commits the file.
-- hl deletes old backups itself, by one rule for every app: it keeps 3 archives (scheduled, manual,
+- hl deletes old backups itself, by one rule for every app: it keeps 3 archives (`hl backup`,
   tagged and `pre-restore` together), the one with the most user data and the 2 newest others.
   Tagged and `pre-restore` archives are no longer kept forever: copy one out of the backup folder to
   keep it. Set the number with `hl set keep_backups=5`, or `hl set <app> keep_backups=5`; an app's
   own `BACKUP_KEEP_*` settings no longer matter, and `hl set env.BACKUP_KEEP_LAST=` is refused.
-  Run `hl up` once: it starts a small container (`hl_backup-rotation`) that does this for scheduled
-  backups; building it downloads the Go image once.
+- **Backups are made only when you run `hl backup`** (or `hl restore`, which takes a safety backup):
+  under hl an app's own backup schedule no longer runs, and old archives are deleted right after each
+  backup. Run `hl up` once: it stops the apps' `backup` containers, and removes the
+  `hl_backup-rotation` container, its image and `generated/_backup-rotation/` of an earlier build. For
+  regular backups run `hl backup` from your own cron or timer.
 - `hl status` and `hl doctor` tell a backup's age by the time in the archive (its manifest, else its
   name), not the file's, which a git clone or a copy resets.
 - `hl restore <app> latest`, refusing an empty `latest`, now names a `pre-restore` safety backup
@@ -46,19 +49,23 @@ release differs from earlier builds of `main`.
   `~/.local/bin` is updated with `GOBIN=$HOME/.local/bin` in front. `hl doctor` suggests the new
   command.
 - The files hl generates are no longer in the homelab (`generated/`, `apps/<app>/generated/`, or the
-  older `.hl/`) but in `~/.local/state/hl/`, or `$XDG_STATE_HOME/hl/`, in a folder per homelab. Run
-  `hl up` once: it recreates the proxy, which mounts its config from there, and removes the old
-  files. Files in those folders that hl didn't generate stay, and it names them. Containers
+  older `.hl/`) but in `~/.local/state/hl/`, or `$XDG_STATE_HOME/hl/`, in a folder per homelab. The
+  proxy's two are in `apps/proxy/`, for git; `hl status` lists the proxy with the apps. Run
+  `hl up` once: it recreates the proxy from there and removes the old files. Files in those folders that hl didn't generate stay, and it names them. Containers
   started before still count as this homelab's. Don't go back to an older build afterwards.
 - `hl backup` and `hl restore` (listing too) refuse an app until its `BACKUP_LOCATION` is set
   in `hl.yml` or the app's `.env`; hl's default no longer counts. To keep backups where they
   were: `hl set 'env.BACKUP_LOCATION=${HL_BACKUPS}'`. `hl status` and `hl doctor` say
-  `not configured`, and `hl init` writes no value. An app's own scheduled backups still run on
-  `hl up`, into `apps/<app>/backups`. A shared value may now use `${HL_BACKUPS}` or `${HL_DATA}`
+  `not configured`, and `hl init` writes no value. A shared value may now use `${HL_BACKUPS}` or `${HL_DATA}`
   instead of `${HL_APP}`.
 
 ### Added
 
+- `hl set push_backups=true` (off by default): `hl backup` commits the archives in
+  `apps/<app>/backups` (new ones, and the old ones it deleted), nothing else, and pushes them to the
+  upstream of the homelab's git branch. It never pushes commits hl didn't make. A failed push is a
+  warning and the commit waits. **The archives are unencrypted:** turn it on only for a private
+  repository.
 - `hl set <app> --secret NAME` sets a password or token in `apps/<app>/.env`: it asks for the value, or
   reads it from stdin; `--secret NAME=` removes it. `hl status <app>` lists the names, never the values.
 - `${HL_BACKUPS}` is the app's backup folder. `${HL_DATA}/backups` in `BACKUP_LOCATION` means the same.
@@ -69,7 +76,7 @@ release differs from earlier builds of `main`.
   binary built before this has no `update`: rebuild it by hand once.
 
 - Off-machine backups with one setting: `hl set 'env.BACKUP_LOCATION=<folder>/${HL_APP}'` points
-  every app's backups (scheduled ones, `hl backup`, the safety backup a restore takes) at an
+  every app's backups (`hl backup`, the safety backup a restore takes) at an
   external drive, a synced folder or a share; on a new machine the same line, `hl up` and
   `hl restore <app> latest` bring the data back. hl creates the folder as you (outside `data/`
   only the last folder, and only when the one above exists, so an unmounted drive gets a warning

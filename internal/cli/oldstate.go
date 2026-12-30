@@ -85,7 +85,7 @@ func tidyOldState(ctx context.Context, cfg *config.Config) {
 	if !removed {
 		return
 	}
-	say("%snote:%s removed the files an earlier hl generated in %s; they are in %s now", yellow, reset, cfg.Dir, tilde(cfg.StateRoot()))
+	say("%snote:%s removed the files an earlier hl generated in %s; they are in %s now, the proxy's in %s", yellow, reset, cfg.Dir, tilde(cfg.StateRoot()), tilde(cfg.ProxyDir()))
 	for _, dir := range left {
 		if files := filesIn(dir); len(files) > 0 {
 			say("%snote:%s kept %s: hl didn't generate %s", yellow, reset, dir, strings.Join(files, ", "))
@@ -138,19 +138,29 @@ func removeOldRoot(cfg *config.Config, root string) bool {
 		case e.Name() == defaults.LockFile && e.Type().IsRegular():
 			removed = os.Remove(path) == nil || removed
 		case !e.IsDir() || isApp && adoptBuilds(cfg, e.Name()) != nil:
-		case e.Name() == defaults.OldRotationDir:
-			for _, d := range []string{"build", "locks"} {
-				if d = filepath.Join(path, d); isRealDir(d) {
-					removed = os.RemoveAll(d) == nil || removed
-				}
-			}
-			removed = removeOldFiles(path, false) || removed
+		case e.Name() == defaults.OldRotationStateDir:
+			removed = removeOldRotation(path) || removed
 		default:
 			removed = removeOldFiles(path, isApp) || removed
 		}
 	}
 	_ = os.Remove(root) // only when it is empty now
 	return removed
+}
+
+// removeOldRotation removes the files of the backup rotation container an earlier hl ran, and
+// reports whether there were any.
+func removeOldRotation(dir string) bool {
+	if !isRealDir(dir) {
+		return false
+	}
+	removed := false
+	for _, d := range []string{"build", "locks"} {
+		if d = filepath.Join(dir, d); isRealDir(d) {
+			removed = os.RemoveAll(d) == nil || removed
+		}
+	}
+	return removeOldFiles(dir, false) || removed
 }
 
 // removeOldFiles removes the files hl generated in dir, then dir if nothing else is in it, and

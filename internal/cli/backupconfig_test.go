@@ -16,7 +16,7 @@ func TestBackupNeedsConfiguration(t *testing.T) {
 			notes := f.app("notes", notesModel)
 			lab := f.lab("lab", "apps:\n  notes: {path: '"+notes+"'}\n")
 			f.containers(ctr("hl-notes", "web", "running", "Up 1 minute (healthy)", ""),
-				ctr("hl-notes", "backup", "running", "Up 1 minute", "")+"\t1")
+				ctr("hl-notes", "backup", "running", "Up 1 minute", ""))
 			f.on(rule{Match: []string{runBackupArgs + " create"}, Stdout: newest + "\n"})
 
 			for _, args := range [][]string{{"backup"}, {"backup", "notes"}, {"restore", "notes"}, {"restore", "notes", older, "--yes"}} {
@@ -29,6 +29,7 @@ func TestBackupNeedsConfiguration(t *testing.T) {
 			if runs := f.find("run --rm"); len(runs) > 0 {
 				t.Errorf("ran the backup service: %v", runs)
 			}
+			f.must("up")
 			contains(t, "status", f.must("status").out, "not configured", command)
 			contains(t, "doctor", f.must("doctor").out, "app notes: backups not configured", command)
 

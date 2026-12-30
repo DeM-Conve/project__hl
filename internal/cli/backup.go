@@ -176,11 +176,18 @@ hl set 'env.BACKUP_LOCATION=<folder>/${HL_APP}' puts them off this machine.
   hl backup my-app      one app
   hl restore my-app     list the app's backups, newest first
 
-hl keeps 3 backups of each app (scheduled, manual, tagged and safety backups
-together): the one with the most user data and the 2 newest others. It deletes
-the rest after every backup, the scheduled ones too; copy one you want to keep
-out of the folder. Another number: hl set keep_backups=5, or for one app
-hl set my-app keep_backups=5.
+Backups are made only when you run this (or a restore, which takes a safety
+backup): under hl an app's own backup schedule doesn't run.
+
+hl keeps 3 backups of each app (tagged and safety backups included): the one
+with the most user data and the 2 newest others. It deletes the rest right
+after every backup; copy one you want to keep out of the folder. Another
+number: hl set keep_backups=5, or for one app hl set my-app keep_backups=5.
+
+After hl set push_backups=true, a successful hl backup also commits the archives
+in apps/<app>/backups, nothing else, and pushes them to the upstream of the
+homelab's git branch. They are NOT encrypted: only for a private repository. It
+is off by default. A failed push is a warning.
 
 A tagged backup is the app's own command, in the app's folder:
 docker compose run --rm backup backup create --tag <tag>
@@ -261,7 +268,7 @@ func backupApps(ctx context.Context, cfg *config.Config, names []string, all boo
 			if err == nil {
 				err = errors.New("the backup command named no archive")
 			}
-			err = withHint(fmt.Errorf("%s: backup failed: %w", ba.name(), err), "its messages are above; the backup service's logs: `hl logs %s %s`", ba.name(), defaults.BackupService)
+			err = withHint(fmt.Errorf("%s: backup failed: %w", ba.name(), err), "its messages are above")
 			if len(names) > 1 {
 				printErr(err)
 			}
@@ -288,6 +295,8 @@ func backupApps(ctx context.Context, cfg *config.Config, names []string, all boo
 		say("%snothing was backed up: no app that can be is running - start them with `hl up`%s", yellow, reset)
 	}
 	switch {
+	case len(failed) == 0 && len(made) > 0:
+		return pushBackups(ctx, cfg)
 	case len(failed) == 0:
 		return nil
 	case len(names) == 1:
@@ -441,12 +450,6 @@ func restore(ctx context.Context, cfg *config.Config, name, backup string, yes b
 	}
 	p := ba.Project
 	step(name)
-	// From picking the archive until the restore is done, no rotation deletes it.
-	release, err := holdRotation(ctx, cfg, inv, name)
-	if err != nil {
-		return err
-	}
-	defer release()
 	if backup == defaults.BackupLatest {
 		out, err := runBackup(ctx, p, "list")
 		if err != nil {
@@ -529,7 +532,6 @@ func restore(ctx context.Context, cfg *config.Config, name, backup string, yes b
 		} else {
 			say("no safety backup: there was no data before")
 		}
-		release()
 		rotateBackups(ctx, cfg, name, backup, lastLine(out))
 		return serr
 	case code == defaults.BackupExitRolledBack:

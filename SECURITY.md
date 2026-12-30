@@ -38,5 +38,8 @@ as it's ready. You'll be credited in the advisory unless you'd rather not be.
   the command line and prints none. The homelab's `.gitignore` lets git have these files: keep that
   repository private;
   `hl status <app> --compose` prints the resolved config, including those values - mind where you paste it.
+- `push_backups` is off by default. When you turn it on, `hl backup` commits the backup archives, which
+  are not encrypted, and pushes them to the upstream of the homelab's branch, whose URL it prints. Turn
+  it on only when that repository is private.
 - Release archives come with `checksums.txt` (sha256) to check a download against, and an SPDX
   SBOM per archive.

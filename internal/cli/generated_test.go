@@ -65,10 +65,10 @@ func TestUpMovesGeneratedFilesOut(t *testing.T) {
 			r = f.must("up")
 			contains(t, "up", r.out, "removed the files an earlier hl generated")
 			lacks(t, "up", r.out, "kept")
-			if got := f.find("--file "+filepath.Join(config.StateRoot(lab), "proxy", "compose.yml"), "up --detach"); len(got) != 1 {
+			if got := f.find("--file "+filepath.Join(lab, "apps", "proxy", "compose.yml"), "up --detach"); len(got) != 1 {
 				t.Errorf("proxy: %v", f.find("up --detach"))
 			}
-			if files := filesIn(lab); strings.Join(files, " ") != "apps/blog/.env hl.yml" {
+			if files := filesIn(lab); strings.Join(files, " ") != "apps/blog/.env apps/proxy/compose.yml apps/proxy/traefik.yml hl.yml" {
 				t.Errorf("the homelab has %v", files)
 			}
 			if exists(filepath.Join(lab, root)) {
@@ -148,15 +148,15 @@ func TestOwnerOfGeneratedFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	real, _ := filepath.EvalSymlinks(other)
-	for _, file := range []string{"proxy/compose.yml", "apps/blog/override.yml"} {
-		label := "/code/a,b/compose.yml," + filepath.Join(config.StateRoot(other), filepath.FromSlash(file))
+	for _, file := range []string{filepath.Join(real, "apps", "proxy", "compose.yml"), filepath.Join(config.StateRoot(other), "apps", "blog", "override.yml")} {
+		label := "/code/a,b/compose.yml," + file
 		inv := &inventory{byProject: map[string][]container{"p": {{configFiles: label}}}}
 		if got := inv.owner(cfg, "p"); got != real {
 			t.Errorf("%s: owner %q, want %q", file, got, real)
 		}
 	}
 	f.rules = nil
-	f.on(rule{Match: []string{"ps -a --filter"}, Stdout: "hl-proxy-traefik-1|" + filepath.Join(config.StateRoot(other), "proxy") + "\n"})
+	f.on(rule{Match: []string{"ps -a --filter"}, Stdout: "hl-proxy-traefik-1|" + filepath.Join(other, "apps", "proxy") + "\n"})
 	r := f.hlCtx(context.Background(), "up")
 	contains(t, "clash", r.errOut, "run by another homelab ("+real+")")
 }
@@ -167,9 +167,7 @@ func TestOwnerWithAnotherStateFolder(t *testing.T) {
 	f := newFake(t)
 	lab := f.lab("lab", "apps:\n  blog: {path: '"+f.app("blog", webModel2)+"'}\n")
 	root := filepath.Join("/root/.local/state/hl", filepath.Base(config.StateRoot(lab)))
-	f.containers(ctr("hl-proxy", "traefik", "running", "Up", filepath.Join(root, "proxy", "compose.yml")),
-		ctr("hl-blog", "web", "running", "Up", "/code/blog/compose.yml,"+filepath.Join(root, "apps", "blog", "override.yml")))
-	f.on(rule{Match: []string{"ps -a --filter"}, Stdout: "hl-proxy-traefik-1|" + filepath.Join(root, "proxy") + "\n"})
+	f.containers(ctr("hl-blog", "web", "running", "Up", "/code/blog/compose.yml,"+filepath.Join(root, "apps", "blog", "override.yml")))
 	lacks(t, "status", f.must("status").out, "another homelab")
 	f.must("up")
 	f.must("down")
@@ -207,5 +205,36 @@ func TestTidyKeepsForeignBuildsFile(t *testing.T) {
 	f.must("remove", "blog")
 	if !exists(mine) {
 		t.Error("deleted a file hl didn't write")
+	}
+}
+
+// The proxy's files are in the homelab, the same on every machine, and hl never takes a folder
+// of the user's for them.
+func TestProxyFolder(t *testing.T) {
+	f := newFake(t)
+	lab := f.lab("lab", "apps:\n  blog: {path: '"+f.app("blog", webModel2)+"'}\n")
+	f.must("up", "proxy")
+	dir := filepath.Join(lab, "apps", "proxy")
+	file := f.read(filepath.Join(dir, "compose.yml"))
+	contains(t, "compose.yml", file, "hl overwrites changes made here", "'./traefik.yml:/etc/traefik/traefik.yml:ro'")
+	lacks(t, "compose.yml", file, lab)
+	contains(t, "status", f.must("status").out, "\nproxy  down ")
+	if r := f.hl("add", f.app("proxy", webModel2)); r.code == 0 {
+		t.Errorf("added an app called proxy: %s", r)
+	}
+	contains(t, "backup", f.hl("backup", "proxy").errOut, "proxy")
+
+	write(t, filepath.Join(dir, "compose.yml"), "services: {}\n")
+	contains(t, "taken", f.hl("up", "proxy").errOut, "holds files that aren't hl's")
+	if got := f.read(filepath.Join(dir, "compose.yml")); got != "services: {}\n" {
+		t.Errorf("overwrote the user's file: %s", got)
+	}
+
+	// An app's own folder there, whatever its compose file is called.
+	lab = f.lab("other", "apps:\n  gate: {path: apps/proxy}\n")
+	write(t, filepath.Join(lab, "apps", "proxy", "docker-compose.yml"), "services: {}\n")
+	contains(t, "app there", f.hl("--home", lab, "up", "proxy").errOut, "holds files that aren't hl's")
+	if exists(filepath.Join(lab, "apps", "proxy", "compose.yml")) {
+		t.Error("wrote into the app's folder")
 	}
 }

@@ -47,7 +47,7 @@ docker ps --filter label=com.docker.compose.project=hl-my-app   # find the datab
 docker exec hl-my-app-db-1 pg_dump -U postgres app > my-app.sql
 ```
 
-Many apps ship a backup service of their own for this; hl runs it like any other service. An
+Many apps ship a backup service of their own for this. An
 app whose backup service follows the [backup contract](../backup-contract.md) (a `backup`
 service labelled `backup.contract: "1"`) can be backed up and restored with `hl backup my-app`
 and `hl restore my-app latest`, without stopping it, once you have said where its backups go:
@@ -56,38 +56,35 @@ and `hl restore my-app latest`, without stopping it, once you have said where it
 hl set 'env.BACKUP_LOCATION=${HL_BACKUPS}'   # in apps/<app>/backups
 ```
 
-Until `BACKUP_LOCATION` is set, in `hl.yml` or the app's `.env`, both commands refuse (its own
-scheduled backups run either way).
+Until `BACKUP_LOCATION` is set, in `hl.yml` or the app's `.env`, both commands refuse.
+
+Backups are made only when you run `hl backup` (a restore takes a safety backup too). The app's own
+backup schedule, for people who run it without hl, doesn't run under hl. To back up regularly,
+run `hl backup` from your own cron or systemd timer.
 
 ## How many backups are kept
 
-hl keeps 3 backups of each app that follows the contract, counting all of them: scheduled ones,
-`hl backup`, tagged ones and the safety backup a restore takes. They are the one with the most user
+hl keeps 3 backups of each app that follows the contract, counting all of them: `hl backup`,
+tagged ones and the safety backup a restore takes. They are the one with the most user
 data and the 2 newest others, so backups taken after a data loss never push the good one out.
 
 ```sh
 hl set keep_backups=5            # every app
 hl set my-app keep_backups=10    # one app
-hl up                            # applies it to scheduled backups
 ```
 
 The least is 2: the newest, and the one with the most user data. hl deletes the rest itself, right
-after `hl backup` and `hl restore`; for the backups apps make on their own schedule, `hl up` runs a
-small container (`hl_backup-rotation`) that looks at the backup folders every minute. It has no
-network and sees nothing but those folders. The first `hl up` builds it, which downloads the Go
-image once; if that fails, `hl up` warns, the apps run anyway, and old backups pile up until the
-next `hl backup` or `hl up`. What it deleted: `docker logs hl_backup-rotation-rotation-1`
-(`hl-<name>_backup-rotation-rotation-1` in a homelab with a `name`).
+after `hl backup` and `hl restore`, and says which.
 
 hl deletes only files that are the app's own readable archives; anything else in the folder, and a
 damaged archive, stays. The app's `BACKUP_KEEP_*` settings no longer matter: hl tells the app to
-delete nothing. With hourly backups, the safety backup of a restore can be gone a few hours later:
+delete nothing. The next backups replace the safety backup of a restore:
 to undo a restore, do it soon, and copy a backup you want to keep for good out of the folder.
 
 ## Off-machine backups
 
 A backup on the same disk as the data is lost with the machine. An app that follows the
-contract writes every archive (its scheduled ones, `hl backup`, and the safety backup a restore
+contract writes every archive (`hl backup`, and the safety backup a restore
 takes) to its `BACKUP_LOCATION`, which hl sets to `apps/<app>/backups` unless you set it. Point
 that one setting, for every app at once, at a folder off this machine: an external drive, a
 cloud-synced folder (Syncthing, Dropbox, Google Drive) or a mounted share:
@@ -101,9 +98,8 @@ The single quotes keep `${HL_APP}` from your shell; hl puts each app's name ther
 gets its own folder (hl refuses a shared value without it, `${HL_BACKUPS}` or `${HL_DATA}`). Create the top folder
 (`hl-backups` here) on the drive once; hl creates each app's folder in it as you, and when the
 drive isn't mounted it warns instead of creating them on this machine's disk. Docker won't create
-it either: hl tells compose not to (`create_host_path: false`), so the app's backup container
-doesn't start until the drive is back (`hl up` fails with `bind source path does not exist`; mount
-the drive and run `hl up` again). A folder Docker made earlier, while the drive was missing, is
+it either: hl tells compose not to (`create_host_path: false`), so
+`hl backup` fails (`bind source path does not exist`) until the drive is mounted again. A folder Docker made earlier, while the drive was missing, is
 owned by root and hides the drive: `hl up` warns, `hl status` shows the app's backups as
 `failing !`, and `hl doctor` fails it. Remove that folder (`sudo rmdir <folder>`, it is empty),
 mount the drive and `hl up`. A synced folder
@@ -121,8 +117,8 @@ lists those apps with that command, and so do `hl status` and `hl doctor` while 
 stay on this disk.
 
 **On a new machine:** install hl, set up the homelab (`hl init`), run the same `hl set` line,
-then `hl up` and `hl restore <app> latest` for each app, right away: until then the fresh, empty
-app has no user data, so its scheduled backups skip themselves, but a manual `hl backup` would
+then `hl up` and `hl restore <app> latest` for each app, right away: until then an `hl backup` of the
+fresh, empty app would
 make an empty archive the newest one. hl guards that case too: when `latest` has `user_rows=0`
 (the archive's manifest) and an older archive has data, `hl restore <app> latest` refuses
 (exit 2) and names the newest one with data, to restore by name. The archives are plain `tar.gz` files
@@ -145,6 +141,27 @@ git commit -m "chore: back up"
 people stored). Neither is encrypted.** Push them only to a private repository you control, and
 remember that git history keeps them after hl deletes or changes the files, so the repository
 grows. Git hosts also limit file size.
+
+**hl can do it for the archives.** It is off by default, because the archives are not encrypted and hl
+can't tell whether your repository is private. Give the branch an upstream (`git push -u origin main`
+once), then `hl set push_backups=true`. From then on a successful `hl backup` commits the archives in
+`apps/<app>/backups` that are new, and the deletion of the older ones, in one commit, and pushes it to
+that upstream, printing its URL:
+
+- Nothing else goes into the commit: your other changes, staged or not, stay as they are.
+- hl pushes only its own commits. While you have commits that aren't pushed yet, it commits the
+  archives, warns, and leaves the push to you.
+- git uses the repository's own settings: your name, credentials, remote and hooks. Without a
+  terminal (cron, say) git and ssh fail instead of asking for a password: use a credential helper or
+  an ssh agent there.
+- When the push fails (no network, or the remote has commits you haven't pulled), the backup still
+  counts. hl shows git's error; the commit waits, and goes with the next push, yours or the next
+  `hl backup`'s.
+- hl commits nothing, and warns, when the homelab folder isn't itself the git repository, isn't on a
+  branch with an upstream, or is in the middle of a merge, rebase, cherry-pick or revert.
+- When an app's backup failed, hl commits nothing; the next successful `hl backup` does.
+- `hl restore` commits nothing: its safety backup, and what hl deletes after it, go with the next
+  `hl backup`. Archives outside the homelab (`BACKUP_LOCATION` on a drive) are not committed.
 
 On a new machine, clone the homelab and the apps, `hl init <the clone>`, `hl up`, then
 `hl restore <app> latest` for each app. The apps start with the `.env` files from the clone; hl

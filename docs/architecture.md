@@ -15,8 +15,7 @@ internal/compose        runs `docker compose`; reads the resolved model (`config
                         Exec keeps the tail of a failed command's stderr for the error (compose.Error)
 internal/defaults       every default and every name hl gives files, labels and Docker objects
                         (one file; docs/reference.md's "Built-in values" lists them)
-internal/rotation       deletes old backup archives; service/ is the rotation container's main
-source.go               the source that container's image is built from, embedded in hl
+internal/rotation       deletes old backup archives
 internal/fsutil         atomic file writes (temp file + rename, mode and symlinks kept)
 internal/interrupt      Ctrl-C/SIGTERM while docker runs (Notify, Run, exit code 128+signal)
 internal/gen            writes the per-app override, the proxy's compose file and its Traefik
@@ -92,10 +91,13 @@ resolved model, so anything compose accepts (includes, extends, profiles, interp
 
 ## Generated files
 
-Outside the homelab, which holds only the user's things: in `config.StateRoot`,
+The proxy is one of the apps: its two files are in the homelab, in `apps/proxy/` (`Config.ProxyDir`), for git.
+`compose.yml` mounts `./traefik.yml`, so they are the same on every machine. hl overwrites hand edits, but
+refuses (`proxyDirTaken`) when a file there isn't its own or an app's own folder is there. No app can be
+called `proxy`. Everything else is outside the homelab, in `config.StateRoot`,
 `$XDG_STATE_HOME/hl/<folder name>-<hash of the homelab's real path>/` (default `~/.local/state`), so two homelabs
-never share one, and a symlink to a homelab gives the same one. In it: `apps/<app>/`, `proxy/`,
-`_backup-rotation/`, `.lock`, and `homelab-path`, which says whose it is: `homelabOf` reads it to name the
+never share one, and a symlink to a homelab gives the same one. In it: `apps/<app>/`,
+`.lock`, and `homelab-path`, which says whose it is: `homelabOf` reads it to name the
 homelab a container was started from, and `inState` knows this homelab's by the folder's name under any
 state folder (`sudo`, or another `$XDG_STATE_HOME`). A moved homelab gets a new folder; the old one can be deleted.
 
@@ -131,15 +133,15 @@ path, and ownership (`inventory.owner`, `homelabOf`, `proxyHome`) accepts all of
 - for every routing (including `none`): each named volume that is not `external`, has no non-local
   `driver` and no `driver_opts` becomes a local bind volume with `device: <homelab>/apps/<app>/data/<volume>`.
   hl creates those folders (mode 0755) before compose runs; containers may later chown them.
-- for every routing: an app's `backup` service with the `backup.contract` label and a bind mount
-  at `/backups` (`defaults.BackupMount`) gets that mount again in long form with
+- for every routing: an app's `backup` service with the `backup.contract` label gets `scale: 0`
+  (`gen.NoScheduler`; `deploy.replicas: 0` too when the app sets it, as compose wants them equal), unless it is the routed service: `compose up` runs no container of it, and
+  removes one that runs, but still builds its image, and `compose run` works. Its bind mount
+  at `/backups` (`defaults.BackupMount`) is written again in long form with
   `bind: {create_host_path: false}` (compose merges a service's volumes by target). A missing
   backup folder (a drive that isn't mounted) then stops that container (`bind source path does not
   exist`, which `dockerHint` explains) instead of Docker creating it owned by root on this disk.
   `backupFolderProblem` checks an existing folder (a folder, owned by this user, writable):
   `ensureBackupDir` warns, `hl status` shows `failing !` and the reason, `hl doctor` fails the app.
-  `hl doctor` also fails an app whose backup-contract container is restarting or unhealthy
-  (`backupServiceTrouble`), pointing at `hl logs <app> backup`.
 
 **`apps/<app>/builds.json`** (`cli.recordBuilds`, `internal/cli/build.go`): not a compose file
 but state - for each service with a `build:` section, a hash of that section as compose resolved
@@ -151,7 +153,7 @@ whatever its build args. No file (the first `up`, or an app added before this ex
 nothing is rebuilt: compose builds the missing images, as before. A new service with a build
 section is not stale either.
 
-**`proxy/traefik.yml`** (`gen.Traefik`): Traefik's static config, readable and commented, with
+**`apps/proxy/traefik.yml`** (`gen.Traefik`): Traefik's static config, readable and commented, with
 no inline literals (every name, path and value is a constant in `internal/defaults` or an `hl.yml`
 setting): entrypoint `web` on `:80` (every app router uses it), entrypoint `traefik`
 on `:8080` for `ping` only (not published), the Docker provider with `exposedByDefault: false` on
@@ -166,7 +168,7 @@ on 2026-10-27; `config.removedKeys` makes `Check` report each as removed, with t
 `Check` looks keys up by their pattern, `EditApp` accepts unsetting them). Path routing serves
 every app at `/<app>` (`Config.Prefix`); only a rename changes it.
 
-**`proxy/compose.yml`** (`gen.Proxy`): compose project `hl-proxy` (`hl-<name>-proxy`),
+**`apps/proxy/compose.yml`** (`gen.Proxy`): compose project `hl-proxy` (`hl-<name>-proxy`),
 one `traefik` service, `restart: unless-stopped`, no `command:` - Traefik reads its static config
 from `/etc/traefik/traefik.yml`, where the generated file is mounted read-only.
 `web` is published at `<bind>:<port>` (an IPv6 bind in brackets). The Docker socket is mounted
@@ -372,19 +374,27 @@ warns. Kept apps are never re-mapped.
   app's `project` and `url`, have no source), except the homelab's app list, which is in
   columns (name, URL, folder), and paths inside the user's home
   folder print as `~/...` (`tilde`, also in `hl status` and `hl status proxy`).
-- Backup rotation: `internal/rotation` decides what to delete (`Folder.Rotate`) and is used twice.
-  `hl backup` and `hl restore` call it on the host (`rotateBackups` in `internal/cli/rotation.go`; a
-  failure is a warning). `hl up` (and `down`/`remove` of one app) calls `syncRotation`, which writes
-  `_backup-rotation/` among the generated files (`compose.yml` from `gen.RotationCompose`, the image's source in
-  `build/`, lock files in `locks/`) and runs `compose up` for the project `cfg.RotationProject()`, or
-  takes it down when no app with a contract-labelled container has a usable backup folder; a bare
-  `hl down` takes it down too. The container runs `internal/rotation/service`: `rotation.Watch` over
-  the folders in `$HL_BACKUP_ROTATION`, as the user, without a network. Its image is built from the
-  files embedded by `source.go` in the repository's root (only the standard library, `defaults` and
-  `fsutil`), tagged with their hash, so the same hl never builds twice. `Rotate` holds two locks:
-  `locks/<app>`, which `hl restore` holds from picking the archive to the end (`holdRotation`, also where a container
-  started by an earlier hl or with another `$XDG_STATE_HOME` has it), and the app's own
-  `.backup.lock`. `config.AppEnv` ends with `BACKUP_KEEP_LAST=1000000`, so apps don't prune.
+- Backup rotation: `internal/rotation` decides what to delete (`Folder.Rotate`), holding the app's
+  own `.backup.lock`. `hl backup` and `hl restore` call it (`rotateBackups` in
+  `internal/cli/rotation.go`; a failure is a warning). `config.AppEnv` ends with
+  `BACKUP_KEEP_LAST=1000000`, so apps don't prune. `hl up` and `hl down` call
+  `dropRotationContainer`, which removes what an earlier hl ran for scheduled backups: the
+  `hl_backup-rotation` project, its image and `generated/_backup-rotation/`. It leaves them, with a
+  note, while an app's scheduler of that earlier hl still runs (`hl up <other app>`): nothing else
+  would delete that app's old backups.
+- `hl backup` ends with `pushBackups` (`internal/cli/backuppush.go`) when `push_backups` is true, no app
+  failed and at least one was backed up. It comes after every app's `rotateBackups`, so the new archives and
+  the deletions are one commit. git runs without the variables of `git rev-parse
+  --local-env-vars` (a `GIT_DIR` from a hook would redirect it) and, without a terminal, without
+  prompts. hl warns and commits nothing unless the homelab folder is the top of the work tree, on a
+  branch with an upstream, with no merge, rebase, cherry-pick or revert in progress. `git status` lists
+  the changed `*.tar.gz` in the apps' `backups/` (`.gitignore` applies; `pgdata-cold-*` and an app's own
+  folder in `apps/` are left out), `git add` and `git commit --only` take exactly those paths, so the
+  user's staged changes stay staged; after a refused commit they are unstaged again, since `git merge
+  --abort` deletes staged new files. The push names the upstream's remote and ref and the checked
+  commit, and is skipped when a commit not in the upstream isn't hl's (another subject than
+  `BackupCommitPrefix`, or other files). A failure is a warning with git's output, exit 0. git's own
+  config decides the account and identity.
 - `backup` and `restore` (`internal/cli/backup.go`) drive an app's own `backup` service as
   [backup-contract.md](backup-contract.md) describes.
   `loadBackupApp` reads the app's model first, without preparing it (`project` + `Model`), and
@@ -485,7 +495,7 @@ encoder's output (a blank line inside a block scalar), the encoder's output is w
 - `hl set` (`config.Edit`, `internal/config/set.go`) change keys of one scope: an
   app (`config.EditApp`), the proxy (`config.ProxyScope`, i.e. `proxy`, the reserved app name,
   so never an app) or the homelab's own settings (`config.HomelabScope`, no first argument:
-  `env`, `name`, `projects`, `ignore`, `strip_prefix`, `keep_backups`).
+  `env`, `name`, `projects`, `ignore`, `strip_prefix`, `keep_backups`, `push_backups`).
   Keys and their types come from the `App`/`Proxy`/`Config` structs by reflection (ints parsed,
   bools as true/false, lists split on commas, map fields as `env.NAME`). A list takes `key=`
   (replace), `key+=` (add the entries not in it, `config.OpAdd`) or `key-=` (remove them, each
@@ -620,8 +630,8 @@ patterns, the folders init suggests, init's fallback port and network bind) are 
   (any name in a folder that is only this app's, else `<app>` = its name in hl.yml:
   `archiveSlug`) whose tag isn't `pre-restore`, by the time in the name; its age is the
   manifest's `created`, else the name's (never the file's time, which a git clone resets); under a minute is `just now`; nothing is started
-  and no compose file is read. An app counts as having the contract when a container of it has
-  the `backup.contract` label (the inventory's `docker ps` reads it) or its folder has archives;
+  and no compose file is read. An app counts as having the contract when hl's override for
+  it has the `scale: 0` of a contract backup service (`backsUp`) or its folder has archives;
   others show `-`. One of those with no `BACKUP_LOCATION` of its own shows `not configured`
   (`hl doctor` also knows the contract from the app's compose model). Older than `defaults.BackupStaleAfter` (24h) gets a `!`. The "only on this
   disk" line is a path-prefix check against the homelab's `apps/` and `data/`; its hint (`localHint`) names the

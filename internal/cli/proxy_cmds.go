@@ -32,15 +32,14 @@ func proxyProject(cfg *config.Config) (*compose.Project, error) {
 	if err := proxyClash(cfg); err != nil {
 		return nil, err
 	}
-	if err := ownState(cfg); err != nil {
-		return nil, err
-	}
 	files, err := proxyFiles(cfg)
 	if err != nil {
 		return nil, err
 	}
 	f := filepath.Join(cfg.ProxyDir(), defaults.ProxyComposeFile)
-	if err := writeGenerated(f, gen.Proxy(cfg.Proxy, files)); err != nil {
+	// Relative, so that the file, which git gets, is the same on every machine.
+	mounts := gen.ProxyFiles{Static: "./" + defaults.TraefikStaticFile, Hash: files.Hash}
+	if err := writeGenerated(f, gen.Proxy(cfg.Proxy, mounts)); err != nil {
 		return nil, err
 	}
 	return &compose.Project{Name: cfg.Proxy.Project, Dir: cfg.ProxyDir(), Files: []string{f}}, nil
@@ -49,12 +48,30 @@ func proxyProject(cfg *config.Config) (*compose.Project, error) {
 // proxyFiles writes the generated Traefik static config and returns what the proxy mounts.
 func proxyFiles(cfg *config.Config) (gen.ProxyFiles, error) {
 	files := gen.ProxyFiles{Static: cfg.ProxyStaticFile()}
+	if err := proxyDirTaken(cfg); err != nil {
+		return files, err
+	}
 	text := gen.Traefik(cfg.Proxy)
 	if err := writeGenerated(files.Static, text); err != nil {
 		return files, err
 	}
 	files.Hash = gen.Hash([]byte(text))
 	return files, nil
+}
+
+// proxyDirTaken is an error when apps/proxy isn't hl's to write in: an app's own folder is there, or
+// a file of the user's with the name of one of hl's.
+func proxyDirTaken(cfg *config.Config) error {
+	dir := cfg.ProxyDir()
+	taken := cfg.HomeTaken(defaults.ReservedAppName)
+	for _, name := range []string{defaults.ProxyComposeFile, defaults.TraefikStaticFile} {
+		f := filepath.Join(dir, name)
+		taken = taken || exists(f) && !generatedFile(f)
+	}
+	if !taken {
+		return nil
+	}
+	return withHint(fmt.Errorf("%s holds files that aren't hl's, and hl keeps the proxy's there", dir), "move or rename that folder")
 }
 
 // proxyClash is an error when the proxy's compose project or network already
@@ -66,7 +83,7 @@ func proxyClash(cfg *config.Config) error {
 	if err == nil {
 		for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
 			name, dir, ok := strings.Cut(line, "|")
-			if ok && dir != "" && !inState(cfg, dir) && !samePath(proxyHome(dir), cfg.Dir) {
+			if ok && dir != "" && !samePath(dir, cfg.ProxyDir()) && !samePath(proxyHome(dir), cfg.Dir) {
 				return fmt.Errorf("the proxy project %q is run by another homelab (%s) - to run this one beside it, "+
 					"give it a name: `hl set name=<name>` and `hl set proxy port=<free port>` (if that homelab is gone: docker rm -f %s)",
 					p.Project, proxyHome(dir), name)

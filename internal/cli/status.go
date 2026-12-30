@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"path/filepath"
@@ -131,6 +132,7 @@ func printTable(ctx context.Context, cfg *config.Config, inv *inventory) error {
 	}
 	w := table()
 	fmt.Fprintf(w, "APP\tSTATE\tHEALTH\tBACKUP\tURL\tFOLDER\n")
+	proxyRow(w, cfg, inv)
 	now := time.Now()
 	var backups []appBackup
 	for _, n := range cfg.Names() {
@@ -149,7 +151,7 @@ func printTable(ctx context.Context, cfg *config.Config, inv *inventory) error {
 				state, health = summarize(inv.of(cfg.ProjectName(n)))
 			}
 		}
-		b := backupOf(cfg, inv, n, a, now)
+		b := backupOf(cfg, n, a, now)
 		backups = append(backups, b)
 		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\n", n, state, health, b.column(), u, tilde(cfg.AppDir(a)))
 	}
@@ -177,6 +179,18 @@ func printTable(ctx context.Context, cfg *config.Config, inv *inventory) error {
 		say("%sbackups are only on this disk; optional, to keep them on another disk or a synced folder: %s%s", yellow, localHint(cfg), reset)
 	}
 	return nil
+}
+
+// proxyRow is the proxy's line in the table: an app without backups, that hl runs itself.
+func proxyRow(w io.Writer, cfg *config.Config, inv *inventory) {
+	state, health := "?", "?"
+	if inv != nil {
+		state, health = summarize(inv.of(cfg.ProxyProject()))
+		if inv.owner(cfg, cfg.ProxyProject()) != "" {
+			state, health = "other homelab", "-"
+		}
+	}
+	fmt.Fprintf(w, "%s\t%s\t%s\t-\t-\t%s\n", proxyArg, state, health, tilde(cfg.ProxyDir()))
 }
 
 // printConfigFiles shows the homelab's config and the proxy files hl generated from it.
