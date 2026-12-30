@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/DeM-Conve/project__hl/internal/config"
 	"github.com/DeM-Conve/project__hl/internal/fsutil"
@@ -87,6 +88,27 @@ func TestRestoreHoldsRotation(t *testing.T) {
 	if r := f.hlCtx(ctx, "restore", "notes", older, "--yes"); r.code == 0 || len(f.find(runBackupArgs+" restore")) > 0 {
 		t.Errorf("restored without the rotation's lock: %s", r)
 	}
+}
+
+// A rotation container an earlier hl started, or an hl with another $XDG_STATE_HOME, has its lock
+// files beside its own compose file: a restore holds that lock too.
+func TestRestoreHoldsRotationStartedElsewhere(t *testing.T) {
+	f, lab := backupLab(t, "")
+	f.rules = nil
+	dir := filepath.Join(lab, "generated", "_backup-rotation")
+	unlock, err := fsutil.Lock(context.Background(), filepath.Join(dir, "locks", "notes"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.containers(append(scheduled(lab), ctr("hl_backup-rotation", "rotation", "running", "Up", filepath.Join(dir, "compose.yml")))...)
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	r := f.hlCtx(ctx, "restore", "notes", older, "--yes")
+	if ctx.Err() == nil || len(f.find(runBackupArgs+" restore")) > 0 {
+		t.Errorf("restored without the container's lock: %s", r)
+	}
+	unlock()
+	f.must("restore", "notes", older, "--yes")
 }
 
 // hl up starts the rotation container for the apps that back up on a schedule.

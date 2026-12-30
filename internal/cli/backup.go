@@ -442,7 +442,7 @@ func restore(ctx context.Context, cfg *config.Config, name, backup string, yes b
 	p := ba.Project
 	step(name)
 	// From picking the archive until the restore is done, no rotation deletes it.
-	release, err := holdRotation(ctx, cfg, name)
+	release, err := holdRotation(ctx, cfg, inv, name)
 	if err != nil {
 		return err
 	}

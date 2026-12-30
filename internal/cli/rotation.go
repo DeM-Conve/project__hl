@@ -11,6 +11,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	hl "github.com/DeM-Conve/project__hl"
@@ -54,10 +55,31 @@ func rotateBackups(ctx context.Context, cfg *config.Config, name string, protect
 }
 
 // holdRotation keeps every rotation off the app's backup folder until release is called.
-func holdRotation(ctx context.Context, cfg *config.Config, name string) (release func(), err error) {
-	release, err = fsutil.Lock(ctx, filepath.Join(rotationLocks(cfg), name))
-	if err != nil {
-		return nil, fmt.Errorf("%s: locking its backups: %w", name, err)
+func holdRotation(ctx context.Context, cfg *config.Config, inv *inventory, name string) (release func(), err error) {
+	dirs := []string{rotationLocks(cfg)}
+	// A container started by an earlier hl, or with another $XDG_STATE_HOME, has its lock files
+	// beside its own compose file.
+	if pn := cfg.RotationProject(); inv.owner(cfg, pn) == "" {
+		for _, c := range inv.of(pn) {
+			dir := filepath.Join(filepath.Dir(c.configFiles), "locks")
+			if filepath.IsAbs(dir) && exists(dir) && !slices.ContainsFunc(dirs, func(d string) bool { return sameFolder(d, dir) }) {
+				dirs = append(dirs, dir)
+			}
+		}
+	}
+	var held []func()
+	release = func() {
+		for _, unlock := range held {
+			unlock()
+		}
+	}
+	for _, d := range dirs {
+		unlock, err := fsutil.Lock(ctx, filepath.Join(d, name))
+		if err != nil {
+			release()
+			return nil, fmt.Errorf("%s: locking its backups: %w", name, err)
+		}
+		held = append(held, unlock)
 	}
 	return release, nil
 }
